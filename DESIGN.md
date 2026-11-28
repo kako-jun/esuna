@@ -6,7 +6,7 @@ esuna — Design System
 
 Audio-first 3x3 navigation UI. A full-screen grid on deep navy, with only 1px divider lines between cells and no outer frame or dead margin. The center cell is larger than the surrounding eight cells so that the main content preview is easier to hit and easier for a sighted helper to inspect. Audio is the primary interface, and the visual layer exists to expose current state and current content at a glance.
 
-Dark theme only. No light mode. No smooth transitions.
+Dark theme by default, with a user-switchable light theme (see §2). No smooth transitions.
 
 Inspirations: FC Final Fantasy command menus, Dragon Quest spell selection, 8-bit RPG interfaces.
 
@@ -16,18 +16,41 @@ CSS custom properties in `globals.css`.
 
 | Variable            | Value     | Usage                        |
 | ------------------- | --------- | ---------------------------- |
-| `--ff-bg`           | `#000080` | Deep navy background         |
-| `--ff-panel`        | `#0000AA` | Interactive panel cells      |
-| `--ff-panel-dark`   | `#000066` | Disabled/depth states        |
+| `--ff-bg`           | `#05070c` | Near-black navy background   |
+| `--ff-panel`        | `#0b1220` | Interactive panel cells      |
+| `--ff-panel-dark`   | `#020409` | Sunken surface (empty / unimplemented cells) |
 | `--ff-border`       | `#ffffff` | Outer borders (white)        |
 | `--ff-border-inner` | `#aaaaff` | Inner borders (soft blue)    |
 | `--ff-text`         | `#ffffff` | Primary text                 |
 | `--ff-text-dim`     | `#aaaaff` | Secondary/empty cell text    |
 | `--ff-cursor`       | `#ffffff` | Active cursor indicator      |
-| `--ff-selected-bg`  | `#0000CC` | Selected/focused cell        |
-| `--ff-gap`          | `#000044` | Grid gap color               |
+| `--ff-selected-bg`  | `#13233c` | Selected/focused cell        |
+| `--ff-gap`          | `#03060b` | Grid gap color               |
 
-Contrast ratio: ~14:1 (WCAG AAA). Navy on white is the entire palette.
+Contrast ratio: white on panel ≈ 18.7:1, dim text on panel ≈ 8.8:1 (WCAG AAA). Navy and white are the entire palette. Status kinds (loading / failure / blocked) are distinguished by their text labels, never by hue — no warm colors anywhere.
+
+The sunken surface (`--ff-panel-dark`) must read as clearly different from the panel at a glance: it marks cells that do nothing when pressed (empty slots and unimplemented entries), in both themes.
+
+### Light theme
+
+Settings (7th cell: 表示） switches `ui.theme` between dark and light; `auto` (the default) follows the OS `prefers-color-scheme`. The resolved theme is applied as `<html data-theme>` before first paint by an inline script in `index.html`, and the same variable names are redefined with inverted lightness — the navy identity stays, only polarity flips:
+
+| Variable            | Light value | Usage                        |
+| ------------------- | ----------- | ---------------------------- |
+| `--ff-bg`           | `#d7deee`   | Pale periwinkle background   |
+| `--ff-panel`        | `#f8fafd`   | Interactive panel cells      |
+| `--ff-panel-dark`   | `#b9c9e6`   | Sunken surface               |
+| `--ff-border`       | `#0b1220`   | Outer borders (dark navy)    |
+| `--ff-border-inner` | `#3a4a7a`   | Inner borders (deep blue)    |
+| `--ff-text`         | `#0b1220`   | Primary text                 |
+| `--ff-text-dim`     | `#3a4a7a`   | Secondary/empty cell text    |
+| `--ff-cursor`       | `#0b1220`   | Active cursor indicator      |
+| `--ff-selected-bg`  | `#b7ccf5`   | Selected/focused cell        |
+| `--ff-gap`          | `#8fa1c4`   | Grid gap color               |
+
+Light contrast: text on panel ≈ 17.9:1, dim text on panel ≈ 11.4:1, dim text on the sunken surface ≈ 7.1:1 — the same AAA level as dark. Polarity preference varies by eye condition (glare-sensitive users read light-on-dark more easily; users with cloudy lenses often read dark-on-light more easily), which is why the choice belongs to the user, not the app.
+
+Two known limits: once the user presses the 表示 toggle, the choice is stored as an explicit 'light'/'dark' and there is no UI path back to 'auto' (while in 'auto', OS theme changes are followed live); and the PWA manifest colors stay dark navy, because a static manifest cannot follow a runtime setting — installed-app splash screens therefore remain dark even when the light theme is selected.
 
 ## 3. Typography Rules
 
@@ -41,12 +64,12 @@ BIZ UDGothic loaded from Google Fonts. Use a readable Japanese UD font everywher
 
 ### Type Scale
 
-| Element       | Size                           | Notes                |
-| ------------- | ------------------------------ | -------------------- |
-| Grid items    | `clamp(1rem, 2.1vw, 1.5rem)` | Fluid scaling        |
-| Body          | `14px`                         | Base size            |
-| Status bar    | `0.7rem`                       |                      |
-| Cursor marker | `0.7em`                        | Relative to parent   |
+| Element       | Size                             | Notes                |
+| ------------- | -------------------------------- | -------------------- |
+| Grid items    | `clamp(1.15rem, 2.5vw, 1.8rem)`  | Fluid scaling        |
+| Body          | `16px`                           | Base size (raised for low vision, #21) |
+| Status bar    | `0.95rem`                        |                      |
+| Cursor marker | `0.7em`                          | Relative to parent   |
 
 Line height: `1.6` in grid items. `white-space: pre-wrap`, `word-break: break-word`.
 
@@ -56,8 +79,8 @@ Line height: `1.6` in grid items. `white-space: pre-wrap`, `word-break: break-wo
 
 ```css
 display: grid;
-grid-template-columns: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
-grid-template-rows: minmax(0, 1fr) minmax(0, 1.8fr) minmax(0, 1fr);
+grid-template-columns: minmax(0, 0.85fr) minmax(0, 2.3fr) minmax(0, 0.85fr);
+grid-template-rows: minmax(0, 0.85fr) minmax(0, 2.3fr) minmax(0, 0.85fr);
 gap: 1px;
 padding: 0;
 ```
@@ -67,8 +90,9 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 ### Grid Cell
 
 - Background: `var(--ff-panel)`
-- Border: `2px solid var(--ff-border)` (white)
-- Inner outline: `2px solid var(--ff-border-inner)` (blue), offset `-4px`
+- No per-cell border: the 1px gap shows the container's `--ff-border-inner` as divider lines
+- Side-column cells (`.grid-item-side`): `word-break: keep-all` and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nエントリー`) so text never breaks mid-word or overflows; center-column cells keep free wrapping for long dynamic titles
+- The double-border treatment (2px white + inner blue outline) is used on the status bar and status panels
 - Text: centered, flex
 - Hover: `var(--ff-selected-bg)`
 - Focus: `3px inset white box-shadow` + outline
@@ -182,15 +206,15 @@ Audio-first means responsive design focuses on touch targets and screen reader c
 ### CSS Variable Quick Reference
 
 ```
---ff-bg:           #000080  (deep navy)
---ff-panel:        #0000AA  (cell blue)
---ff-panel-dark:   #000066  (disabled)
+--ff-bg:           #05070c  (near-black navy)
+--ff-panel:        #0b1220  (cell panel)
+--ff-panel-dark:   #020409  (sunken surface)
 --ff-border:       #ffffff  (white border)
 --ff-border-inner: #aaaaff  (blue border)
 --ff-text:         #ffffff  (white text)
 --ff-text-dim:     #aaaaff  (dim text)
---ff-selected-bg:  #0000CC  (focus blue)
---ff-gap:          #000044  (gap navy)
+--ff-selected-bg:  #13233c  (focus blue)
+--ff-gap:          #03060b  (gap navy)
 ```
 
 ### When generating UI for this project
@@ -204,12 +228,12 @@ Audio-first means responsive design focuses on touch targets and screen reader c
 - ARIA-heavy: every cell needs gridcell role, labels, selected state
 - Web Speech API speaks every interaction
 - No border-radius, no shadows, no gradients
-- High contrast (14:1) is an accessibility requirement, not an aesthetic choice
+- High contrast (≈18.7:1 for primary text) is an accessibility requirement, not an aesthetic choice
 
 ### Color Emotion Reference
 
-- **Navy (#000080):** Authority, depth, the menu void
-- **Panel blue (#0000AA):** Interactive surface, selectable
+- **Near-black navy (#05070c):** Authority, depth, the menu void
+- **Panel (#0b1220):** Interactive surface, selectable
 - **White (#ffffff):** Text, borders, the cursor — everything active
 - **Dim blue (#aaaaff):** Inactive, empty, waiting
-- **Selected (#0000CC):** Focus, chosen, ready to execute
+- **Selected (#13233c):** Focus, chosen, ready to execute

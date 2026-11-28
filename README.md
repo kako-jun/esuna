@@ -28,7 +28,7 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 | Aozora Bunko (novels) | ⚠️ Unstable |
 | Podcast | ✅ Working |
 | NHK Radio (HLS streaming) | ✅ Working |
-| 5ch | 🚧 Planned |
+| 5ch | ⚠️ Board names only (threads/posts not supported) |
 | X / Twitter | ❌ API not available |
 | radiko | 🚧 Planned |
 
@@ -41,7 +41,7 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 | `1`–`9` | Select grid position directly |
 | Arrow keys | Move between positions |
 | `Enter` | Confirm |
-| `Escape` | Stop speech / go back |
+| `Escape` | Stop speech |
 
 ### 9-Grid Layout
 
