@@ -60,7 +60,7 @@ export default function GridSystem(props: GridSystemProps) {
     if (!isKeyboardMode()) {
       setIsKeyboardMode(true);
       setSelectedIndex(0);
-      props.speech.speak('キーボードモードに切り替えました。矢印キーで移動、Enterで選択、Escapeで音声読み上げ停止');
+      props.speech.speak('キーボードモードに切り替えました。矢印キーで移動、Enterで選択、Escapeで読み上げを停止します。');
       return;
     }
 
@@ -164,7 +164,7 @@ export default function GridSystem(props: GridSystemProps) {
           return (
             <div
               id={`${gridId}-cell-${index}`}
-              class={`grid-item ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
+              class={`grid-item ${index % 3 !== 1 ? 'grid-item-side' : ''} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
               onClick={() => {
                 const a = action();
                 if (a && !isEmpty()) {

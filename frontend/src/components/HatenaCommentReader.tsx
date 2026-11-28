@@ -46,7 +46,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
     } catch (err) {
       console.error('Failed to load comments:', err)
       props.speech.speak(
-        'はてなブックマークのコメントを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、4番でもう一度試せます。',
+        'はてなブックマークのコメントを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、6番でもう一度試せます。',
       )
     } finally {
       setLoading(false)
@@ -118,7 +118,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         },
       },
       {
-        label: '次のコメント',
+        label: '次の\nコメント',
         action: () => {
           if (store.state.currentCommentIndex < store.state.hatenaComments.length - 1) {
             store.nextComment()
@@ -128,7 +128,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           }
         },
       },
-      { label: 'リロード', action: reload },
+      { label: '読み上げ', action: speakComment },
       {
         label: loading()
           ? 'コメント\n取得中…'
@@ -137,7 +137,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             : 'コメントなし',
         action: speakComment,
       },
-      { label: '読み上げ', action: speakComment },
+      { label: 'リロード', action: reload },
       {
         label: '位置',
         action: () =>

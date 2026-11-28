@@ -54,7 +54,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
         },
       },
       {
-        label: '次のフィード',
+        label: '次の\nフィード',
         action: () => {
           if (currentIndex() < defaultFeeds.length - 1) {
             setCurrentIndex(currentIndex() + 1)

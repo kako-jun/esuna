@@ -33,7 +33,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
     } catch (err) {
       console.error('Failed to load entries:', err)
       props.speech.speak(
-        'はてなブックマークのエントリーを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、4番でもう一度試せます。',
+        'はてなブックマークのエントリーを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
       )
     } finally {
       setLoading(false)
@@ -95,7 +95,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         },
       },
       {
-        label: '次のエントリー',
+        label: '次の\nエントリー',
         action: () => {
           if (store.state.currentEntryIndex < store.state.hatenaEntries.length - 1) {
             store.nextEntry()
@@ -105,24 +105,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           }
         },
       },
-      {
-        label: 'リロード',
-        action: () => {
-          setLoading(true)
-          const loadFn = props.type === 'hot' ? fetchHatenaHot : fetchHatenaLatest
-          loadFn()
-            .then((entries) => {
-              store.setHatenaEntries(entries)
-              props.speech.speak(`${entries.length}件のエントリーを再読み込みしました`)
-            })
-            .catch(() => {
-              props.speech.speak(
-                'はてなブックマークのエントリーを再取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
-              )
-            })
-            .finally(() => setLoading(false))
-        },
-      },
+      { label: '読み上げ', action: speakEntry },
       {
         label: loading()
           ? 'エントリー\n取得中…'
@@ -132,7 +115,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         action: speakEntry,
       },
       {
-        label: 'コメント表示',
+        label: 'コメント\n表示',
         action: () => {
           const currentEntry = store.getCurrentEntry()
           if (currentEntry && currentEntry.comments_url) {

@@ -35,7 +35,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     const allMemos = await getAllMemos();
     setMemos(allMemos);
     setTimeout(() => {
-      if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。録音ボタンで録音を開始できます'); }
+      if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。6番で録音を開始できます'); }
       else { props.speech.speak(`音声メモ、${allMemos.length}件が保存されています`); if (allMemos.length > 0) { setTimeout(() => speakMemo(), 2000); } }
     }, 500);
   };
@@ -70,7 +70,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         } else if (result.reason === 'quota_exceeded') {
           props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
         } else {
-          props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、4番でもう一度試せます。');
+          props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
         }
         await loadMemos();
         stream.getTracks().forEach((track) => track.stop());
@@ -135,10 +135,15 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); } },
       { label: '前のメモ', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakMemo(); } else { props.speech.speak('最初のメモです'); } } },
-      { label: '次のメモ', action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
+      { label: '次の\nメモ', action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
       { label: '情報', action: speakMemo },
+      {
+        label: memos()[currentIndex()]
+          ? `${memos()[currentIndex()]!.title}\n${Math.floor(memos()[currentIndex()]!.duration / 60)}分${Math.floor(memos()[currentIndex()]!.duration % 60)}秒${isPlaying() ? '（再生中）' : ''}`
+          : 'メモなし',
+        action: playMemo,
+      },
       { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
-      { label: isPlaying() ? '再生停止' : '再生', action: playMemo },
       { label: '削除', action: deleteCurrent },
       { label: '停止', action: () => { props.speech.stop(); if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); } } },
       createGuideAction('音声メモ一覧', props.speech, () => actionList),

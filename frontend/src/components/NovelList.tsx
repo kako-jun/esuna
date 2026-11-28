@@ -59,7 +59,7 @@ export default function NovelList(props: NovelListProps) {
         },
       },
       {
-        label: '次の作品',
+        label: '次の\n作品',
         action: () => {
           if (currentIndex() < POPULAR_NOVELS.length - 1) {
             setCurrentIndex(currentIndex() + 1)

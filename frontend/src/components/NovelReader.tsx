@@ -143,7 +143,7 @@ export default function NovelReader(props: NovelReaderProps) {
         },
       },
       {
-        label: '次のセクション',
+        label: '次の\nセク\nション',
         action: () => {
           if (
             store.state.novelContent &&
@@ -156,6 +156,8 @@ export default function NovelReader(props: NovelReaderProps) {
           }
         },
       },
+      { label: '読み上げ', action: () => speakSection() },
+      centerCell(),
       {
         label: 'リロード',
         action: () => {
@@ -176,8 +178,6 @@ export default function NovelReader(props: NovelReaderProps) {
           }, 500)
         },
       },
-      centerCell(),
-      { label: '読み上げ', action: () => speakSection() },
       {
         label: '位置',
         action: () => {

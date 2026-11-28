@@ -43,8 +43,8 @@ export default function ContinueReading(props: ContinueReadingProps) {
   const actions = () => {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
-      { label: '前', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakProgress(); } else { props.speech.speak('最初の進捗です'); } } },
-      { label: '次', action: () => { if (currentIndex() < progressList().length - 1) { setCurrentIndex(currentIndex() + 1); speakProgress(); } else { props.speech.speak('最後の進捗です'); } } },
+      { label: '前の項目', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakProgress(); } else { props.speech.speak('最初の進捗です'); } } },
+      { label: '次の\n項目', action: () => { if (currentIndex() < progressList().length - 1) { setCurrentIndex(currentIndex() + 1); speakProgress(); } else { props.speech.speak('最後の進捗です'); } } },
       { label: '読み上げ', action: speakProgress },
       {
         label: progressList()[currentIndex()]

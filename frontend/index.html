@@ -4,9 +4,26 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Esuna - 視覚障害者向けアクセシブルアプリ</title>
-    <meta name="description" content="視覚障害者向けアクセシブルWebアプリケーション。はてなブックマーク、SNS、5ちゃんねる、RSSニュース、青空文庫、Podcast、ラジオなどを音声で利用できます。">
+    <meta name="description" content="視覚障害者向けアクセシブルWebアプリケーション。はてなブックマーク、SNS、RSSニュース、青空文庫、Podcast、ラジオなどを音声で利用できます。">
     <link rel="manifest" href="/manifest.webmanifest">
-    <meta name="theme-color" content="#1a1a2e">
+    <meta name="theme-color" content="#05070c">
+    <script>
+      // 保存済みテーマを初回描画前に <html data-theme> へ反映し、色のちらつきを防ぐ
+      try {
+        var stored = JSON.parse(localStorage.getItem('esuna') || '{}')
+        var theme = stored.settings && stored.settings.ui && stored.settings.ui.theme
+        var resolved =
+          theme === 'light' || theme === 'dark'
+            ? theme
+            : window.matchMedia('(prefers-color-scheme: light)').matches
+              ? 'light'
+              : 'dark'
+        document.documentElement.dataset.theme = resolved
+        if (resolved === 'light') {
+          document.querySelector('meta[name="theme-color"]').setAttribute('content', '#d7deee')
+        }
+      } catch (e) {}
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDGothic:wght@400;700&display=swap" rel="stylesheet">

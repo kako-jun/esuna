@@ -29,7 +29,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
       props.speech.speak(`${boards.length}個の板名を表示しました。ただし現在、スレッド一覧とレス取得は未対応です。`);
     } catch (err) {
       console.error('Failed to load boards:', err);
-      props.speech.speak('5ちゃんねるの板名一覧を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、4番でもう一度試せます。');
+      props.speech.speak('5ちゃんねるの板名一覧を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。');
     } finally {
       setLoading(false);
     }
@@ -62,22 +62,13 @@ export default function FivechBoardList(props: FivechBoardListProps) {
       },
     },
     {
-      label: '次の板',
+      label: '次の\n板',
       action: () => {
         if (store.state.currentBoardIndex < store.state.fivechBoards.length - 1) { store.nextBoard(); setTimeout(speakBoard, 100); }
         else { props.speech.speak('最後の板です'); }
       },
     },
-    {
-      label: 'リロード',
-      action: () => {
-        setLoading(true);
-        fetch5chBoards()
-          .then((boards) => { store.set5chBoards(boards); props.speech.speak(`${boards.length}個の板を再読み込みしました`); })
-          .catch(() => { props.speech.speak('5ちゃんねるの板名一覧を再取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。'); })
-          .finally(() => setLoading(false));
-      },
-    },
+    { label: '読み上げ', action: speakBoard },
     {
       label: loading()
         ? '5ちゃんねる\n板名取得中…'
@@ -95,7 +86,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
         } else { props.speech.speak('板を選択してください'); }
       },
     },
-    { label: `${store.state.currentBoardIndex + 1}/${store.state.fivechBoards.length}`, action: () => props.speech.speak(`${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
+    { label: '位置', action: () => props.speech.speak(`全${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
     { label: '停止', action: () => props.speech.stop() },
     createGuideAction('5ちゃんねる板名一覧', props.speech, () => actionList),
   ];

@@ -1,8 +1,9 @@
 import { createSignal, onMount } from 'solid-js';
 import { loadAutoplaySettings, saveAutoplaySettings, AutoplaySettings, AutoplayContentType, getContentTypeName } from '../lib/autoplay';
 import { SpeechManager } from '../lib/speech';
-import GridSystem from './GridSystem';
+import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy';
+import { createGuideAction } from '../lib/grid-guide';
 
 interface AutoplaySettingsProps {
   speech: SpeechManager;
@@ -12,6 +13,7 @@ interface AutoplaySettingsProps {
 
 export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) {
   const [settings, setSettings] = createSignal<AutoplaySettings>(loadAutoplaySettings());
+  const [mode, setMode] = createSignal<'services' | 'start'>('services');
 
   onMount(() => {
     setTimeout(() => {
@@ -43,24 +45,63 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
     props.speech.speak(`各コンテンツの再生時間を${duration}分に設定しました`);
   };
 
-  const actions = () => [
-    { label: '戻る', action: props.onBack },
-    { label: `${FORMAL_SERVICE_NAMES.aozora}：` + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF'), action: () => toggleContentType('novel') },
-    { label: 'Podcast：' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF'), action: () => toggleContentType('podcast') },
-    { label: 'ラジオ：' + (settings().enabledTypes.includes('radio') ? 'ON' : 'OFF'), action: () => toggleContentType('radio') },
-    { label: `${FORMAL_SERVICE_NAMES.rss}：` + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF'), action: () => toggleContentType('rss-news') },
-    { label: `${FORMAL_SERVICE_NAMES.hatena}：` + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF'), action: () => toggleContentType('hatena') },
-    { label: '時間：5分', action: () => setPlayDuration(5) },
-    { label: '時間：10分', action: () => setPlayDuration(10) },
-    {
-      label: '開始',
-      action: () => {
-        if (settings().enabledTypes.length === 0) { props.speech.speak('再生するコンテンツが選択されていません'); return; }
-        props.speech.speak('おまかせモードを開始します');
-        props.onStartAutoplay();
+  // 8=停止・9=画面案内 を固定するため、タイマー画面と同じ2画面構成にする。
+  // services: サービス選択 / start: 時間と開始
+  const serviceActions = () => {
+    const actionList: GridAction[] = [
+      { label: '戻る', action: props.onBack },
+      { label: 'はてな\nブック\nマーク\n：' + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF'), action: () => toggleContentType('hatena') },
+      { label: 'RSS\nニュース\n：' + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF'), action: () => toggleContentType('rss-news') },
+      { label: '青空文庫\n：' + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF'), action: () => toggleContentType('novel') },
+      { label: 'Podcast\n：' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF'), action: () => toggleContentType('podcast') },
+      { label: 'ラジオ：\n' + (settings().enabledTypes.includes('radio') ? 'ON' : 'OFF'), action: () => toggleContentType('radio') },
+      {
+        label: '時間と\n開始へ',
+        action: () => {
+          setMode('start');
+          props.speech.speak(`時間と開始の画面です。各コンテンツの再生時間は${settings().playDuration}分です`);
+        },
       },
-    },
-  ];
+      { label: '停止', action: () => props.speech.stop() },
+      createGuideAction('おまかせ設定（サービス選択）', props.speech, () => actionList),
+    ];
+    return actionList;
+  };
 
-  return <GridSystem actions={actions()} speech={props.speech} />;
+  const startActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          setMode('services');
+          props.speech.speak('サービス選択の画面に戻りました');
+        },
+      },
+      { label: '時間：5分', action: () => setPlayDuration(5) },
+      { label: '時間：10分', action: () => setPlayDuration(10) },
+      {
+        label: '現在の\n設定',
+        action: () => {
+          props.speech.speak(
+            `現在、${settings().enabledTypes.length}種類のサービスが有効です。各コンテンツの再生時間は${settings().playDuration}分です`,
+          );
+        },
+      },
+      {
+        label: '開始',
+        action: () => {
+          if (settings().enabledTypes.length === 0) { props.speech.speak('再生するコンテンツが選択されていません'); return; }
+          props.speech.speak('おまかせモードを開始します');
+          props.onStartAutoplay();
+        },
+      },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '停止', action: () => props.speech.stop() },
+      createGuideAction('おまかせ設定（時間と開始）', props.speech, () => actionList),
+    ];
+    return actionList;
+  };
+
+  return <GridSystem actions={mode() === 'services' ? serviceActions() : startActions()} speech={props.speech} />;
 }

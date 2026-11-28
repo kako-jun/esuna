@@ -141,7 +141,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         },
       },
       {
-        label: '次の記事',
+        label: '次の\n記事',
         action: () => {
           if (currentIndex() < articles().length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -151,6 +151,8 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
           }
         },
       },
+      { label: '読み上げ', action: speakBody },
+      centerCell(),
       {
         label: 'リロード',
         action: () => {
@@ -158,8 +160,6 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
           loadArticles()
         },
       },
-      centerCell(),
-      { label: '読み上げ', action: speakBody },
       {
         label: '位置',
         action: () => {

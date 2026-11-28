@@ -34,7 +34,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
     } catch (err) {
       console.error('Failed to load posts:', err)
       props.speech.speak(
-        `${platform() === 'mastodon' ? 'Mastodon' : 'Bluesky'} の投稿を取得できませんでした。現在この機能は整備中です。1番で戻るか、4番でもう一度試せます。`,
+        `${platform() === 'mastodon' ? 'Mastodon' : 'Bluesky'} の投稿を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、4番でもう一度試せます。`,
       )
     } finally {
       setLoading(false)
@@ -84,7 +84,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: '次の投稿',
+        label: '次の\n投稿',
         action: () => {
           if (store.state.currentSNSPostIndex < store.state.snsPosts.length - 1) {
             store.nextSNSPost()

@@ -7,7 +7,7 @@
   /* Quiet navy palette */
   --ff-bg:          #05070c;   /* Near-black navy */
   --ff-panel:       #0b1220;   /* Calm dark blue panel */
-  --ff-panel-dark:  #070d18;   /* Darker blue for depth */
+  --ff-panel-dark:  #020409;   /* Sunken surface (empty / unimplemented cells) — clearly darker than panel */
   --ff-border:      #ffffff;   /* White border (outer) */
   --ff-border-inner:#aaaaff;   /* Soft blue-white for inner border line */
   --ff-text:        #ffffff;   /* Pure white text */
@@ -15,6 +15,22 @@
   --ff-cursor:      #ffffff;   /* Cursor / selected indicator */
   --ff-selected-bg: #13233c;   /* Selected cell background */
   --ff-gap:         #03060b;   /* Grid gap — near-black navy */
+}
+
+/* ライトテーマ: 紺の identity はそのままに明暗を反転する。
+   ui.theme が 'light' のとき（'auto' で OS がライトのときも）App が
+   <html data-theme="light"> を付ける。 */
+:root[data-theme='light'] {
+  --ff-bg:          #d7deee;   /* Pale periwinkle */
+  --ff-panel:       #f8fafd;   /* Near-white panel */
+  --ff-panel-dark:  #b9c9e6;   /* Sunken surface — clearly darker than panel */
+  --ff-border:      #0b1220;   /* Dark navy border (outer) */
+  --ff-border-inner:#28355e;   /* Deep blue for inner border line */
+  --ff-text:        #0b1220;   /* Near-black navy text */
+  --ff-text-dim:    #28355e;   /* Dimmed text / empty cells */
+  --ff-cursor:      #0b1220;   /* Cursor / selected indicator */
+  --ff-selected-bg: #b7ccf5;   /* Selected cell background */
+  --ff-gap:         #8fa1c4;   /* Grid gap — mid blue-gray */
 }
 
 /* Reset */
@@ -62,8 +78,8 @@ body {
    ============================================================ */
 .grid-container {
   display: grid;
-  grid-template-columns: minmax(0, 0.72fr) minmax(0, 2.56fr) minmax(0, 0.72fr);
-  grid-template-rows: minmax(0, 0.72fr) minmax(0, 2.56fr) minmax(0, 0.72fr);
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 2.3fr) minmax(0, 0.85fr);
+  grid-template-rows: minmax(0, 0.85fr) minmax(0, 2.3fr) minmax(0, 0.85fr);
   height: 100vh;
   width: 100vw;
   gap: 1px;
@@ -127,16 +143,23 @@ body {
   color: var(--ff-cursor);
 }
 
+/* 未対応セル: パレット外の暖色は使わず、沈んだ面+淡い文字で区別する。
+   「未対応」であることはラベル文言と aria-label でも伝える。 */
+.grid-item-side {
+  word-break: keep-all;
+  font-size: clamp(1rem, 2.2vw, 1.6rem);
+}
+
 .grid-item-unimplemented {
-  background: #22141a;
-  color: #ffd7dc;
+  background: var(--ff-panel-dark);
+  color: var(--ff-text-dim);
 }
 
 .grid-item-unimplemented:hover,
 .grid-item-unimplemented:focus,
 .grid-item-unimplemented.active {
-  background: #3a1e28;
-  color: #fff0f2;
+  background: var(--ff-selected-bg);
+  color: var(--ff-text);
 }
 
 /* FF-style cursor arrow before active item text */
@@ -179,7 +202,7 @@ body {
   color: var(--ff-text);
   border: 2px solid var(--ff-border);
   outline: 2px solid var(--ff-border-inner);
-  outline-offset: -3px;
+  outline-offset: -4px;
   padding: 6px 16px;
   font-family: 'BIZ UDGothic', 'Hiragino Sans', 'Yu Gothic', sans-serif;
   font-weight: 700;
@@ -246,32 +269,25 @@ body {
   color: var(--ff-text-dim);
 }
 
+/* 状態の区別は色ではなく種別ラベルの文言で行う（パレットは紺・白・青のみ）。
+   取得中だけ、規約どおり step-end の点滅で待機中を示す。 */
 /* 取得中：枠線を点滅させて待機中であることを示す */
 .status-message--loading .status-message__panel {
-  border-color: var(--ff-accent, #4a90e2);
-  animation: pulse-border 1.4s ease-in-out infinite;
-}
-.status-message--loading .status-message__type-label {
-  color: var(--ff-accent, #4a90e2);
+  animation: ff-blink 0.8s step-end infinite;
 }
 
-/* 失敗：警告色で原因と次の行動を強調 */
+/* 失敗：枠を太くして種別ラベルを白で強調 */
 .status-message--failure .status-message__panel {
-  border-color: var(--ff-error, #c0392b);
+  border-width: 3px;
 }
 .status-message--failure .status-message__type-label {
-  color: var(--ff-error, #c0392b);
+  color: var(--ff-text);
 }
 
-/* 機能未成立：控えめな警告色（失敗より落ち着いたトーン） */
+/* 機能未成立：枠とラベルを淡くして、失敗より落ち着いた見た目にする */
 .status-message--blocked .status-message__panel {
-  border-color: var(--ff-warn, #e67e22);
+  border-color: var(--ff-border-inner);
 }
 .status-message--blocked .status-message__type-label {
-  color: var(--ff-warn, #e67e22);
-}
-
-@keyframes pulse-border {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.45; }
+  color: var(--ff-text-dim);
 }

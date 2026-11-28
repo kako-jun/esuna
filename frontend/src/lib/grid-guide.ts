@@ -14,9 +14,10 @@ export function buildGridGuide(pageName: string, actions: GridAction[]): string 
       continue;
     }
 
-    if (index === 4) {
+    if (index === 4 && normalizeLabel(action.label).length > 20) {
       // 中央セルはページごとに動的な本文・タイトル・プレビュー等を載せていることが多く、
-      // 案内で全文を読むと長すぎる。レイアウト把握のための案内なので抽象化する。
+      // 案内で全文を読むと長すぎる。長いラベルのときだけ抽象化する。
+      // メニュー画面の短い行き先ラベルはそのまま読む。
       parts.push('5 はコンテンツです。');
     } else {
       parts.push(`${index + 1} は ${normalizeLabel(action.label)}。`);

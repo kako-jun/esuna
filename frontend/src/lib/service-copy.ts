@@ -21,7 +21,7 @@ export function failureMessage(targetName: string, cause: string): string {
 
 /** 失敗メッセージ（読み上げ用）。次の行動案内つき */
 export function failureSpeech(targetName: string, cause: string, canRetry: boolean = true): string {
-  const nav = canRetry ? '1番で戻る、4番でもう一度試せます。' : '1番で戻ってください。'
+  const nav = canRetry ? '1番で戻るか、6番でもう一度試せます。' : '1番で戻ってください。'
   return `${targetName}を取得できませんでした。${cause}${nav}`
 }
 
@@ -62,13 +62,13 @@ export function getFeatureStatusSummary(key: keyof typeof FORMAL_SERVICE_NAMES):
     case 'hatena':
       return '人気記事とコメントを確認できます。'
     case 'sns':
-      return '現在は試験表示です。Xには未対応で、Mastodon と Bluesky を整備中です。'
+      return 'Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。'
     case 'fivech':
       return '現在未対応です。板名の確認までで、スレッド一覧とレス取得は使えません。'
     case 'rss':
       return '外部ニュースサイトの RSS を読み込みます。取得先によって失敗する場合があります。'
     case 'aozora':
-      return '青空文庫の作品を開きます。'
+      return '青空文庫の作品を開きます。作品によっては本文の取得に失敗する場合があります。'
     case 'podcast':
       return '外部 Podcast 番組を読み込みます。番組によっては取得に失敗します。'
     case 'radio':

@@ -70,7 +70,7 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: '次の局',
+        label: '次の\n局',
         action: () => {
           if (currentIndex() < allStations.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -83,7 +83,7 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: '局情報',
+        label: '局\n情報',
         action: () => {
           const s = allStations[currentIndex()]
           props.speech.speak(
@@ -108,15 +108,6 @@ export default function RadioStationList(props: RadioStationListProps) {
             `${station.name} を開いています。ブラウザによっては再生できない場合があります`,
           )
           props.onSelectStation(station)
-        },
-      },
-      {
-        label: '局情報',
-        action: () => {
-          const s = allStations[currentIndex()]
-          props.speech.speak(
-            `ラジオ局番号 ${currentIndex() + 1}。名前：${s.name}。サービス：${getServiceName(s.service)}。説明：${s.description}`,
-          )
         },
       },
       {

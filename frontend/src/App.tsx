@@ -29,6 +29,7 @@ import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
 import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
+import { createGuideAction } from './lib/grid-guide'
 
 const SPEED_PRESETS = [
   { rate: 0.5, label: '0.5倍（非常に遅い）' },
@@ -68,7 +69,19 @@ type Page =
 
 export default function App() {
   const [speechManager, setSpeechManager] = createSignal<SpeechManager | null>(null)
+  const [speechVolume, setSpeechVolume] = createSignal(1.0)
+  const [speechPitch, setSpeechPitch] = createSignal(1.0)
   const [currentPage, setCurrentPage] = createSignal<Page>('main')
+  const [theme, setTheme] = createSignal<'dark' | 'light'>('dark')
+
+  // テーマを <html data-theme> と theme-color に反映する
+  const applyTheme = (resolved: 'dark' | 'light') => {
+    setTheme(resolved)
+    document.documentElement.dataset.theme = resolved
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', resolved === 'light' ? '#d7deee' : '#05070c')
+  }
   const [selectedRadioStation, setSelectedRadioStation] = createSignal<RadioStation | null>(null)
   const store = useAppStore()
 
@@ -84,9 +97,26 @@ export default function App() {
       pitch: settings.speech.pitch,
       volume: settings.speech.volume,
     })
+    setSpeechVolume(settings.speech.volume)
+    setSpeechPitch(settings.speech.pitch)
 
     store.setAutoNavigation(settings.ui.autoNavigation)
     store.setVibration(settings.ui.vibration)
+    // ui.theme: 'light' / 'dark' はそのまま、'auto' は OS の配色に追随する
+    // （'auto' の間は OS 側の変更にもその場で追随する）
+    const osTheme = window.matchMedia('(prefers-color-scheme: light)')
+    osTheme.addEventListener('change', (e) => {
+      if (loadSettings().ui.theme === 'auto') {
+        applyTheme(e.matches ? 'light' : 'dark')
+      }
+    })
+    applyTheme(
+      settings.ui.theme === 'light' || settings.ui.theme === 'dark'
+        ? settings.ui.theme
+        : window.matchMedia('(prefers-color-scheme: light)').matches
+          ? 'light'
+          : 'dark',
+    )
     setSpeechManager(manager)
 
     setTimeout(async () => {
@@ -106,7 +136,7 @@ export default function App() {
       }
 
       message +=
-        `esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.rss}、${FORMAL_SERVICE_NAMES.fivech}、` +
+        `esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
         'キーボードの任意のキーを押してキーボードモードに切り替えるか、画面をタップして操作してください。'
       manager.speak(message)
@@ -122,382 +152,385 @@ export default function App() {
     store.setPage(page as any)
   }
 
-  const mainMenuActions = (): GridAction[] => [
-    {
-      label: 'はてな\nブックマーク',
-      action: () => {
-        navigateTo('news')
-        store.setContentType('hatena-hot')
-        speechManager()?.speak(
-          `はてなブックマークへ移動しました。${getFeatureStatusSummary('hatena')}`,
-        )
+  // 規約: メインメニューでも 8=停止・9=画面案内 を固定する（docs/grid-layout.md）。
+  // 行き先は7つまで。5ちゃんねるは未対応（板名の確認のみ）のためホームには置かず、
+  // お気に入り経由でのみ板一覧を開けるようにしている。
+  const mainMenuActions = (): GridAction[] => {
+    const actionList: GridAction[] = [
+      {
+        label: 'はてな\nブック\nマーク',
+        action: () => {
+          navigateTo('news')
+          store.setContentType('hatena-hot')
+          speechManager()?.speak(
+            `はてなブックマークへ移動しました。${getFeatureStatusSummary('hatena')}`,
+          )
+        },
       },
-    },
-    {
-      label: 'Mastodon /\nBluesky\n試験表示',
-      action: () => {
-        navigateTo('sns')
-        store.setContentType('sns')
-        speechManager()?.speak(
-          `Mastodon と Bluesky の画面へ移動しました。${getFeatureStatusSummary('sns')}`,
-        )
+      {
+        label: 'Mastodon /\nBluesky',
+        action: () => {
+          navigateTo('sns')
+          store.setContentType('sns')
+          speechManager()?.speak(
+            `Mastodon と Bluesky の画面へ移動しました。${getFeatureStatusSummary('sns')}`,
+          )
+        },
       },
-    },
-    {
-      label: '5ちゃんねる\n未対応',
-      status: 'unimplemented',
-      action: () => {
-        navigateTo('5ch-boards')
-        speechManager()?.speak(`5ちゃんねるへ移動しました。${getFeatureStatusSummary('fivech')}`)
+      {
+        label: 'RSS\nニュース',
+        action: () => {
+          navigateTo('rss-feeds')
+          speechManager()?.speak(`RSSニュースへ移動しました。${getFeatureStatusSummary('rss')}`)
+        },
       },
-    },
-    {
-      label: 'RSS\nニュース',
-      action: () => {
-        navigateTo('rss-feeds')
-        speechManager()?.speak(`RSSニュースへ移動しました。${getFeatureStatusSummary('rss')}`)
+      {
+        label: '青空文庫',
+        action: () => {
+          navigateTo('novel-list')
+          store.setContentType('novel')
+          speechManager()?.speak(`青空文庫へ移動しました。${getFeatureStatusSummary('aozora')}`)
+        },
       },
-    },
-    {
-      label: '青空文庫',
-      action: () => {
-        navigateTo('novel-list')
-        store.setContentType('novel')
-        speechManager()?.speak(`青空文庫へ移動しました。${getFeatureStatusSummary('aozora')}`)
+      {
+        label: 'Podcast /\nラジオ',
+        action: () => {
+          navigateTo('audio')
+          speechManager()?.speak(
+            `音声番組メニューへ移動しました。${getFeatureStatusSummary('podcast')} ${getFeatureStatusSummary('radio')}`,
+          )
+        },
       },
-    },
-    {
-      label: 'Podcast /\nラジオ',
-      action: () => {
-        navigateTo('audio')
-        speechManager()?.speak(
-          `音声番組メニューへ移動しました。${getFeatureStatusSummary('podcast')} ${getFeatureStatusSummary('radio')}`,
-        )
+      {
+        label: '保存 / 補助',
+        action: () => {
+          navigateTo('tools')
+          speechManager()?.speak(
+            '保存と補助のメニューへ移動しました。続きから再開、お気に入り、おまかせモード、タイマー、音声メモ、ヘルプを使えます。',
+          )
+        },
       },
-    },
-    {
-      label: '保存 / 補助',
-      action: () => {
-        navigateTo('tools')
-        speechManager()?.speak(
-          '保存と補助のメニューへ移動しました。お気に入り、続きから再開、音声メモ、タイマー、おまかせモードを使えます。',
-        )
+      {
+        label: '設定',
+        action: () => {
+          navigateTo('settings')
+          speechManager()?.speak('設定ページに移動しました')
+        },
       },
-    },
-    {
-      label: '設定',
-      action: () => {
-        navigateTo('settings')
-        speechManager()?.speak('設定ページに移動しました')
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
       },
-    },
-    {
-      label: '停止',
-      action: () => {
-        speechManager()?.stop()
-      },
-    },
-  ]
+      createGuideAction('メインメニュー', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
 
-  const toolsMenuActions = () => [
-    {
-      label: '戻る',
-      action: () => {
-        navigateTo('main')
-        speechManager()?.speak('メインメニューに戻りました')
+  const toolsMenuActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('main')
+          speechManager()?.speak('メインメニューに戻りました')
+        },
       },
-    },
-    {
-      label: 'お気に入り',
-      action: () => {
-        navigateTo('favorites')
-        speechManager()?.speak('お気に入り一覧に移動しました')
+      {
+        label: '続き\nから',
+        action: () => {
+          navigateTo('continue-reading')
+          speechManager()?.speak('続きから再生に移動しました')
+        },
       },
-    },
-    {
-      label: '続きから',
-      action: () => {
-        navigateTo('continue-reading')
-        speechManager()?.speak('続きから再生に移動しました')
+      {
+        label: 'お気に\n入り',
+        action: () => {
+          navigateTo('favorites')
+          speechManager()?.speak('お気に入り一覧に移動しました')
+        },
       },
-    },
-    {
-      label: 'メモ',
-      action: () => {
-        navigateTo('voice-memo')
-        speechManager()?.speak('音声メモに移動しました')
+      {
+        label: 'おまかせ',
+        action: () => {
+          navigateTo('autoplay-settings')
+          speechManager()?.speak('おまかせモード設定に移動しました')
+        },
       },
-    },
-    {
-      label: 'タイマー',
-      action: () => {
-        navigateTo('timer')
-        speechManager()?.speak('タイマーに移動しました')
+      {
+        label: 'タイマー',
+        action: () => {
+          navigateTo('timer')
+          speechManager()?.speak('タイマーに移動しました')
+        },
       },
-    },
-    {
-      label: 'おまかせ',
-      action: () => {
-        navigateTo('autoplay-settings')
-        speechManager()?.speak('おまかせモード設定に移動しました')
+      {
+        label: 'メモ',
+        action: () => {
+          navigateTo('voice-memo')
+          speechManager()?.speak('音声メモに移動しました')
+        },
       },
-    },
-    {
-      label: 'ヘルプ',
-      action: () => {
-        navigateTo('help')
-        speechManager()?.speak('ヘルプページに移動しました')
+      {
+        label: 'ヘルプ',
+        action: () => {
+          navigateTo('help')
+          speechManager()?.speak('ヘルプページに移動しました')
+        },
       },
-    },
-    {
-      label: '情報',
-      action: () => {
-        speechManager()?.speak(
-          'esuna バージョン 0.6.0。視覚障害者向けアクセシブルWebアプリケーション。' +
-            `${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.fivech}、` +
-            `${FORMAL_SERVICE_NAMES.rss}、${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、` +
-            `${FORMAL_SERVICE_NAMES.radio}、お気に入り、続きから再開、音声メモ、タイマー、おまかせモードが利用できます。`,
-        )
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
       },
-    },
-    {
-      label: '読み上げ',
-      action: () => {
-        speechManager()?.speak(
-          '保存と補助のメニューです。お気に入り、続きから再開、音声メモ、タイマー、おまかせモード、ヘルプ、情報、読み上げ、停止が利用できます。',
-        )
-      },
-    },
-    {
-      label: '停止',
-      action: () => {
-        speechManager()?.stop()
-      },
-    },
-  ]
+      createGuideAction('保存と補助のメニュー', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
 
-  const audioMenuActions = () => [
-    {
-      label: '戻る',
-      action: () => {
-        navigateTo('main')
-        speechManager()?.speak('メインメニューに戻りました')
+  const audioMenuActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('main')
+          speechManager()?.speak('メインメニューに戻りました')
+        },
       },
-    },
-    {
-      label: 'Podcast',
-      action: () => {
-        navigateTo('podcast-list')
-        store.setContentType('podcast')
-        speechManager()?.speak(`Podcast 一覧へ移動しました。${getFeatureStatusSummary('podcast')}`)
+      {
+        label: 'Podcast',
+        action: () => {
+          navigateTo('podcast-list')
+          store.setContentType('podcast')
+          speechManager()?.speak(`Podcast 一覧へ移動しました。${getFeatureStatusSummary('podcast')}`)
+        },
       },
-    },
-    {
-      label: 'ラジオ',
-      action: () => {
-        navigateTo('radio-stations')
-        speechManager()?.speak(`ラジオ一覧へ移動しました。${getFeatureStatusSummary('radio')}`)
+      {
+        label: 'ラジオ',
+        action: () => {
+          navigateTo('radio-stations')
+          speechManager()?.speak(`ラジオ一覧へ移動しました。${getFeatureStatusSummary('radio')}`)
+        },
       },
-    },
-    {
-      label: '読み上げ',
-      action: () => {
-        speechManager()?.speak(
-          `音声番組メニューです。Podcast とラジオを選べます。${getFeatureStatusSummary('radio')}`,
-        )
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
       },
-    },
-    {
-      label: '停止',
-      action: () => {
-        speechManager()?.stop()
-      },
-    },
-    { label: '', action: () => {} },
-    { label: '', action: () => {} },
-    {
-      label: '読み上げ',
-      action: () => {
-        speechManager()?.speak(
-          '読み上げ速度設定です。0.5倍から2.0倍の5段階から選択してください。1番で設定に戻れます',
-        )
-      },
-    },
-  ]
+      createGuideAction('音声番組メニュー', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
 
-  const settingsActions = () => [
-    {
-      label: '戻る',
-      action: () => {
-        navigateTo('main')
-        speechManager()?.speak('メインメニューに戻りました')
-      },
-    },
-    {
-      label: '速度設定',
-      action: () => {
-        navigateTo('settings-speech')
-        speechManager()?.speak('読み上げ速度設定に移動しました')
-      },
-    },
-    {
-      label: '音量：標準',
-      action: () => {
-        updateSetting('speech', { volume: 1.0 })
-        speechManager()?.setDefaults({ volume: 1.0 })
-        speechManager()?.speak('音量を標準にしました。設定を保存しました')
-      },
-    },
-    {
-      label: '音量：小',
-      action: () => {
-        updateSetting('speech', { volume: 0.5 })
-        speechManager()?.setDefaults({ volume: 0.5 })
-        speechManager()?.speak('音量を小さくしました。設定を保存しました')
-      },
-    },
-    {
-      label: 'ピッチ：低',
-      action: () => {
-        updateSetting('speech', { pitch: 0.7 })
-        speechManager()?.setDefaults({ pitch: 0.7 })
-        speechManager()?.speak('ピッチを低くしました。設定を保存しました')
-      },
-    },
-    {
-      label: 'ピッチ：標準',
-      action: () => {
-        updateSetting('speech', { pitch: 1.0 })
-        speechManager()?.setDefaults({ pitch: 1.0 })
-        speechManager()?.speak('ピッチを標準にしました。設定を保存しました')
-      },
-    },
-    {
-      label: 'ピッチ：高',
-      action: () => {
-        updateSetting('speech', { pitch: 1.5 })
-        speechManager()?.setDefaults({ pitch: 1.5 })
-        speechManager()?.speak('ピッチを高くしました。設定を保存しました')
-      },
-    },
-    {
-      label: store.state.vibrationEnabled ? '振動OFF' : '振動ON',
-      action: () => {
-        const newValue = !store.state.vibrationEnabled
-        store.setVibration(newValue)
-        updateSetting('ui', { vibration: newValue })
-        speechManager()?.speak(
-          newValue
-            ? 'タップ時の振動フィードバックを有効にしました'
-            : 'タップ時の振動フィードバックを無効にしました',
-        )
-      },
-    },
-    {
-      label: store.state.autoNavigationEnabled ? '自動OFF' : '自動ON',
-      action: () => {
-        const newValue = !store.state.autoNavigationEnabled
-        store.setAutoNavigation(newValue)
-        updateSetting('ui', { autoNavigation: newValue })
-        speechManager()?.speak(
-          newValue
-            ? '自動ナビゲーションを有効にしました。音声読み上げ後、自動的に次のコンテンツに移動します'
-            : '自動ナビゲーションを無効にしました',
-        )
-      },
-    },
-  ]
+  // 音量は「標準⇔小」のトグル、ピッチは「低→標準→高」のサイクルにまとめて、
+  // 8=停止・9=画面案内 の固定セルを確保する。
+  const PITCH_STEPS = [
+    { pitch: 0.7, name: '低' },
+    { pitch: 1.0, name: '標準' },
+    { pitch: 1.5, name: '高' },
+  ] as const
 
-  const speechSettingsActions = () => [
-    {
-      label: '戻る',
-      action: () => {
-        navigateTo('settings')
-        speechManager()?.speak('設定に戻りました')
+  const settingsActions = () => {
+    const isSmallVolume = speechVolume() <= 0.5
+    const pitchIndex = PITCH_STEPS.reduce(
+      (best, s, i) =>
+        Math.abs(s.pitch - speechPitch()) < Math.abs(PITCH_STEPS[best].pitch - speechPitch())
+          ? i
+          : best,
+      0,
+    )
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('main')
+          speechManager()?.speak('メインメニューに戻りました')
+        },
       },
-    },
-    ...SPEED_PRESETS.map(({ rate, label }) => ({
-      label: `${rate}倍速`,
-      action: () => {
-        updateSetting('speech', { rate })
-        speechManager()?.setDefaults({ rate })
-        speechManager()?.speak(`読み上げ速度を${label}に設定しました`, { rate })
+      {
+        label: '速度設定',
+        action: () => {
+          navigateTo('settings-speech')
+          speechManager()?.speak('読み上げ速度設定に移動しました')
+        },
       },
-    })),
-    { label: '', action: () => {} },
-    { label: '', action: () => {} },
-    { label: '', action: () => {} },
-  ]
+      {
+        label: isSmallVolume ? '音量：\n小' : '音量：\n標準',
+        action: () => {
+          const next = isSmallVolume ? 1.0 : 0.5
+          updateSetting('speech', { volume: next })
+          setSpeechVolume(next)
+          speechManager()?.setDefaults({ volume: next })
+          speechManager()?.speak(
+            next === 1.0
+              ? '音量を標準にしました。設定を保存しました'
+              : '音量を小さくしました。設定を保存しました',
+          )
+        },
+      },
+      {
+        label: `ピッチ：\n${PITCH_STEPS[pitchIndex].name}`,
+        action: () => {
+          const next = PITCH_STEPS[(pitchIndex + 1) % PITCH_STEPS.length]
+          updateSetting('speech', { pitch: next.pitch })
+          setSpeechPitch(next.pitch)
+          speechManager()?.setDefaults({ pitch: next.pitch })
+          speechManager()?.speak(`ピッチを${next.name}にしました。設定を保存しました`)
+        },
+      },
+      {
+        label: store.state.autoNavigationEnabled ? '自動OFF' : '自動ON',
+        action: () => {
+          const newValue = !store.state.autoNavigationEnabled
+          store.setAutoNavigation(newValue)
+          updateSetting('ui', { autoNavigation: newValue })
+          speechManager()?.speak(
+            newValue
+              ? '自動ナビゲーションを有効にしました。音声読み上げ後、自動的に次のコンテンツに移動します'
+              : '自動ナビゲーションを無効にしました',
+          )
+        },
+      },
+      {
+        label: store.state.vibrationEnabled ? '振動OFF' : '振動ON',
+        action: () => {
+          const newValue = !store.state.vibrationEnabled
+          store.setVibration(newValue)
+          updateSetting('ui', { vibration: newValue })
+          speechManager()?.speak(
+            newValue
+              ? 'タップ時の振動フィードバックを有効にしました'
+              : 'タップ時の振動フィードバックを無効にしました',
+          )
+        },
+      },
+      {
+        label: theme() === 'light' ? '表示：\n明るい' : '表示：\n暗い',
+        action: () => {
+          const next = theme() === 'light' ? 'dark' : 'light'
+          updateSetting('ui', { theme: next })
+          applyTheme(next)
+          speechManager()?.speak(
+            next === 'light'
+              ? '表示を明るくしました。設定を保存しました'
+              : '表示を暗くしました。設定を保存しました',
+          )
+        },
+      },
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
+      },
+      createGuideAction('設定', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
 
-  const helpActions = () => [
-    {
-      label: '戻る',
-      action: () => {
-        navigateTo('main')
-        speechManager()?.speak('メインメニューに戻りました')
+  const speechSettingsActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('settings')
+          speechManager()?.speak('設定に戻りました')
+        },
       },
-    },
-    {
-      label: '操作方法',
-      action: () => {
-        speechManager()?.speak(
-          '操作方法を説明します。画面は9つのエリアに分かれています。数字の1から9のキーで直接選択するか、矢印キーで移動してEnterキーで決定できます。Escapeキーで読み上げを停止できます。',
-        )
+      ...SPEED_PRESETS.map(({ rate, label }) => ({
+        label: `${rate}倍速`,
+        action: () => {
+          updateSetting('speech', { rate })
+          speechManager()?.setDefaults({ rate })
+          speechManager()?.speak(`読み上げ速度を${label}に設定しました`, { rate })
+        },
+      })),
+      { label: '', action: () => {} },
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
       },
-    },
-    {
-      label: '機能説明',
-      action: () => {
-        speechManager()?.speak(
-          `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} は現在試験表示で、X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。`,
-        )
+      createGuideAction('読み上げ速度設定', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
+
+  const helpActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('tools')
+          speechManager()?.speak('保存と補助のメニューに戻りました')
+        },
       },
-    },
-    {
-      label: 'キーボード',
-      action: () => {
-        speechManager()?.speak(
-          'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げ停止または前のページに戻る。',
-        )
+      {
+        label: '操作方法',
+        action: () => {
+          speechManager()?.speak(
+            '操作方法を説明します。画面は9つのエリアに分かれています。数字の1から9のキーで直接選択するか、矢印キーで移動してEnterキーで決定できます。Escapeキーで読み上げを停止できます。どの画面でも、1番は戻る、8番は停止、9番は画面案内です。',
+          )
+        },
       },
-    },
-    {
-      label: 'タッチ',
-      action: () => {
-        speechManager()?.speak(
-          'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。対応端末では実行時に短く振動します。設定でオフにできます。',
-        )
+      {
+        label: '機能説明',
+        action: () => {
+          speechManager()?.speak(
+            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。esuna バージョン 0.6.0。`,
+          )
+        },
       },
-    },
-    {
-      label: '音声',
-      action: () => {
-        speechManager()?.speak(
-          '音声機能を説明します。すべての操作は音声でガイダンスされます。設定から読み上げ速度とピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
-        )
+      {
+        label: 'タッチ',
+        action: () => {
+          speechManager()?.speak(
+            'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。対応端末では実行時に短く振動します。設定でオフにできます。',
+          )
+        },
       },
-    },
-    {
-      label: '自動ナビゲーション',
-      action: () => {
-        speechManager()?.speak(
-          '自動ナビゲーション機能を説明します。設定で有効にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
-        )
+      {
+        label: 'キー\nボード',
+        action: () => {
+          speechManager()?.speak(
+            'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。',
+          )
+        },
       },
-    },
-    {
-      label: 'バージョン',
-      action: () => {
-        speechManager()?.speak('esuna バージョン 0.6.0')
+      {
+        label: '音声',
+        action: () => {
+          speechManager()?.speak(
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定から読み上げ速度とピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
+          )
+        },
       },
-    },
-    {
-      label: '停止',
-      action: () => {
-        speechManager()?.stop()
+      {
+        label: '自動\nナビゲー\nション',
+        action: () => {
+          speechManager()?.speak(
+            '自動ナビゲーション機能を説明します。設定で有効にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
+          )
+        },
       },
-    },
-  ]
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
+      },
+      createGuideAction('ヘルプ', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
 
   return (
     <Show
@@ -505,7 +538,7 @@ export default function App() {
       fallback={
         <div class="grid-container" role="status" aria-live="polite">
           <div class="grid-item" style={{ 'grid-column': '1 / -1', 'grid-row': '1 / -1' }}>
-            読み込み中...
+            読み込み中…
           </div>
         </div>
       }
@@ -559,8 +592,8 @@ export default function App() {
             <FivechBoardList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('favorites')
+                speechManager()!.speak('お気に入り一覧に戻りました')
               }}
               onSelectBoard={() => {
                 navigateTo('5ch-threads')
@@ -673,8 +706,8 @@ export default function App() {
             <FavoritesList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('tools')
+                speechManager()!.speak('保存と補助のメニューに戻りました')
               }}
               onSelectFavorite={(favorite: Favorite) => {
                 switch (favorite.type) {
@@ -728,8 +761,8 @@ export default function App() {
             <ContinueReading
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('tools')
+                speechManager()!.speak('保存と補助のメニューに戻りました')
               }}
               onSelectProgress={(progress: Progress) => {
                 switch (progress.type) {
@@ -787,8 +820,8 @@ export default function App() {
             <VoiceMemoRecorder
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('tools')
+                speechManager()!.speak('保存と補助のメニューに戻りました')
               }}
             />
           </main>
@@ -798,8 +831,8 @@ export default function App() {
             <TimerManager
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('tools')
+                speechManager()!.speak('保存と補助のメニューに戻りました')
               }}
             />
           </main>
@@ -896,7 +929,7 @@ export default function App() {
               speech={speechManager()!}
               onInit={() =>
                 speechManager()?.speak(
-                  '設定画面です。速度設定、ピッチ、音量、振動フィードバック、自動ナビゲーションを変更できます',
+                  '設定画面です。速度設定、音量、ピッチ、自動ナビゲーション、振動フィードバック、表示を変更できます',
                 )
               }
             />

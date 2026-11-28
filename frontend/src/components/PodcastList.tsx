@@ -42,7 +42,7 @@ export default function PodcastList(props: PodcastListProps) {
         },
       },
       {
-        label: '次の番組',
+        label: '次の\n番組',
         action: () => {
           if (currentIndex() < POPULAR_PODCASTS.length - 1) {
             setCurrentIndex(currentIndex() + 1);

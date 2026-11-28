@@ -3,6 +3,12 @@
 //   failure … 失敗（原因と次の行動を伝える）
 //   blocked … 機能未成立（戻ることだけを案内する）
 // 省略時は中立表示（旧来の動作を維持）
+//
+// onBack を渡した画面では、画面全体が「戻る」として働く:
+// タップ / クリック、1キー、Escape のいずれでも戻れる。
+// グリッドの無い状態画面でも、利用者が閉じ込められないための措置。
+
+import { onMount, onCleanup } from 'solid-js';
 
 export type StatusType = 'loading' | 'failure' | 'blocked';
 
@@ -11,6 +17,7 @@ interface StatusMessageProps {
   message: string;
   hint?: string;
   type?: StatusType;
+  onBack?: () => void;
 }
 
 const TYPE_LABEL: Record<StatusType, string> = {
@@ -23,12 +30,25 @@ export default function StatusMessage(props: StatusMessageProps) {
   const typeClass = props.type ? `status-message--${props.type}` : '';
   const typeLabel = props.type ? TYPE_LABEL[props.type] : null;
 
+  onMount(() => {
+    if (!props.onBack) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === '1' || event.key === 'Escape') {
+        event.preventDefault();
+        props.onBack?.();
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    onCleanup(() => document.removeEventListener('keydown', handleKeyDown));
+  });
+
   return (
     <div
       class={`status-message ${typeClass}`}
       role="status"
       aria-live="polite"
       aria-atomic="true"
+      onClick={() => props.onBack?.()}
     >
       <div class="status-message__panel">
         {typeLabel ? (
