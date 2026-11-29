@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="Esuna">
+  <rect width="512" height="512" fill="#14243a" />
+  <!-- Symmetric 1:2.1:1 grid from the drawing: the center cell is larger on both axes. -->
+  <g fill="#fff">
+    <rect x="118" y="0" width="11" height="512" />
+    <rect x="383" y="0" width="11" height="512" />
+    <rect x="0" y="118" width="512" height="11" />
+    <rect x="0" y="383" width="512" height="11" />
+  </g>
+</svg>

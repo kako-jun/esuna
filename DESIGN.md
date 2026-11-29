@@ -29,6 +29,10 @@ CSS custom properties in `globals.css`.
 
 Contrast ratio: white on panel ≈ 18.7:1, dim text on panel ≈ 8.8:1 (WCAG AAA). Navy and white are the entire palette. Status kinds (loading / failure / blocked) are distinguished by their text labels, never by hue — no warm colors anywhere.
 
+### PWA App Icon
+
+The app icon previews the app's 3×3 screen layout rather than using a pictorial symbol. It uses a `#14243a` navy canvas, white internal dividers, a larger center cell, and no outer frame. `frontend/public/icon.svg` is the source; `pwa-icon-192.png` and `pwa-icon-512.png` are generated from it.
+
 The sunken surface (`--ff-panel-dark`) must read as clearly different from the panel at a glance: it marks cells that do nothing when pressed (empty slots and unimplemented entries), in both themes.
 
 ### Light theme
