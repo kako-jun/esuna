@@ -97,7 +97,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=リロード（はてな特例） 5=主対象 6=主アクション 7=補助情報 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=何番目のコメント 8=停止 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -128,7 +128,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           }
         },
       },
-      { label: '読み上げ', action: speakComment },
+      { label: 'コメント\nを読む', action: speakComment },
       {
         label: loading()
           ? 'コメント\n取得中…'
@@ -137,9 +137,9 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             : 'コメントなし',
         action: speakComment,
       },
-      { label: 'リロード', action: reload },
+      { label: 'コメント\nを再取得', action: reload },
       {
-        label: '位置',
+        label: '何番目の\nコメント',
         action: () =>
           props.speech.speak(
             `${store.state.hatenaComments.length}件中、${store.state.currentCommentIndex + 1}件目です`,

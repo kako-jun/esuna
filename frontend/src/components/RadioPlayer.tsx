@@ -234,7 +234,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       {
-        label: '局情報',
+        label: '局と\n再生状態',
         action: () => {
           props.speech.speak(
             `現在再生中：${props.station.name}。${props.station.description}。状態：${isPlaying() ? '再生中' : '一時停止中'}`,
@@ -243,12 +243,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       },
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: togglePlay },
-      {
-        label: '位置',
-        action: () => {
-          props.speech.speak(`${props.station.name}。${props.station.description}`)
-        },
-      },
+      { label: '', action: () => {} },
       {
         label: '停止',
         action: () => {

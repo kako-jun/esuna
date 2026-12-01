@@ -164,7 +164,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
 
   const actions = () => {
     const actionList: GridAction[] = [
-      // 規約: 1=戻る 2=前 3=次 4=情報 5=主対象 6=主アクション 7=補助情報 8=停止 9=画面案内
+      // 規約: 1=戻る 2=前 3=次 4=番組名と再生状態 5=主対象 6=再生 7=何番目の回 8=停止 9=画面案内
       {
         label: '戻る',
         action: () => {
@@ -199,7 +199,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         },
       },
       {
-        label: '情報',
+        label: '番組名と\n再生状態',
         action: () => {
           const episode = store.getCurrentEpisode()
           const podcast = store.state.selectedPodcast
@@ -208,14 +208,14 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
             return
           }
           props.speech.speak(
-            `番組：${podcast.title}。全${store.state.podcastEpisodes.length}エピソード中、${store.state.currentEpisodeIndex + 1}番目。タイトル：${episode.title}。${isPlaying() ? '再生中' : '一時停止中'}です`,
+            `番組：${podcast.title}。タイトル：${episode.title}。${isPlaying() ? '再生中' : '一時停止中'}です`,
           )
         },
       },
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: playAudio },
       {
-        label: '位置',
+        label: '何番目の\n回',
         action: () => {
           props.speech.speak(
             `全${store.state.podcastEpisodes.length}エピソード中、${store.state.currentEpisodeIndex + 1}番目のエピソードです`,

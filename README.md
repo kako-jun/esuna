@@ -60,6 +60,8 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 
 Every screen follows this grid. Once you learn it, navigating any page feels the same.
 
+Per-screen labels and their purposes: [docs/menu-tree.md](./docs/menu-tree.md) (Japanese).
+
 ## For Developers
 
 ### Tech Stack

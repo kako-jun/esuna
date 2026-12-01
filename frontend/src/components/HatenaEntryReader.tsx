@@ -105,7 +105,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           }
         },
       },
-      { label: '読み上げ', action: speakEntry },
+      { label: '記事の\n概要', action: speakEntry },
       {
         label: loading()
           ? 'エントリー\n取得中…'
@@ -127,7 +127,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         },
       },
       {
-        label: '位置',
+        label: '何番目の\n記事',
         action: () =>
           props.speech.speak(
             `${store.state.hatenaEntries.length}件中、${store.state.currentEntryIndex + 1}件目です`,

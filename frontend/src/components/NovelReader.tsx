@@ -108,7 +108,7 @@ export default function NovelReader(props: NovelReaderProps) {
         label: `取得失敗\n${store.state.selectedNovel?.title ?? '作品'}`,
         action: () =>
           props.speech.speak(
-            `${error()!} 1番で戻り、別の作品を試してください。 7番でリロードもできます。`,
+            `${error()!} 1番で戻り、別の作品を試してください。 6番で本文を再取得することもできます。`,
           ),
       }
     }
@@ -121,7 +121,7 @@ export default function NovelReader(props: NovelReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=リロード 5=主対象 6=主アクション(読み上げ) 7=補助情報 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=主対象 6=本文を再取得 7=作品名と今の区切り 8=停止 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -156,10 +156,10 @@ export default function NovelReader(props: NovelReaderProps) {
           }
         },
       },
-      { label: '読み上げ', action: () => speakSection() },
+      { label: '本文を\n読む', action: () => speakSection() },
       centerCell(),
       {
-        label: 'リロード',
+        label: '本文を\n再取得',
         action: () => {
           props.speech.speak('再読み込みします')
           store.setNovelContent(null)
@@ -179,7 +179,7 @@ export default function NovelReader(props: NovelReaderProps) {
         },
       },
       {
-        label: '位置',
+        label: '作品名と\n今の\n区切り',
         action: () => {
           if (store.state.novelContent && store.state.selectedNovel) {
             props.speech.speak(

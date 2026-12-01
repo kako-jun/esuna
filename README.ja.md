@@ -89,6 +89,8 @@ cd backend && npm install && npm run dev
 ### ドキュメント
 
 - [CLAUDE.md](./CLAUDE.md) — プロジェクトコンセプトと開発方針
+- [docs/menu-tree.md](./docs/menu-tree.md) — 導線ツリーと操作の用途
+- [docs/grid-layout.md](./docs/grid-layout.md) — 9マスUIの配置規約
 - [docs/status-matrix.md](./docs/status-matrix.md) — 機能の成立状況
 
 ## ライセンス
