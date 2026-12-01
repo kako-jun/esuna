@@ -40,21 +40,33 @@ export class RSSReader {
     const parser = new DOMParser()
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
 
-    const feedTitle = this.getTextContent(xmlDoc, 'channel > title') || 'Unknown Feed'
-    const feedDescription = this.getTextContent(xmlDoc, 'channel > description') || ''
+    // 200 で HTML や壊れた XML が返った場合は、0件ではなく取得失敗にする
+    const channel = Array.from(xmlDoc.documentElement.children).find(
+      (child) => child.localName === 'channel',
+    )
+    if (xmlDoc.getElementsByTagName('parsererror').length > 0 || !channel) {
+      throw new Error('Invalid RSS document')
+    }
 
-    const items = Array.from(xmlDoc.querySelectorAll('item')).map(item => ({
-      title: this.getTextContent(item, 'title') || 'No Title',
-      description: this.stripHtml(this.getTextContent(item, 'description') || ''),
-      link: this.getTextContent(item, 'link') || '',
-      // RDF (RSS 1.0) には pubDate がなく dc:date を使う
-      pubDate: this.formatDate(
-        this.getTextContent(item, 'pubDate') ||
-          this.getNamespacedText(item, DC_NAMESPACE, 'date') ||
-          '',
-      ),
-      content: this.stripHtml(this.getNamespacedText(item, CONTENT_NAMESPACE, 'encoded') || this.getTextContent(item, 'description') || '')
-    }))
+    const feedTitle = this.getChildText(channel, 'title') || 'Unknown Feed'
+    const feedDescription = this.getChildText(channel, 'description') || ''
+
+    const items = Array.from(xmlDoc.querySelectorAll('item')).map((item) => {
+      const description = this.stripHtml(this.getChildText(item, 'description') || '')
+      // content:encoded が画像だけなどで本文の文字がなければ、概要を使う
+      const encoded = this.stripHtml(this.getChildText(item, 'encoded', CONTENT_NAMESPACE) || '')
+
+      return {
+        title: this.getChildText(item, 'title') || 'No Title',
+        description,
+        link: this.getChildText(item, 'link') || '',
+        // RDF (RSS 1.0) には pubDate がなく dc:date を使う
+        pubDate:
+          this.formatDate(this.getChildText(item, 'pubDate') || '') ||
+          this.formatDate(this.getChildText(item, 'date', DC_NAMESPACE) || ''),
+        content: encoded || description,
+      }
+    })
 
     return {
       title: feedTitle,
@@ -63,32 +75,53 @@ export class RSSReader {
     }
   }
 
-  private getTextContent(element: Element | Document, selector: string): string | null {
-    const selected = element.querySelector(selector)
-    return selected?.textContent?.trim() || null
-  }
-
-  // content:encoded などの名前空間付き要素は、CSS セレクタの接頭辞表記では指定できない
-  private getNamespacedText(element: Element, namespace: string, localName: string): string | null {
-    const selected = element.getElementsByTagNameNS(namespace, localName)[0]
-    return selected?.textContent?.trim() || null
+  // 直下の子要素だけを名前空間まで照合する（media:title や空の atom:link を拾わないため）。
+  // 名前空間の指定がなければ親と同じもの（RSS 2.0 はなし、RDF は RSS 1.0）
+  private getChildText(
+    parent: Element,
+    localName: string,
+    namespace: string | null = parent.namespaceURI,
+  ): string | null {
+    const child = Array.from(parent.children).find(
+      (element) => element.localName === localName && element.namespaceURI === namespace,
+    )
+    return child?.textContent?.trim() || null
   }
 
   private stripHtml(html: string): string {
     const parser = new DOMParser()
     const doc = parser.parseFromString(html, 'text/html')
-    return doc.body.textContent || ''
+    doc.querySelectorAll('script, style').forEach((element) => element.remove())
+    return doc.body.textContent?.trim() || ''
   }
 
+  // 解釈できなければ空文字。元の値にない時刻は付け足さない
   private formatDate(dateString: string): string {
-    const date = new Date(dateString)
+    const value = dateString.trim()
+
+    // YYYY / YYYY-MM / YYYY-MM-DD は Date に通すと UTC 扱いになり日付がずれうるので、文字列から組み立てる
+    const dateOnly = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:Z|[+-]\d{2}:\d{2})?)?)?$/.exec(value)
+    if (dateOnly) {
+      const [, year, month, day] = dateOnly
+      const check = new Date(Date.UTC(Number(year), Number(month ?? 1) - 1, Number(day ?? 1)))
+      if (
+        check.getUTCMonth() !== Number(month ?? 1) - 1 ||
+        check.getUTCDate() !== Number(day ?? 1)
+      ) {
+        return ''
+      }
+      return `${year}年${month ? `${Number(month)}月` : ''}${day ? `${Number(day)}日` : ''}`
+    }
+
+    // 時刻がない場合は末尾のタイムゾーンを外し、書かれた日付のまま扱う
+    const hasTime = /\d{1,2}:\d{2}/.test(value)
+    const date = new Date(hasTime ? value : value.replace(/\s+(GMT|UTC|UT|[+-]\d{4})$/i, ''))
     if (Number.isNaN(date.getTime())) return ''
     return date.toLocaleDateString('ja-JP', {
       year: 'numeric',
       month: 'long',
       day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
+      ...(hasTime ? ({ hour: '2-digit', minute: '2-digit' } as const) : {}),
     })
   }
 
