@@ -4,7 +4,7 @@ import { POPULAR_NOVELS } from '../lib/novels'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface NovelListProps {
   speech: SpeechManager
@@ -59,7 +59,7 @@ export default function NovelList(props: NovelListProps) {
         },
       },
       {
-        label: '次の\n作品',
+        ...wrappedLabel('次の\n作品'),
         action: () => {
           if (currentIndex() < POPULAR_NOVELS.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -75,7 +75,7 @@ export default function NovelList(props: NovelListProps) {
         },
       },
       {
-        label: '作品の\n紹介',
+        ...wrappedLabel('作品の\n紹介'),
         action: speakNovel,
       },
       {
@@ -93,7 +93,7 @@ export default function NovelList(props: NovelListProps) {
       },
       { label: '', action: () => {} },
       {
-        label: '何番目の\n作品',
+        ...wrappedLabel('何番目の\n作品'),
         action: () => {
           props.speech.speak(
             `全${POPULAR_NOVELS.length}作品中、${currentIndex() + 1}番目の作品です`,

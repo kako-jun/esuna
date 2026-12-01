@@ -9,7 +9,7 @@ import {
   loadingMessage,
   failureSpeech,
 } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface RSSArticleReaderProps {
   speech: SpeechManager
@@ -145,7 +145,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         },
       },
       {
-        label: '次の\n記事',
+        ...wrappedLabel('次の\n記事'),
         action: () => {
           if (currentIndex() < articles().length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -155,17 +155,17 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
           }
         },
       },
-      { label: '記事の\n本文', action: speakBody },
+      { ...wrappedLabel('記事の\n本文'), action: speakBody },
       centerCell(),
       {
-        label: '記事を\n再取得',
+        ...wrappedLabel('記事を\n再取得'),
         action: () => {
           props.speech.speak('再読み込みします')
           loadArticles()
         },
       },
       {
-        label: '何番目の\n記事と\n公開日',
+        ...wrappedLabel('何番目の\n記事と\n公開日'),
         action: () => {
           const a = articles()[currentIndex()]
           const pos = `全${articles().length}記事中、${currentIndex() + 1}番目の記事です`

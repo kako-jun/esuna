@@ -8,9 +8,12 @@ import {
   isZoomedIn,
   usesDragVibration,
 } from '../lib/grid-drag';
+import { spokenText } from '../lib/grid-guide';
 
 export interface GridAction {
   label: string;
+  /** 読み上げ用の名前。未指定なら label の改行を区切りとして読む */
+  spokenLabel?: string;
   action: () => void;
   status?: 'default' | 'unimplemented';
 }
@@ -58,12 +61,12 @@ export default function GridSystem(props: GridSystemProps) {
   });
 
   const getAnnouncementText = (action: GridAction, index: number) => {
-    const normalizedLabel = action.label.replace(/\n/g, '、');
+    const name = spokenText(action);
     if (index === 4) {
-      return normalizedLabel;
+      return name;
     }
 
-    return `${index + 1}、${normalizedLabel}`;
+    return `${index + 1}、${name}`;
   };
 
   const announceItem = (action: GridAction, index: number) => {

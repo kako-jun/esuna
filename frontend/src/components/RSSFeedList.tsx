@@ -3,7 +3,7 @@ import { RSSReader } from '../lib/rss'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface RSSFeedListProps {
   speech: SpeechManager
@@ -54,7 +54,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
         },
       },
       {
-        label: '次の\nフィード',
+        ...wrappedLabel('次の\nフィード'),
         action: () => {
           if (currentIndex() < defaultFeeds.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -66,7 +66,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           }
         },
       },
-      { label: 'フィード\n名', action: speakFeed },
+      { ...wrappedLabel('フィード\n名'), action: speakFeed },
       {
         label: defaultFeeds[currentIndex()] ? defaultFeeds[currentIndex()].name : 'フィードなし',
         action: () => {
@@ -82,7 +82,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
       },
       { label: '', action: () => {} },
       {
-        label: '何番目の\nフィード',
+        ...wrappedLabel('何番目の\nフィード'),
         action: () => {
           props.speech.speak(
             `全${defaultFeeds.length}フィード中、${currentIndex() + 1}番目のフィードです`,

@@ -5,7 +5,7 @@ import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface HatenaCommentReaderProps {
   speech: SpeechManager
@@ -118,7 +118,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         },
       },
       {
-        label: '次の\nコメント',
+        ...wrappedLabel('次の\nコメント'),
         action: () => {
           if (store.state.currentCommentIndex < store.state.hatenaComments.length - 1) {
             store.nextComment()
@@ -128,7 +128,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           }
         },
       },
-      { label: 'コメント\nを読む', action: speakComment },
+      { ...wrappedLabel('コメント\nを読む'), action: speakComment },
       {
         label: loading()
           ? 'コメント\n取得中…'
@@ -137,9 +137,9 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             : 'コメントなし',
         action: speakComment,
       },
-      { label: 'コメント\nを再取得', action: reload },
+      { ...wrappedLabel('コメント\nを再取得'), action: reload },
       {
-        label: '何番目の\nコメント',
+        ...wrappedLabel('何番目の\nコメント'),
         action: () =>
           props.speech.speak(
             `${store.state.hatenaComments.length}件中、${store.state.currentCommentIndex + 1}件目です`,

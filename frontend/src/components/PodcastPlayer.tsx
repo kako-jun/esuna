@@ -9,7 +9,7 @@ import {
   loadingMessage,
   failureSpeech,
 } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface PodcastPlayerProps {
   speech: SpeechManager
@@ -187,7 +187,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         },
       },
       {
-        label: '次の\nエピ\nソード',
+        ...wrappedLabel('次の\nエピ\nソード'),
         action: () => {
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
             releaseAudio()
@@ -199,7 +199,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         },
       },
       {
-        label: '番組名と\n再生状態',
+        ...wrappedLabel('番組名と\n再生状態'),
         action: () => {
           const episode = store.getCurrentEpisode()
           const podcast = store.state.selectedPodcast
@@ -215,7 +215,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: playAudio },
       {
-        label: '何番目の\n回',
+        ...wrappedLabel('何番目の\n回'),
         action: () => {
           props.speech.speak(
             `全${store.state.podcastEpisodes.length}エピソード中、${store.state.currentEpisodeIndex + 1}番目のエピソードです`,

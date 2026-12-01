@@ -5,7 +5,7 @@ import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface HatenaEntryReaderProps {
   speech: SpeechManager
@@ -95,7 +95,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         },
       },
       {
-        label: '次の\n記事',
+        ...wrappedLabel('次の\n記事'),
         action: () => {
           if (store.state.currentEntryIndex < store.state.hatenaEntries.length - 1) {
             store.nextEntry()
@@ -105,7 +105,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           }
         },
       },
-      { label: '記事の\n概要', action: speakEntry },
+      { ...wrappedLabel('記事の\n概要'), action: speakEntry },
       {
         label: loading()
           ? '記事\n取得中…'
@@ -115,7 +115,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         action: speakEntry,
       },
       {
-        label: 'コメント\n表示',
+        ...wrappedLabel('コメント\n表示'),
         action: () => {
           const currentEntry = store.getCurrentEntry()
           if (currentEntry && currentEntry.comments_url) {
@@ -127,7 +127,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         },
       },
       {
-        label: '何番目の\n記事',
+        ...wrappedLabel('何番目の\n記事'),
         action: () =>
           props.speech.speak(
             `${store.state.hatenaEntries.length}件中、${store.state.currentEntryIndex + 1}件目です`,

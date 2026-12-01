@@ -1,8 +1,20 @@
 import type { GridAction } from '../components/GridSystem';
-import { SpeechManager } from './speech';
+import type { SpeechManager } from './speech';
 
-function normalizeLabel(label: string): string {
-  return label.replace(/\n/g, '、').trim();
+/**
+ * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める。
+ * 詰めると不自然な場合（区切りを残したい、空白が要る）は spokenLabel を渡す
+ */
+export function wrappedLabel(
+  label: string,
+  spokenLabel: string = label.replace(/\n/g, ''),
+): Pick<GridAction, 'label' | 'spokenLabel'> {
+  return { label, spokenLabel };
+}
+
+/** 読み上げ・aria-label・画面案内で使う名前。spokenLabel がなければ改行は区切りとして読む */
+export function spokenText(action: Pick<GridAction, 'label' | 'spokenLabel'>): string {
+  return action.spokenLabel ?? action.label.replace(/\n/g, '、');
 }
 
 export function buildGridGuide(pageName: string, actions: GridAction[]): string {
@@ -14,13 +26,15 @@ export function buildGridGuide(pageName: string, actions: GridAction[]): string 
       continue;
     }
 
-    if (index === 4 && normalizeLabel(action.label).length > 20) {
+    const name = spokenText(action).trim();
+
+    if (index === 4 && name.length > 20) {
       // 中央セルはページごとに動的な本文・タイトル・プレビュー等を載せていることが多く、
       // 案内で全文を読むと長すぎる。長いラベルのときだけ抽象化する。
       // メニュー画面の短い行き先ラベルはそのまま読む。
       parts.push('5 はコンテンツです。');
     } else {
-      parts.push(`${index + 1} は ${normalizeLabel(action.label)}。`);
+      parts.push(`${index + 1} は ${name}。`);
     }
   }
 
@@ -34,7 +48,7 @@ export function createGuideAction(
   getActions: () => GridAction[],
 ): GridAction {
   return {
-    label: '画面\n案内',
+    ...wrappedLabel('画面\n案内'),
     action: () => {
       speech.speak(buildGridGuide(pageName, getActions()));
     },
