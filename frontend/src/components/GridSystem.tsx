@@ -1,6 +1,7 @@
 import { createSignal, onMount, onCleanup, For, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
-import { triggerTapVibration } from '../lib/vibration';
+import { triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
+import { countBoundaryCrossings, GridGeometry, measureGrid, Point } from '../lib/grid-boundary';
 
 export interface GridAction {
   label: string;
@@ -16,10 +17,16 @@ interface GridSystemProps {
 
 let gridIdCounter = 0;
 
+/** 区切りを越えたドラッグの終了後、この時間内の click はドラッグ由来として無視する */
+const DRAG_CLICK_SUPPRESS_MS = 500;
+
 export default function GridSystem(props: GridSystemProps) {
   const [selectedIndex, setSelectedIndex] = createSignal<number | null>(null);
   const [isKeyboardMode, setIsKeyboardMode] = createSignal(false);
   const gridId = `grid-${++gridIdCounter}`;
+  let containerRef!: HTMLDivElement;
+  let drag: { pointerId: number; grid: GridGeometry; last: Point; crossed: boolean } | null = null;
+  let suppressClickUntil = 0;
 
   onMount(() => {
     if (props.onInit) {
@@ -134,19 +141,87 @@ export default function GridSystem(props: GridSystemProps) {
     setSelectedIndex(null);
   };
 
+  // 区切りを越えたドラッグは、離した位置にかかわらず選択・実行にしない
+  const endDrag = (event: PointerEvent) => {
+    if (drag?.crossed) {
+      suppressClickUntil = event.timeStamp + DRAG_CLICK_SUPPRESS_MS;
+    }
+    drag = null;
+  };
+
   onMount(() => {
-    const handlePointerDown = () => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (isKeyboardMode()) {
         exitKeyboardMode();
       }
+
+      // 2 本目以降の指が触れたら、指をすべて離すまで追跡しない
+      if (!event.isPrimary) {
+        endDrag(event);
+        return;
+      }
+
+      drag = null;
+      suppressClickUntil = 0;
+      if (event.button === 0 && containerRef.contains(event.target as Node)) {
+        drag = {
+          pointerId: event.pointerId,
+          grid: measureGrid(containerRef),
+          last: { x: event.clientX, y: event.clientY },
+          crossed: false,
+        };
+      }
     };
 
+    const handlePointerMove = (event: PointerEvent) => {
+      if (drag?.pointerId !== event.pointerId) return;
+
+      // 押していない移動（ウィンドウ外でボタンを離した後など）は対象外
+      if ((event.buttons & 1) === 0) {
+        endDrag(event);
+        return;
+      }
+
+      const point = { x: event.clientX, y: event.clientY };
+      const count = countBoundaryCrossings(drag.grid, drag.last, point);
+      drag.last = point;
+      if (count > 0) {
+        drag.crossed = true;
+        triggerBoundaryVibration(count);
+      }
+    };
+
+    const handlePointerEnd = (event: PointerEvent) => {
+      if (drag?.pointerId === event.pointerId) {
+        endDrag(event);
+      }
+    };
+
+    // 1 本指のドラッグは慣性スクロール（フリック）扱いにさせない。扱われると、
+    // 指を離した直後のタップがブラウザに無視される。2 本指のピンチズームは妨げない
+    const handleTouchMove = (event: TouchEvent) => {
+      if (event.touches.length === 1 && event.cancelable) {
+        event.preventDefault();
+      }
+    };
+
+    containerRef.addEventListener('touchmove', handleTouchMove, { passive: false });
     document.addEventListener('pointerdown', handlePointerDown);
-    onCleanup(() => document.removeEventListener('pointerdown', handlePointerDown));
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerEnd);
+    document.addEventListener('pointercancel', handlePointerEnd);
+    onCleanup(() => {
+      containerRef.removeEventListener('touchmove', handleTouchMove);
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerEnd);
+      document.removeEventListener('pointercancel', handlePointerEnd);
+    });
   });
 
   return (
     <div
+      ref={containerRef}
       class="grid-container"
       onKeyDown={handleKeyDown}
       tabIndex={0}
@@ -165,7 +240,8 @@ export default function GridSystem(props: GridSystemProps) {
             <div
               id={`${gridId}-cell-${index}`}
               class={`grid-item ${index % 3 !== 1 ? 'grid-item-side' : ''} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
-              onClick={() => {
+              onClick={(event) => {
+                if (event.timeStamp < suppressClickUntil) return;
                 const a = action();
                 if (a && !isEmpty()) {
                   handleItemClick(a, index);

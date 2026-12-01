@@ -87,7 +87,15 @@ body {
   padding: 0;
   border: 0;
   outline: 0;
+  /* 1 本指のドラッグをブラウザのスクロール操作にしない（pointercancel を防ぎ、
+     区切りの振動を続ける）。ピンチズームと 2 本指の移動は残す。
+     pinch-zoom 未対応のブラウザでは manipulation が使われる。 */
   touch-action: manipulation;
+  touch-action: pinch-zoom;
+  /* 長押しからのドラッグがテキスト選択に奪われないようにする */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 /* ============================================================
