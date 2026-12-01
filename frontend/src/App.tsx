@@ -386,7 +386,7 @@ export default function App() {
         },
       },
       {
-        label: store.state.autoNavigationEnabled ? '自動OFF' : '自動ON',
+        label: store.state.autoNavigationEnabled ? '自動で次へ：\nON' : '自動で次へ：\nOFF',
         action: () => {
           const newValue = !store.state.autoNavigationEnabled
           store.setAutoNavigation(newValue)
@@ -490,7 +490,7 @@ export default function App() {
         },
       },
       {
-        label: 'タッチ',
+        label: 'タッチ\n操作の\n説明',
         action: () => {
           speechManager()?.speak(
             'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。指を触れたまま滑らせて区切りを越えると、それまでの選択は解除され、次のタップは読み上げからになります。滑らせる操作では実行しません。対応端末では、滑らせて別のエリアに入ったときと、実行したときに短く振動します。ページを開いた直後の最初のドラッグは、振動しないことがあります。振動は設定でオフにできます。',
@@ -498,7 +498,7 @@ export default function App() {
         },
       },
       {
-        label: 'キー\nボード',
+        label: 'キーボード\n操作の説明',
         action: () => {
           speechManager()?.speak(
             'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。',
@@ -506,7 +506,7 @@ export default function App() {
         },
       },
       {
-        label: '音声',
+        label: '音声\n機能の\n説明',
         action: () => {
           speechManager()?.speak(
             '音声機能を説明します。すべての操作は音声でガイダンスされます。設定から読み上げ速度とピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',

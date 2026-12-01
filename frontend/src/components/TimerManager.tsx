@@ -38,7 +38,7 @@ export default function TimerManager(props: TimerManagerProps) {
     const allTimers = getAllTimers();
     setTimers(allTimers);
     setTimeout(() => {
-      if (allTimers.length === 0) { props.speech.speak('タイマーはまだ設定されていません。プリセットボタンから設定できます'); }
+      if (allTimers.length === 0) { props.speech.speak('タイマーはまだ設定されていません。タイマーを作るボタンから設定できます'); }
       else { props.speech.speak(`タイマー、${allTimers.length}件が設定されています`); if (allTimers.length > 0) { setTimeout(() => speakTimer(), 2000); } }
     }, 500);
   };
@@ -100,7 +100,7 @@ export default function TimerManager(props: TimerManagerProps) {
           else if (updated.length === 0) { setCurrentIndex(0); }
         },
       },
-      { label: 'プリ\nセット', action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
+      { label: 'タイマー\nを作る', action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('タイマー一覧', props.speech, () => actionList),
     ];
