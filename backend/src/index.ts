@@ -1,5 +1,5 @@
 /**
- * esuna Backend API
+ * Esuna Backend API
  * 視覚障害者向けアクセシブルWebアプリケーションのバックエンド
  *
  * Hono on Cloudflare Workers
@@ -38,7 +38,7 @@ app.use("*", async (c, next) => {
 // ヘルスチェック
 app.get("/", (c) => {
   return c.json({
-    service: "esuna API",
+    service: "Esuna API",
     version: "0.6.0",
     status: "running",
   });
