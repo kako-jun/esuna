@@ -57,7 +57,7 @@ interface AppState {
   // 自動ナビゲーション
   autoNavigationEnabled: boolean;
 
-  // タップ時の振動フィードバック
+  // 振動フィードバック（タップ実行・ドラッグの区切り）
   vibrationEnabled: boolean;
 }
 
@@ -285,7 +285,7 @@ function createAppStore() {
       setState('autoNavigationEnabled', enabled);
     },
 
-    // タップ時の振動フィードバック
+    // 振動フィードバック（タップ実行・ドラッグの区切り）
     setVibration(enabled: boolean) {
       setState('vibrationEnabled', enabled);
     },

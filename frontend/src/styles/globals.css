@@ -90,6 +90,17 @@ body {
   touch-action: manipulation;
 }
 
+/* 区切りの振動が働く間（振動できて、拡大していないとき）だけ付く。
+   1 本指のドラッグをブラウザのスクロール操作にせず（pointercancel を防ぐ）、
+   ピンチズームは残す。未対応のブラウザでは上の manipulation のままになる。 */
+.grid-container--drag-vibration {
+  touch-action: pinch-zoom;
+  /* 長押しからのドラッグがテキスト選択に奪われないようにする */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* ============================================================
    Grid item — individual FF menu option
    ============================================================ */

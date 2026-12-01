@@ -120,6 +120,9 @@ frontend/src/
     ├── autoplay.ts              # 自動再生管理
     ├── content-scraper.ts       # コンテンツスクレイパー
     ├── grid-guide.ts            # グリッド案内
+    ├── grid-boundary.ts         # 9マスの区切り通過の判定
+    ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
+    ├── vibration.ts             # 振動フィードバック
     ├── service-copy.ts          # サービス表示テキスト
     ├── useAutoNavigation.ts     # 自動ナビゲーションフック
     └── weather.ts               # 天気予報取得
@@ -135,6 +138,7 @@ frontend/src/
 - キーボード入力（1-9、矢印キー、Enter、Escape）
 - 音声ガイダンス
 - フォーカス管理
+- ドラッグ中の区切りの振動（ポインター・タッチのイベントを受け、判定は `lib/grid-drag.ts` と `lib/grid-boundary.ts`、振動は `lib/vibration.ts`。仕様は [grid-layout.md](grid-layout.md)）
 
 **Props（SolidJS）**:
 ```typescript
@@ -338,7 +342,7 @@ npx wrangler deploy
 ### CI/CD
 ```yaml
 # .github/workflows/ci.yml
-# push/PR to main で tsc + vite build を実行
+# push/PR to main で frontend は tsc + vite build + npm test、backend は型チェックを実行
 ```
 
 ---

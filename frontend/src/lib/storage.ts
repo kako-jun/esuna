@@ -20,7 +20,7 @@ export interface AppSettings {
     autoNavigation: boolean // 自動ナビゲーション有効化
     speakTimeOnStart: boolean // 起動時に時刻を読み上げ
     speakWeatherOnStart: boolean // 起動時に天気予報を読み上げ
-    vibration: boolean // タップ時の振動フィードバック
+    vibration: boolean // 振動フィードバック（タップ実行・ドラッグの区切り）
   }
   // 天気予報設定
   weather: {
