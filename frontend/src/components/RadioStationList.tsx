@@ -47,7 +47,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=局情報 5=主対象 6=再生 7=局数 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=空き 7=何番目の局 8=停止 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -83,7 +83,7 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: '局\n情報',
+        label: '局の\n紹介',
         action: () => {
           const s = allStations[currentIndex()]
           props.speech.speak(
@@ -92,11 +92,11 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: allStations[currentIndex()] ? `${allStations[currentIndex()].name}` : '',
-        action: speakStation,
-      },
-      {
-        label: allStations[currentIndex()]?.service === 'radiko' ? '再生\n未対応' : '再生',
+        label: !allStations[currentIndex()]
+          ? ''
+          : allStations[currentIndex()].service === 'radiko'
+            ? `${allStations[currentIndex()].name}\n再生未対応`
+            : allStations[currentIndex()].name,
         status: allStations[currentIndex()]?.service === 'radiko' ? 'unimplemented' : 'default',
         action: () => {
           const station = allStations[currentIndex()]
@@ -110,8 +110,9 @@ export default function RadioStationList(props: RadioStationListProps) {
           props.onSelectStation(station)
         },
       },
+      { label: '', action: () => {} },
       {
-        label: '局数',
+        label: '何番目の\n局',
         action: () => {
           props.speech.speak(`全${allStations.length}局中、${currentIndex() + 1}番目のラジオ局です`)
         },

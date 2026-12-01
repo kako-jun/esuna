@@ -45,7 +45,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
       { label: '前の項目', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakProgress(); } else { props.speech.speak('最初の進捗です'); } } },
       { label: '次の\n項目', action: () => { if (currentIndex() < progressList().length - 1) { setCurrentIndex(currentIndex() + 1); speakProgress(); } else { props.speech.speak('最後の進捗です'); } } },
-      { label: '読み上げ', action: speakProgress },
+      { label: '進み\n具合', action: speakProgress },
       {
         label: progressList()[currentIndex()]
           ? `${progressList()[currentIndex()]!.title}`
@@ -53,7 +53,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
         action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の続きから再生します`); props.onSelectProgress(p); },
       },
       {
-        label: '削除',
+        label: 'この項目\nを削除',
         action: () => {
           const p = progressList()[currentIndex()];
           if (!p) { props.speech.speak('進捗がありません'); return; }
@@ -65,7 +65,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
           else if (updated.length === 0) { setCurrentIndex(0); props.speech.speak('進捗がすべて削除されました'); }
         },
       },
-      { label: '件数', action: () => { if (progressList().length === 0) { props.speech.speak('進捗はまだ記録されていません'); } else { props.speech.speak(`全${progressList().length}件中、${currentIndex() + 1}番目の進捗です`); } } },
+      { label: '何番目の\n項目', action: () => { if (progressList().length === 0) { props.speech.speak('進捗はまだ記録されていません'); } else { props.speech.speak(`全${progressList().length}件中、${currentIndex() + 1}番目の進捗です`); } } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('続きから再開一覧', props.speech, () => actionList),
     ];

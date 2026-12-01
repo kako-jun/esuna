@@ -51,7 +51,7 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 │  Back │   Previous    │  Next │
 ├───────┼───────────────┼───────┤
 │   4   │       5       │   6   │
-│  Info │  Main item    │Action │
+│  Read │  Main item    │Action │
 ├───────┼───────────────┼───────┤
 │   7   │       8       │   9   │
 │  Sub  │     Stop      │Guide  │
@@ -59,6 +59,8 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 ```
 
 Every screen follows this grid. Once you learn it, navigating any page feels the same.
+
+Per-screen labels and their purposes: [docs/menu-tree.md](./docs/menu-tree.md) (Japanese).
 
 ## For Developers
 

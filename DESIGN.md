@@ -95,7 +95,7 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 
 - Background: `var(--ff-panel)`
 - No per-cell border: the 1px gap shows the container's `--ff-border-inner` as divider lines
-- Side-column cells (`.grid-item-side`): `word-break: keep-all` and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nエントリー`) so text never breaks mid-word or overflows; center-column cells keep free wrapping for long dynamic titles
+- Side-column cells (`.grid-item-side`): `word-break: keep-all` and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nコメント`) so text never breaks mid-word or overflows; center-column cells keep free wrapping for long dynamic titles
 - The double-border treatment (2px white + inner blue outline) is used on the status bar and status panels
 - Text: centered, flex
 - Hover: `var(--ff-selected-bg)`

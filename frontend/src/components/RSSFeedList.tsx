@@ -66,7 +66,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           }
         },
       },
-      { label: '読み上げ', action: speakFeed },
+      { label: 'フィード\n名', action: speakFeed },
       {
         label: defaultFeeds[currentIndex()] ? defaultFeeds[currentIndex()].name : 'フィードなし',
         action: () => {
@@ -80,15 +80,9 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           props.onSelectFeed()
         },
       },
+      { label: '', action: () => {} },
       {
-        label: 'フィード情報',
-        action: () => {
-          const feed = defaultFeeds[currentIndex()]
-          props.speech.speak(`フィード番号 ${currentIndex() + 1}。名前：${feed.name}。`)
-        },
-      },
-      {
-        label: 'フィード数',
+        label: '何番目の\nフィード',
         action: () => {
           props.speech.speak(
             `全${defaultFeeds.length}フィード中、${currentIndex() + 1}番目のフィードです`,

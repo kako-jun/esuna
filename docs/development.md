@@ -47,6 +47,7 @@ esuna/
 │   ├── development.md            # このファイル
 │   ├── features.md               # 機能一覧
 │   ├── grid-layout.md            # 9マスUI規約
+│   ├── menu-tree.md              # 導線ツリーと操作の用途
 │   ├── overview.md               # 概要
 │   └── status-matrix.md          # 機能の成立状況
 └── CLAUDE.md             # プロジェクト概要・開発方針
@@ -174,7 +175,7 @@ export default function Component(props: ComponentProps) {
 | 1 | 戻る | 固定 |
 | 2 | 前の項目 | — |
 | 3 | 次の項目 | — |
-| 4 | 読み上げ / リロード / 情報 | — |
+| 4 | いまの項目を読む（SNS のみ投稿の再取得） | — |
 | 5 | 主対象 | 固定 |
 | 6 | 主アクション（開く・再生・コメント等） | — |
 | 7 | 補助情報（件数・位置） | — |
@@ -239,6 +240,7 @@ speech.speak('OK')   // 何が？
 ### Step 2: 設計
 1. 必要に応じて `docs/architecture.md` を更新
 2. 9マス規約（`docs/grid-layout.md`）に従ったグリッド配置を設計
+3. `docs/menu-tree.md` の確認手順で用途の重複とラベル名を確認し、ツリーと用途一覧に追記
 
 ### Step 3: データ層の実装
 1. `frontend/src/lib/` に新しいファイルを作成

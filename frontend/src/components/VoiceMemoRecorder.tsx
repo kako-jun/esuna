@@ -136,7 +136,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       { label: '戻る', action: () => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); } },
       { label: '前のメモ', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakMemo(); } else { props.speech.speak('最初のメモです'); } } },
       { label: '次の\nメモ', action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
-      { label: '情報', action: speakMemo },
+      { label: 'メモの\n長さと\n日時', action: speakMemo },
       {
         label: memos()[currentIndex()]
           ? `${memos()[currentIndex()]!.title}\n${Math.floor(memos()[currentIndex()]!.duration / 60)}分${Math.floor(memos()[currentIndex()]!.duration % 60)}秒${isPlaying() ? '（再生中）' : ''}`
@@ -144,7 +144,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         action: playMemo,
       },
       { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
-      { label: '削除', action: deleteCurrent },
+      { label: 'このメモ\nを削除', action: deleteCurrent },
       { label: '停止', action: () => { props.speech.stop(); if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); } } },
       createGuideAction('音声メモ一覧', props.speech, () => actionList),
     ];

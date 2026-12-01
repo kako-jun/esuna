@@ -47,7 +47,7 @@ export default function FavoritesList(props: FavoritesListProps) {
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
       { label: '前のお気に入り', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakFavorite, 100); } else { props.speech.speak('最初のお気に入りです'); } } },
       { label: '次の\nお気に\n入り', action: () => { if (currentIndex() < favorites().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakFavorite, 100); } else { props.speech.speak('最後のお気に入りです'); } } },
-      { label: '読み上げ', action: speakFavorite },
+      { label: '項目の\n内容', action: speakFavorite },
       {
         label: favorites()[currentIndex()]
           ? `${favorites()[currentIndex()]!.title}\n${previewText(favorites()[currentIndex()]!.description, 58)}`
@@ -55,7 +55,7 @@ export default function FavoritesList(props: FavoritesListProps) {
         action: () => { const fav = favorites()[currentIndex()]; if (!fav) { props.speech.speak('お気に入りがありません'); return; } props.speech.speak(`${fav.title} を開きます`); props.onSelectFavorite(fav); },
       },
       {
-        label: '削除',
+        label: 'この項目\nを削除',
         action: () => {
           const fav = favorites()[currentIndex()];
           if (!fav) { props.speech.speak('お気に入りがありません'); return; }
@@ -67,7 +67,7 @@ export default function FavoritesList(props: FavoritesListProps) {
           else if (updated.length === 0) { setCurrentIndex(0); setTimeout(() => { props.speech.speak('お気に入りがすべて削除されました'); }, 1500); }
         },
       },
-      { label: '件数', action: () => { if (favorites().length === 0) { props.speech.speak('お気に入りはまだ登録されていません'); } else { props.speech.speak(`全${favorites().length}件中、${currentIndex() + 1}番目のお気に入りです`); } } },
+      { label: '何番目の\n項目', action: () => { if (favorites().length === 0) { props.speech.speak('お気に入りはまだ登録されていません'); } else { props.speech.speak(`全${favorites().length}件中、${currentIndex() + 1}番目のお気に入りです`); } } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('お気に入り一覧', props.speech, () => actionList),
     ];

@@ -95,7 +95,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: 'リロード',
+        label: '投稿を\n再取得',
         action: () => {
           loadPosts()
         },
@@ -109,7 +109,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         action: speakPost,
       },
       {
-        label: '切替',
+        label: 'SNSを\n切替',
         action: () => {
           const platforms: Array<'mastodon' | 'bluesky'> = ['mastodon', 'bluesky']
           const currentIndex = platforms.indexOf(platform())
@@ -122,7 +122,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: '位置',
+        label: '何番目の\n投稿',
         action: () =>
           props.speech.speak(
             `${store.state.snsPosts.length}件中、${store.state.currentSNSPostIndex + 1}件目です`,

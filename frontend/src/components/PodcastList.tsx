@@ -51,7 +51,7 @@ export default function PodcastList(props: PodcastListProps) {
         },
       },
       {
-        label: '説明',
+        label: '番組の\n紹介',
         action: speakPodcast,
       },
       {
@@ -65,8 +65,8 @@ export default function PodcastList(props: PodcastListProps) {
           props.onSelectPodcast();
         },
       },
-      { label: '番組情報', action: () => { const p = POPULAR_PODCASTS[currentIndex()]; props.speech.speak(`番組番号 ${currentIndex() + 1}。タイトル：${p.title}。カテゴリ：${p.category}。${p.description}`); } },
-      { label: '番組数', action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
+      { label: '', action: () => {} },
+      { label: '何番目の\n番組', action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('Podcast番組一覧', props.speech, () => actionList),
     ];
