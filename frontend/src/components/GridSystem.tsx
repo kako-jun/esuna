@@ -20,12 +20,37 @@ let gridIdCounter = 0;
 /** 区切りを越えたドラッグの終了後、この時間内の click はドラッグ由来として無視する */
 const DRAG_CLICK_SUPPRESS_MS = 500;
 
+/**
+ * 押した位置からこの距離以内の動きは、区切りをまたいでもタップの手ぶれとして扱う。
+ * Chromium がタップとして click を出す範囲に合わせている
+ */
+const TAP_SLOP_PX = 15;
+
+/**
+ * 1 本指のドラッグは慣性スクロール（フリック）扱いにさせない。扱われると、
+ * 指を離した直後のタップがブラウザに無視される。2 本指のピンチズームは妨げない。
+ * タッチは指を離すまで最初の要素に届くので、ドラッグ中に画面が切り替わっても
+ * 止め続けられるよう、このリスナーは外さない（要素と一緒に破棄される）
+ */
+const preventSingleTouchScroll = (event: TouchEvent) => {
+  if (event.touches.length === 1 && event.cancelable) {
+    event.preventDefault();
+  }
+};
+
 export default function GridSystem(props: GridSystemProps) {
   const [selectedIndex, setSelectedIndex] = createSignal<number | null>(null);
   const [isKeyboardMode, setIsKeyboardMode] = createSignal(false);
   const gridId = `grid-${++gridIdCounter}`;
   let containerRef!: HTMLDivElement;
-  let drag: { pointerId: number; grid: GridGeometry; last: Point; crossed: boolean } | null = null;
+  let drag: {
+    pointerId: number;
+    grid: GridGeometry;
+    start: Point;
+    last: Point;
+    crossed: boolean;
+    leftTapRange: boolean;
+  } | null = null;
   let suppressClickUntil = 0;
 
   onMount(() => {
@@ -141,9 +166,9 @@ export default function GridSystem(props: GridSystemProps) {
     setSelectedIndex(null);
   };
 
-  // 区切りを越えたドラッグは、離した位置にかかわらず選択・実行にしない
+  // タップの範囲を超えて区切りを越えたドラッグは、離した位置にかかわらず選択・実行にしない
   const endDrag = (event: PointerEvent) => {
-    if (drag?.crossed) {
+    if (drag?.crossed && drag.leftTapRange) {
       suppressClickUntil = event.timeStamp + DRAG_CLICK_SUPPRESS_MS;
     }
     drag = null;
@@ -164,11 +189,14 @@ export default function GridSystem(props: GridSystemProps) {
       drag = null;
       suppressClickUntil = 0;
       if (event.button === 0 && containerRef.contains(event.target as Node)) {
+        const start = { x: event.clientX, y: event.clientY };
         drag = {
           pointerId: event.pointerId,
           grid: measureGrid(containerRef),
-          last: { x: event.clientX, y: event.clientY },
+          start,
+          last: start,
           crossed: false,
+          leftTapRange: false,
         };
       }
     };
@@ -185,6 +213,9 @@ export default function GridSystem(props: GridSystemProps) {
       const point = { x: event.clientX, y: event.clientY };
       const count = countBoundaryCrossings(drag.grid, drag.last, point);
       drag.last = point;
+      if (Math.hypot(point.x - drag.start.x, point.y - drag.start.y) > TAP_SLOP_PX) {
+        drag.leftTapRange = true;
+      }
       if (count > 0) {
         drag.crossed = true;
         triggerBoundaryVibration(count);
@@ -197,21 +228,12 @@ export default function GridSystem(props: GridSystemProps) {
       }
     };
 
-    // 1 本指のドラッグは慣性スクロール（フリック）扱いにさせない。扱われると、
-    // 指を離した直後のタップがブラウザに無視される。2 本指のピンチズームは妨げない
-    const handleTouchMove = (event: TouchEvent) => {
-      if (event.touches.length === 1 && event.cancelable) {
-        event.preventDefault();
-      }
-    };
-
-    containerRef.addEventListener('touchmove', handleTouchMove, { passive: false });
+    containerRef.addEventListener('touchmove', preventSingleTouchScroll, { passive: false });
     document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('pointermove', handlePointerMove);
     document.addEventListener('pointerup', handlePointerEnd);
     document.addEventListener('pointercancel', handlePointerEnd);
     onCleanup(() => {
-      containerRef.removeEventListener('touchmove', handleTouchMove);
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerEnd);

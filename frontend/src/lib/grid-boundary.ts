@@ -23,9 +23,6 @@ export interface GridGeometry {
   rowLines: number[];
 }
 
-/** 角を抜けるとき、縦横の通過点がこの距離以内なら斜め隣への 1 回の移動とみなす */
-const CORNER_TOLERANCE_PX = 2;
-
 export const measureGrid = (container: HTMLElement): GridGeometry => {
   const bounds = container.getBoundingClientRect();
   const cells = Array.from(container.children, (cell) => cell.getBoundingClientRect());
@@ -69,35 +66,18 @@ const clipToGrid = (grid: GridGeometry, from: Point, to: Point): [Point, Point] 
   return [at(start), at(end)];
 };
 
+/**
+ * from から to への直線移動で越えた区切り線の数。
+ * 角を斜めに抜けた場合は縦と横の 2 本で 2 回になる。
+ * 区切り線ごとに数えるので、同じ直線を何回のイベントに分けても合計は変わらない。
+ */
 export const countBoundaryCrossings = (grid: GridGeometry, from: Point, to: Point): number => {
   const clipped = clipToGrid(grid, from, to);
   if (!clipped) return 0;
   const [a, b] = clipped;
 
-  const crossings: { t: number; axis: 'x' | 'y' }[] = [];
-  const collect = (axis: 'x' | 'y', lines: number[]) => {
-    for (const line of lines) {
-      if (a[axis] < line !== b[axis] < line) {
-        crossings.push({ t: (line - a[axis]) / (b[axis] - a[axis]), axis });
-      }
-    }
-  };
-  collect('x', grid.columnLines);
-  collect('y', grid.rowLines);
-  crossings.sort((p, q) => p.t - q.t);
-
-  const length = Math.hypot(b.x - a.x, b.y - a.y);
-  let count = 0;
-  for (let i = 0; i < crossings.length; i++) {
-    count++;
-    const next = crossings[i + 1];
-    if (
-      next &&
-      next.axis !== crossings[i].axis &&
-      (next.t - crossings[i].t) * length <= CORNER_TOLERANCE_PX
-    ) {
-      i++;
-    }
-  }
-  return count;
+  return (
+    grid.columnLines.filter((line) => a.x < line !== b.x < line).length +
+    grid.rowLines.filter((line) => a.y < line !== b.y < line).length
+  );
 };

@@ -87,41 +87,40 @@ describe('countBoundaryCrossings: 区切り線ちょうどと隙間', () => {
 });
 
 describe('countBoundaryCrossings: 角', () => {
-  test('角の真上を斜めに抜けると 1 回（4 方向）', () => {
-    assert.equal(count(75, 160, 95, 180), 1);
-    assert.equal(count(95, 180, 75, 160), 1);
-    assert.equal(count(95, 160, 75, 180), 1);
-    assert.equal(count(75, 180, 95, 160), 1);
-  });
-
-  test('縦横の通過点が 2px 以内なら 1 回、超えると 2 回', () => {
-    // 45 度の線を x 方向に offset ずらすと、通過点の距離は offset * √2
-    assert.equal(count(76.4, 160, 96.4, 180), 1); // 約 1.98px
-    assert.equal(count(76.5, 160, 96.5, 180), 2); // 約 2.12px
+  test('角の真上を斜めに抜けると、縦横の区切りで 2 回（4 方向）', () => {
+    assert.equal(count(75, 160, 95, 180), 2);
+    assert.equal(count(95, 180, 75, 160), 2);
+    assert.equal(count(95, 160, 75, 180), 2);
+    assert.equal(count(75, 180, 95, 160), 2);
   });
 
   test('角の真上で止まる・角から離れる', () => {
-    assert.equal(count(75, 160, 85, 170), 1);
+    assert.equal(count(75, 160, 85, 170), 2);
     // 線上は右・下のマスに含まれる
     assert.equal(count(85, 170, 95, 180), 0);
-    assert.equal(count(85, 170, 75, 160), 1);
+    assert.equal(count(85, 170, 75, 160), 2);
   });
 
-  test('対角に 2 つの角を抜けると 2 回', () => {
+  test('対角に 2 つの角を抜けると 4 回', () => {
     // 角 (85,170) と (315,630) を通る直線
-    assert.equal(count(75, 150, 325, 650), 2);
+    assert.equal(count(75, 150, 325, 650), 4);
   });
 
-  test(
-    '角の近くをゆっくり抜けても、速く抜けた場合と同じ回数になる',
-    { todo: '角の 2px 許容は 1 回の pointermove 内にしか効かず、ゆっくりだと 2 回になる' },
-    () => {
-      const from = [76, 160];
-      const to = [96, 180]; // 角から 1px ずれた 45 度
-      assert.equal(count(...from, ...to), 1);
-      assert.equal(countPath(...split(from, to, 40)), 1);
-    },
-  );
+  test('角の上や近くを抜けても、分割数（速さ）によらず 2 回', () => {
+    // 角 (85,170) の近くを抜ける 45 度の線。offset は x 方向のずれ
+    for (const offset of [-10, -2, -1, 0, 1, 2, 10]) {
+      for (const [from, to] of [
+        [[55 + offset, 140], [115 + offset, 200]],
+        [[115 + offset, 200], [55 + offset, 140]],
+        [[55 + offset, 200], [115 + offset, 140]],
+        [[115 + offset, 140], [55 + offset, 200]],
+      ]) {
+        for (const steps of [1, 2, 3, 20, 40, 60, 500]) {
+          assert.equal(countPath(...split(from, to, steps)), 2, `${from}->${to} / ${steps}`);
+        }
+      }
+    }
+  });
 });
 
 describe('countBoundaryCrossings: グリッドの外', () => {

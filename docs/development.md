@@ -75,6 +75,13 @@ npm run dev
 npm run build
 ```
 
+#### テスト
+```bash
+npm test
+```
+
+Node.js の `--experimental-strip-types` を使うので、22.6 以上が必要（CI は 22）。
+
 ---
 
 ### バックエンド
@@ -369,7 +376,7 @@ try {
 
 ### 2. プルリクエスト
 1. `main` ブランチにPR作成
-2. CI（tsc + vite build）が通ることを確認
+2. CI（frontend は tsc + vite build + npm test、backend は型チェック）が通ることを確認
 3. マージ → CF Pages に自動デプロイ
 
 ### 3. バックエンドデプロイ
