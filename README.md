@@ -51,7 +51,7 @@ Named after the Final Fantasy recovery spell, esuna is designed so that losing y
 │  Back │   Previous    │  Next │
 ├───────┼───────────────┼───────┤
 │   4   │       5       │   6   │
-│  Info │  Main item    │Action │
+│  Read │  Main item    │Action │
 ├───────┼───────────────┼───────┤
 │   7   │       8       │   9   │
 │  Sub  │     Stop      │Guide  │

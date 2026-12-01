@@ -88,7 +88,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       {
-        label: '削除',
+        label: 'この\nタイマー\nを削除',
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
@@ -126,7 +126,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { label: '', action: () => {} },
-      { label: 'プリ\nセット数', action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
+      { label: '何番目の\nプリ\nセット', action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('タイマープリセット一覧', props.speech, () => actionList),
     ];
