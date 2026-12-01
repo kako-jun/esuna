@@ -12,6 +12,7 @@ register(`data:text/javascript,${encodeURIComponent(hooks)}`);
 
 const {
   createGridDragTracker,
+  createTouchExplorationTracker,
   isZoomedIn,
   usesDragVibration,
   DRAG_CLICK_SUPPRESS_MS,
@@ -231,5 +232,70 @@ describe('ドラッグをブラウザから引き取る条件', () => {
     assert.equal(isZoomedIn(0.99), false);
     assert.equal(isZoomedIn(1.01), false);
     assert.equal(isZoomedIn(1.02), true);
+  });
+});
+
+describe('タッチイベントでの探索（ブラウザがドラッグを引き取る場合）', () => {
+  const finger = (x, identifier = 7) => ({ identifier, clientX: x, clientY: 400 });
+  let touch;
+  beforeEach(() => {
+    touch = createTouchExplorationTracker();
+  });
+  const move = (x, fingers = 1, scale = 1) => touch.touchMove([finger(x)], fingers, scale);
+
+  test('区切りを越えて 15px より離れたら解除する', () => {
+    touch.touchStart([finger(50)], grid, 1);
+    assert.equal(move(60), false);
+    assert.equal(move(120), true);
+    assert.equal(move(50), true);
+  });
+
+  test('途中の移動が間引かれても、離した位置で判定する', () => {
+    touch.touchStart([finger(50)], grid, 1);
+    assert.equal(move(350), true);
+  });
+
+  test('手ぶれと同じマス内の移動では解除しない', () => {
+    touch.touchStart([finger(83)], grid, 1);
+    assert.equal(move(87), false);
+    touch.touchStart([finger(100)], grid, 1);
+    assert.equal(move(300), false);
+  });
+
+  test('2 本指では解除せず、1 本に戻っても解除しない', () => {
+    touch.touchStart([finger(50)], grid, 1);
+    touch.touchStart([finger(50), finger(200, 8)], grid, 1);
+    assert.equal(move(350, 2), false);
+    assert.equal(move(50, 1), false);
+  });
+
+  test('2 本を同時に置いた場合も解除しない', () => {
+    touch.touchStart([finger(50), finger(200, 8)], grid, 1);
+    assert.equal(move(350, 1), false);
+  });
+
+  test('拡大中に始めた操作は、途中で等倍になっても解除しない', () => {
+    touch.touchStart([finger(50)], grid, 2);
+    assert.equal(move(350, 1, 2), false);
+    assert.equal(move(50, 1, 1), false);
+  });
+
+  test('拡大中の移動は解除しない', () => {
+    touch.touchStart([finger(50)], grid, 1);
+    assert.equal(move(350, 1, 2), false);
+  });
+
+  test('グリッドの外で触れた場合と、別の指の移動は解除しない', () => {
+    touch.touchStart([finger(50)], null, 1);
+    assert.equal(move(350), false);
+    touch.touchStart([finger(50)], grid, 1);
+    assert.equal(touch.touchMove([finger(350, 99)], 1, 1), false);
+  });
+
+  test('次に触れた操作は、前の探索を引き継がない', () => {
+    touch.touchStart([finger(50)], grid, 1);
+    move(350);
+    touch.touchStart([finger(100)], grid, 1);
+    assert.equal(move(120), false);
   });
 });

@@ -132,3 +132,47 @@ export const createGridDragTracker = () => {
     },
   };
 };
+
+export interface TouchPoint {
+  identifier: number;
+  clientX: number;
+  clientY: number;
+}
+
+/**
+ * タッチイベントから 1 本指の探索を判定する。
+ * ブラウザがドラッグを引き取る（振動できないとき）と pointercancel で
+ * ポインターの追跡は終わるが、タッチイベントの座標は指を離すまで届くので、こちらで追う。
+ * 拡大中の 1 本指は画面の移動なので対象外
+ */
+export const createTouchExplorationTracker = () => {
+  const tracker = createGridDragTracker();
+
+  const toPointer = (touch: TouchPoint): DragPointer => ({
+    pointerId: touch.identifier,
+    isPrimary: true,
+    button: 0,
+    buttons: 1,
+    clientX: touch.clientX,
+    clientY: touch.clientY,
+    timeStamp: 0,
+  });
+
+  return {
+    /** touches は画面に触れているすべての指。grid はグリッド内で触れた場合の区切り */
+    touchStart(touches: ArrayLike<TouchPoint>, grid: GridGeometry | null, scale: number): void {
+      // 指が 2 本以上になったら、指をすべて離して触れ直すまで追跡しない
+      const single = touches.length === 1 && !isZoomedIn(scale);
+      tracker.pointerDown(toPointer(touches[0]), single ? grid : null);
+    },
+
+    /**
+     * touchmove と touchend で、動いた指（離した指）を渡す。fingers は残っている指の数。
+     * 選択を解除する探索なら true
+     */
+    touchMove(changed: ArrayLike<TouchPoint>, fingers: number, scale: number): boolean {
+      if (fingers > 1 || isZoomedIn(scale)) return false;
+      return Array.from(changed).some((touch) => tracker.pointerMove(toPointer(touch)).exploring);
+    },
+  };
+};
