@@ -8,6 +8,7 @@ const {
   initInstallCapture,
   isOpenedAsInstalledApp,
   promptInstall,
+  showsInstallSteps,
   subscribeInstallState,
 } = await import('../src/lib/install.ts');
 
@@ -91,8 +92,19 @@ describe('インストールの状態', () => {
     await promptInstall();
     assert.deepEqual(calls, ['prompt']);
     assert.equal(getInstallState(browserTab), 'waiting');
+    // appinstalled が届かないままでも、手順は出ている
+    assert.equal(showsInstallSteps(getInstallState(browserTab)), true);
     target.dispatchEvent(new Event('appinstalled'));
     assert.equal(getInstallState(browserTab), 'installed');
+  });
+
+  test('手順を出すのは、手順だけのときと完了を待つとき', () => {
+    assert.deepEqual(['manual', 'waiting', 'prompt', 'installed'].map(showsInstallSteps), [
+      true,
+      true,
+      false,
+      false,
+    ]);
   });
 
   test('断ったら手順に切り替わる', async () => {

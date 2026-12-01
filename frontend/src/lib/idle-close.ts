@@ -3,6 +3,49 @@
 /** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間 */
 export const CAREGIVER_IDLE_MS = 60_000
 
+/** 操作できる要素。何もない場所・本文・スクロールする領域は含めない */
+const ACTIONABLE = 'button, a[href], [role="tab"]'
+const TAB_MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+
+interface ActivityTarget {
+  closest(selector: string): { matches(selector: string): boolean } | null
+}
+
+export interface ActivityEvent {
+  type: string
+  target: unknown
+  key?: string
+  repeat?: boolean
+}
+
+/**
+ * 自動で閉じるまでの時間を数え直す操作か。数え直すのは次のときだけ。
+ * - click: 有効なボタン・タブ・リンクを押した(キーボードの Enter / Space による実行も click になる)
+ * - keydown: Tab でのフォーカス移動と、タブ上の左右・Home・End でのタブ切り替え。押しっぱなしの
+ *   繰り返しは数えない
+ * 何もない場所や本文に触れても数え直さない。誤って入った本人が画面に触れ続けても閉じるようにするため
+ */
+export function countsAsActivity(event: ActivityEvent): boolean {
+  // 文字の上で起きたイベントなど、closest を持たない対象は操作できる要素ではない
+  const target = event.target as Partial<ActivityTarget> | null
+  if (event.type === 'click') {
+    const element = target?.closest?.(ACTIONABLE)
+    return element != null && !element.matches(':disabled, [aria-disabled="true"]')
+  }
+  if (event.type !== 'keydown' || event.repeat) return false
+  if (event.key === 'Tab') return true
+  return TAB_MOVE_KEYS.includes(event.key ?? '') && target?.closest?.('[role="tab"]') != null
+}
+
+/**
+ * 閉じて設定に戻ったときに読み上げる文。ページが非表示の間は null(読み上げない)。
+ * リンクを別のタブで開いている間に自動で閉じても、裏から音が出ないようにする
+ */
+export function closeAnnouncement(reason: 'user' | 'idle', pageHidden: boolean): string | null {
+  if (pageHidden) return null
+  return reason === 'idle' ? '60秒操作がなかったので、設定に戻りました' : '設定に戻りました'
+}
+
 /**
  * reset() で数え直し、duration のあいだ reset() が無ければ onIdle を 1 回呼ぶ。
  * progress() は残り時間の表示に使う進み具合(0〜1)。表示と動作は同じ起点から計算する

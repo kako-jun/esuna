@@ -1,9 +1,10 @@
-import { For, Match, Switch, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from 'solid-js'
 import {
   INSTALL_STEPS,
   getInstallGuide,
   getInstallState,
   promptInstall,
+  showsInstallSteps,
   subscribeInstallState,
   type InstallState,
 } from '../lib/install'
@@ -26,24 +27,25 @@ export default function InstallSection() {
         <Match when={state() === 'installed'}>
           <p>アプリはインストール済みです。</p>
         </Match>
-        <Match when={state() === 'waiting'}>
-          <p>端末の案内に従ってください。</p>
-        </Match>
         <Match when={state() === 'prompt'}>
           <p>この端末にアプリとしてインストールできます。</p>
           <button type="button" class="caregiver-button" onClick={() => void promptInstall()}>
             アプリをインストール
           </button>
         </Match>
-        <Match when={state() === 'manual'}>
-          <p>アプリとしてインストールする手順です。</p>
-          <ol class="install-steps">
-            <For each={INSTALL_STEPS[getInstallGuide(window.navigator)]}>
-              {(step) => <li>{step}</li>}
-            </For>
-          </ol>
-        </Match>
       </Switch>
+      <Show when={showsInstallSteps(state())}>
+        <p>
+          {state() === 'waiting'
+            ? '端末の案内に従ってください。完了しない場合は、次の手順でインストールできます。'
+            : 'アプリとしてインストールする手順です。'}
+        </p>
+        <ol class="install-steps">
+          <For each={INSTALL_STEPS[getInstallGuide(window.navigator)]}>
+            {(step) => <li>{step}</li>}
+          </For>
+        </ol>
+      </Show>
     </div>
   )
 }

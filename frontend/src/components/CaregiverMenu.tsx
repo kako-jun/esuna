@@ -12,7 +12,7 @@ import {
   USER_GUIDE_URL,
   loadUsageCount,
 } from '../lib/app-info'
-import { createIdleAutoClose } from '../lib/idle-close'
+import { countsAsActivity, createIdleAutoClose } from '../lib/idle-close'
 
 const TABS = [
   { id: 'setup', label: '使用準備' },
@@ -27,16 +27,8 @@ const LINKS = [
   { href: AUTHOR_SITE_URL, label: '作者サイト' },
 ] as const
 
-/** これらが届いたら操作ありとみなして、自動で閉じるまでの時間を数え直す */
-const ACTIVITY_EVENTS = [
-  'pointerdown',
-  'keydown',
-  'click',
-  'focusin',
-  'wheel',
-  'touchmove',
-  'scroll',
-] as const
+/** 数え直すかどうかを countsAsActivity で判定するイベント */
+const ACTIVITY_EVENTS = ['click', 'keydown'] as const
 
 interface CaregiverMenuProps {
   /** idle は無操作で自動的に閉じる場合 */
@@ -75,12 +67,14 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       event.preventDefault()
       props.onClose('user')
     }
-    const handleActivity = () => idle.reset()
+    const handleActivity = (event: Event) => {
+      if (countsAsActivity(event)) idle.reset()
+    }
 
     document.addEventListener('keydown', handleEscape)
-    // scroll は伝播しないので capture で受ける
+    // ボタンの処理より先に capture で受ける。後に受けると、閉じて止めたタイマーを再び動かす
     ACTIVITY_EVENTS.forEach((type) =>
-      document.addEventListener(type, handleActivity, { capture: true, passive: true }),
+      document.addEventListener(type, handleActivity, { capture: true }),
     )
     tabButtons.get(tab())?.focus()
 
@@ -165,7 +159,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       </div>
 
       <footer class="caregiver-footer">
-        <p>60秒操作がなければ、設定に戻ります。</p>
+        <p>ボタンやリンクを60秒押さなければ、設定に戻ります。</p>
         <IdleRing progress={idle.progress} />
       </footer>
     </main>

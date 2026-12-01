@@ -31,6 +31,7 @@ import type { RadioStation } from './lib/radio'
 import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
+import { closeAnnouncement } from './lib/idle-close'
 
 const SPEED_PRESETS = [
   { rate: 0.5, label: '0.5倍（非常に遅い）' },
@@ -542,9 +543,8 @@ export default function App() {
 
   const closeCaregiverMenu = (reason: 'user' | 'idle') => {
     navigateTo('settings')
-    speechManager()?.speak(
-      reason === 'idle' ? '60秒操作がなかったので、設定に戻りました' : '設定に戻りました',
-    )
+    const message = closeAnnouncement(reason, document.hidden)
+    if (message) speechManager()?.speak(message)
   }
 
   const helpActions = () => {
@@ -1010,11 +1010,13 @@ export default function App() {
             <GridSystem
               actions={settingsActions()}
               speech={speechManager()!}
-              onInit={() =>
+              onInit={() => {
+                // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
+                if (document.hidden) return
                 speechManager()?.speak(
                   '設定画面です。音声の設定、自動で次へ、振動フィードバック、表示を変更できます。介助者メニューもあります',
                 )
-              }
+              }}
             />
           </main>
         </Match>

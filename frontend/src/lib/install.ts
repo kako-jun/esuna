@@ -18,6 +18,11 @@ interface BeforeInstallPromptEvent extends Event {
  */
 export type InstallState = 'installed' | 'waiting' | 'prompt' | 'manual'
 
+/** 手順を出すか。waiting でも出す: appinstalled が届かないままでも、手順で追加できるようにする */
+export function showsInstallSteps(state: InstallState): boolean {
+  return state === 'manual' || state === 'waiting'
+}
+
 /** 手順の出し分け。端末とブラウザによってメニューの場所と、インストールできるかが違う */
 export type InstallGuide = 'ios' | 'android' | 'macSafari' | 'desktopFirefox' | 'desktop'
 

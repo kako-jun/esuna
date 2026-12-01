@@ -160,6 +160,7 @@ interface GridSystemProps {
 #### 介助者メニュー（CaregiverMenu）
 
 - ページの1つ（`caregiver-menu`）として描画し、表示中は `GridSystem` をアンマウントする。そのため、グリッドのキー操作、`document` に付けるポインター・タッチのリスナー、ドラッグの振動はメニュー内で働かない
+- 自動クローズを数え直すのは、`lib/idle-close.ts` の `countsAsActivity` が操作と判定した `click` と `keydown` だけ（条件は [menu-tree.md](./menu-tree.md)）。非表示の間に閉じた場合は、閉じた後の読み上げ（設定画面の案内を含む）をしない
 - `beforeinstallprompt` は起動直後に出て取り直せないので、`index.tsx` が描画より前に預かる（ブラウザ独自の案内は抑止する）。インストール済みの判定は、`display-mode` が standalone / minimal-ui、iOS の `navigator.standalone`、`appinstalled` の受信。ブラウザのタブを全画面にしただけの状態を含めないよう、fullscreen は見ない
 - 利用回数は `index.tsx` が起動時に1回だけ取得する（公開 ID `esuna-507c8d14`。秘密の値は持たない。タイムアウトは8秒で、失敗は握る）。`esuna.llll-ll.com` では `increment`、それ以外では `get`
 - バージョンは、ビルドする HEAD のコミット日時を日本時間の日付にしたもの（`scripts/release-date.mjs`、`vite.config.ts` が `__RELEASE_DATE__` として埋め込む）。HEAD の1件だけを読むので、浅い clone でも同じ値になる。ビルドには git が必要で、取れなければビルドは失敗する。dev サーバーでは `dev` と表示する
