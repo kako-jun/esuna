@@ -440,10 +440,10 @@ body {
   max-width: 960px;
 }
 
-/* 短い案内は折り返すより、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の
-   文字数に余裕を足した値。フォントが広く入りきらない場合は、指定の位置で折り返す */
+/* 短い案内は、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の文字数に
+   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す */
 .caregiver-fit {
-  font-size: clamp(12px, calc((100vw - 32px) / var(--fit-chars)), 1rem);
+  font-size: clamp(14px, calc((100vw - 32px) / var(--fit-chars)), 1rem);
 }
 
 .caregiver-item {
@@ -464,13 +464,28 @@ body {
   list-style: none;
 }
 
-/* 3 つのリンクは横 1 段に収める。狭い幅では文字と左右の余白を詰める(幅 320px で約 11px) */
+/* 3 つのリンクは横 1 段に収める。狭い幅では先に左右の余白を詰め、文字は 12px より小さくしない。
+   52px は画面の左右の余白、リンクの間隔、枠線の合計。21.3 は 3 つのラベルの全角換算の文字数と余裕 */
 .app-links a {
+  --link-padding: clamp(2px, calc(2px + (100vw - 320px) * 0.04), 16px);
   display: inline-flex;
   align-items: center;
-  padding-inline: clamp(4px, calc(4px + (100vw - 320px) * 0.03), 16px);
-  font-size: clamp(11px, calc((100vw - 84px) / 21.5), 1rem);
+  justify-content: center;
+  padding-inline: var(--link-padding);
+  font-size: clamp(12px, calc((100vw - 52px - 6 * var(--link-padding)) / 21.3), 1rem);
   text-underline-offset: 0.15em;
+}
+
+/* 狭い幅では、ラベルの長さに応じた列幅で 1 段の左右をタブにそろえる */
+@media (max-width: 480px) {
+  .app-links li {
+    display: flex;
+    flex: 1 0 auto;
+  }
+
+  .app-links a {
+    flex: 1;
+  }
 }
 
 .app-facts > div {
@@ -489,8 +504,9 @@ body {
   justify-content: flex-end;
   gap: 8px;
   color: var(--ff-text-dim);
-  /* 説明は 1 行に収める(全角 25 文字分。64px は左右の余白と円の幅。幅 320px で約 10px) */
-  font-size: clamp(10px, calc((100vw - 64px) / 25.2), 0.875rem);
+  /* 説明は 1 行に収める(全角 25 文字分。64px は左右の余白と円の幅)。下限の 12px でも入らない
+     幅では、読点の位置で 2 行になる */
+  font-size: clamp(12px, calc((100vw - 64px) / 25.2), 0.875rem);
 }
 
 .idle-ring {

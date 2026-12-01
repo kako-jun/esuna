@@ -30,7 +30,8 @@ export default function InstallSection() {
         </Match>
         <Match when={state() === 'prompt'}>
           <p class="caregiver-fit" style={{ '--fit-chars': '22.2' }}>
-            {markedBreaks('この|端末に|アプリとして|インストール|できます。')}
+            {/* 1 行に入らない幅では、長さがそろうこの位置だけで 2 行にする */}
+            {markedBreaks('この端末にアプリとして|インストールできます。')}
           </p>
           <button type="button" class="caregiver-button" onClick={() => void promptInstall()}>
             アプリをインストール

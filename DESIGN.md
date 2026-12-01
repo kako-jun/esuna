@@ -135,7 +135,7 @@ A separate full-screen page for a sighted helper (`.caregiver`). It never adds a
 - Header: title and a top-right 閉じる button (double border), vertically centered with each other. The title, tabs, and tab panel content share the same left edge
 - Two tabs; the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
 - Body text is 16px regular weight; buttons and links are at least 48px tall
-- Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (12px to 16px), the three links in one row (11px to 16px), and the footer caption (10px to 14px). Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
+- Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (14px to 16px), the three links in one row (12px to 16px, tightening their side padding first), and the footer caption (12px to 14px). Nothing goes below these floors: copy that does not fit at the floor wraps into two lines at a single chosen clause boundary, such as after a comma. Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
 - The tab panel scrolls when its content does not fit (the exception to the no-scroll rule)
 - Footer: a caption and a filling ring showing the time left before the 60-second auto-close (stepped under reduced motion)
 

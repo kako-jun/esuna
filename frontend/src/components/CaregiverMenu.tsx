@@ -148,7 +148,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       </div>
 
       <footer class="caregiver-footer">
-        <p>{markedBreaks('ボタンやリンクを|60秒|押さなければ、|設定に|戻ります。')}</p>
+        {/* 1 行に入らない幅では、読点の位置だけで 2 行にする */}
+        <p>{markedBreaks('ボタンやリンクを60秒押さなければ、|設定に戻ります。')}</p>
         <IdleRing progress={idle.progress} />
       </footer>
     </main>
