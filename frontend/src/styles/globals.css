@@ -302,3 +302,174 @@ body {
 .status-message--blocked .status-message__type-label {
   color: var(--ff-text-dim);
 }
+
+/* ============================================================
+   介助者メニュー（9マスではない、見える介助者向けの画面）
+   本人の画面とは別の画面として全面に出す。色はテーマの変数だけ。
+   ============================================================ */
+.caregiver {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: max(12px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right))
+    max(12px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  background: var(--ff-bg);
+  color: var(--ff-text);
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.caregiver-header {
+  display: flex;
+  flex: none;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.caregiver-header h1 {
+  min-width: 0;
+  font-size: 1.25rem;
+}
+
+.caregiver-button,
+.caregiver-tab,
+.app-links a {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 2px solid var(--ff-border);
+  background: var(--ff-panel);
+  color: var(--ff-text);
+  font: inherit;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.caregiver-button {
+  flex: none;
+  font-weight: 700;
+  outline: 2px solid var(--ff-border-inner);
+  outline-offset: -4px;
+}
+
+.caregiver-button:hover,
+.caregiver-tab:hover,
+.app-links a:hover {
+  background: var(--ff-selected-bg);
+}
+
+.caregiver :focus-visible {
+  outline: 3px solid var(--ff-cursor);
+  outline-offset: 2px;
+}
+
+.caregiver-tablist {
+  display: flex;
+  flex: none;
+  gap: 4px;
+  border-bottom: 2px solid var(--ff-border);
+}
+
+.caregiver-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 8px 4px;
+  border-color: var(--ff-border-inner);
+  border-bottom: 0;
+}
+
+/* 現在のタブは色だけに頼らず、太字と太い下線でも分かるようにする */
+.caregiver-tab[aria-selected='true'] {
+  border-color: var(--ff-border);
+  border-bottom: 6px solid var(--ff-border);
+  background: var(--ff-selected-bg);
+  font-weight: 700;
+}
+
+.caregiver .caregiver-tab:focus-visible {
+  outline-offset: -6px;
+}
+
+.caregiver-tabpanel {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 4px;
+  overflow-y: auto;
+}
+
+.caregiver .caregiver-tabpanel:focus-visible {
+  outline-offset: -3px;
+}
+
+.caregiver-tabpanel > * {
+  flex: none;
+  width: 100%;
+  max-width: 960px;
+}
+
+.caregiver-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.install-steps {
+  padding-left: 1.6em;
+}
+
+.app-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+}
+
+.app-links a {
+  display: inline-flex;
+  align-items: center;
+  text-underline-offset: 0.15em;
+}
+
+.app-facts > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ff-border-inner);
+}
+
+.caregiver-footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  color: var(--ff-text-dim);
+  font-size: 0.875rem;
+}
+
+.idle-ring {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+.idle-ring-edge {
+  fill: none;
+  stroke: var(--ff-text-dim);
+  stroke-width: 1.5;
+}
+
+.idle-ring-fill {
+  fill: none;
+  stroke: var(--ff-text-dim);
+  stroke-width: 11;
+}

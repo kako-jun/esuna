@@ -102,6 +102,9 @@ frontend/src/
 │   ├── TimerManager.tsx         # タイマー管理
 │   ├── AutoplayPlayer.tsx       # おまかせモード
 │   ├── AutoplaySettings.tsx     # おまかせ設定
+│   ├── CaregiverMenu.tsx        # 介助者メニュー（9マスではない画面）
+│   ├── InstallSection.tsx       # 介助者メニューのインストール欄
+│   ├── IdleRing.tsx             # 自動で閉じるまでの円
 │   └── StatusMessage.tsx        # ステータス表示
 └── lib/
     ├── api-client.ts            # バックエンドAPIクライアント
@@ -124,6 +127,9 @@ frontend/src/
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
     ├── service-copy.ts          # サービス表示テキスト
+    ├── app-info.ts              # リンク先・利用回数・バージョン
+    ├── install.ts               # PWA インストールの状態と端末判定
+    ├── idle-close.ts            # 無操作で自動的に閉じる時間の管理
     ├── useAutoNavigation.ts     # 自動ナビゲーションフック
     └── weather.ts               # 天気予報取得
 ```
@@ -150,6 +156,14 @@ interface GridSystemProps {
   speech: SpeechManager;
 }
 ```
+
+#### 介助者メニュー（CaregiverMenu）
+
+- ページの1つ（`caregiver-menu`）として描画し、表示中は `GridSystem` をアンマウントする。そのため、グリッドのキー操作、`document` に付けるポインター・タッチのリスナー、ドラッグの振動はメニュー内で働かない
+- 自動クローズを数え直すのは、`lib/idle-close.ts` の `countsAsActivity` が操作と判定した `click` と `keydown` だけ（条件は [menu-tree.md](./menu-tree.md)）。Chromium はボタン上の Enter の繰り返しごとに `click` を起こすので、`watchActivity` が繰り返しの `keydown` の既定の動作を止める。非表示の間に閉じた場合は、閉じた後の読み上げ（設定画面の案内を含む）をしない
+- `beforeinstallprompt` は起動直後に出て取り直せないので、`index.tsx` が描画より前に預かる（ブラウザ独自の案内は抑止する）。インストール済みの判定は、`display-mode` が standalone / minimal-ui、iOS の `navigator.standalone`、`appinstalled` の受信。ブラウザのタブを全画面にしただけの状態を含めないよう、fullscreen は見ない
+- 利用回数は `index.tsx` が起動時に1回だけ取得する（公開 ID `esuna-507c8d14`。秘密の値は持たない。タイムアウトは8秒で、失敗は握る）。`esuna.llll-ll.com` では `increment`、それ以外では `get`
+- バージョンは、ビルドする HEAD のコミット日時を日本時間の日付にしたもの（`scripts/release-date.mjs`、`vite.config.ts` が `__RELEASE_DATE__` として埋め込む）。HEAD の1件だけを読むので、浅い clone でも同じ値になる。ビルドには git が必要で、取れなければビルドは失敗する。dev サーバーでは `dev` と表示する
 
 #### 各Reader/Playerコンポーネント
 特定のコンテンツを表示・再生するコンポーネント。
