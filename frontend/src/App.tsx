@@ -120,7 +120,7 @@ export default function App() {
     setSpeechManager(manager)
 
     setTimeout(async () => {
-      let message = getGreeting() + '。esuna へようこそ。'
+      let message = getGreeting() + '。Esuna へようこそ。'
 
       if (settings.ui.speakTimeOnStart) {
         message += getCurrentTimeText() + '。'
@@ -136,7 +136,7 @@ export default function App() {
       }
 
       message +=
-        `esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
+        `Esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
         'キーボードの任意のキーを押してキーボードモードに切り替えるか、画面をタップして操作してください。'
       manager.speak(message)
@@ -485,7 +485,7 @@ export default function App() {
         label: '機能説明',
         action: () => {
           speechManager()?.speak(
-            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。esuna バージョン 0.6.0。`,
+            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。Esuna バージョン 0.6.0。`,
           )
         },
       },

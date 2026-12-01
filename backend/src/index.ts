@@ -1,5 +1,5 @@
 /**
- * esuna Backend API
+ * Esuna Backend API
  * 視覚障害者向けアクセシブルWebアプリケーションのバックエンド
  *
  * Hono on Cloudflare Workers
