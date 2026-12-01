@@ -399,7 +399,7 @@ export default function App() {
         },
       },
       {
-        label: store.state.vibrationEnabled ? '振動OFF' : '振動ON',
+        label: store.state.vibrationEnabled ? '振動：\nON' : '振動：\nOFF',
         action: () => {
           const newValue = !store.state.vibrationEnabled
           store.setVibration(newValue)
