@@ -1,11 +1,13 @@
 import { getApiBaseUrl } from './api-client'
 
 const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
+const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/'
 
 export interface RSSItem {
   title: string
   description: string
   link: string
+  // 日付がない・解釈できない場合は空文字
   pubDate: string
   content?: string
 }
@@ -45,8 +47,13 @@ export class RSSReader {
       title: this.getTextContent(item, 'title') || 'No Title',
       description: this.stripHtml(this.getTextContent(item, 'description') || ''),
       link: this.getTextContent(item, 'link') || '',
-      pubDate: this.formatDate(this.getTextContent(item, 'pubDate') || ''),
-      content: this.stripHtml(this.getEncodedContent(item) || this.getTextContent(item, 'description') || '')
+      // RDF (RSS 1.0) には pubDate がなく dc:date を使う
+      pubDate: this.formatDate(
+        this.getTextContent(item, 'pubDate') ||
+          this.getNamespacedText(item, DC_NAMESPACE, 'date') ||
+          '',
+      ),
+      content: this.stripHtml(this.getNamespacedText(item, CONTENT_NAMESPACE, 'encoded') || this.getTextContent(item, 'description') || '')
     }))
 
     return {
@@ -61,10 +68,10 @@ export class RSSReader {
     return selected?.textContent?.trim() || null
   }
 
-  // content:encoded は名前空間付き要素で、CSS セレクタでは指定できない
-  private getEncodedContent(item: Element): string | null {
-    const encoded = item.getElementsByTagNameNS(CONTENT_NAMESPACE, 'encoded')[0]
-    return encoded?.textContent?.trim() || null
+  // content:encoded などの名前空間付き要素は、CSS セレクタの接頭辞表記では指定できない
+  private getNamespacedText(element: Element, namespace: string, localName: string): string | null {
+    const selected = element.getElementsByTagNameNS(namespace, localName)[0]
+    return selected?.textContent?.trim() || null
   }
 
   private stripHtml(html: string): string {
@@ -74,18 +81,15 @@ export class RSSReader {
   }
 
   private formatDate(dateString: string): string {
-    try {
-      const date = new Date(dateString)
-      return date.toLocaleDateString('ja-JP', {
-        year: 'numeric',
-        month: 'long',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit'
-      })
-    } catch {
-      return dateString
-    }
+    const date = new Date(dateString)
+    if (Number.isNaN(date.getTime())) return ''
+    return date.toLocaleDateString('ja-JP', {
+      year: 'numeric',
+      month: 'long',
+      day: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    })
   }
 
   // 日本の主要ニュースサイトのRSSフィード

@@ -165,7 +165,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         action: () => {
           const a = articles()[currentIndex()]
           const pos = `全${articles().length}記事中、${currentIndex() + 1}番目の記事です`
-          if (a) {
+          if (a?.pubDate) {
             props.speech.speak(`${pos}。公開日時：${a.pubDate}`)
           } else {
             props.speech.speak(pos)
