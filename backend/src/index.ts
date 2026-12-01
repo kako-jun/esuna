@@ -4,10 +4,13 @@
  *
  * Hono on Cloudflare Workers
  */
+import { connect } from "cloudflare:sockets";
 import { Hono } from "hono";
 import { cors } from "hono/cors";
 import type { Env } from "./types";
 import { isUrlAllowed } from "./middleware/ssrf";
+import { fetchFollowingRedirects, RedirectNotAllowedError } from "./lib/proxy-fetch";
+import { socketGet } from "./lib/socket-http";
 import { fetchHatenaHot, fetchHatenaLatest, fetchHatenaComments } from "./scrapers/hatena";
 import { fetch5chBoards, fetch5chThreads, fetch5chPosts } from "./scrapers/fivech";
 import { fetchMastodonPosts, fetchBlueskyPosts } from "./scrapers/sns";
@@ -302,15 +305,20 @@ app.get("/api/proxy", async (c) => {
   }
   try {
     const MAX_BYTES = 5 * 1024 * 1024; // 5MB
-    const response = await fetch(url, {
-      headers: { "User-Agent": "esuna/1.0" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(30_000),
+    // 転送を含む取得全体の制限時間
+    const signal = AbortSignal.timeout(30_000);
+    const response = await fetchFollowingRedirects(url, {
+      fetch: (target) =>
+        fetch(target, {
+          headers: { "User-Agent": "esuna/1.0" },
+          redirect: "manual",
+          signal,
+        }),
+      // 同じ URL へ転送され続ける場合は、TLS ソケットで取り直す
+      onSelfRedirect: (target) =>
+        socketGet(target, { connect, maxBytes: MAX_BYTES, signal }),
+      isUrlAllowed,
     });
-    // リダイレクト後の最終URLを再チェック（SSRF bypass 防止）
-    if (response.url && response.url !== url && !isUrlAllowed(response.url)) {
-      return c.json({ error: "リダイレクト先が許可されていません" }, 502);
-    }
     const contentLength = response.headers.get("content-length");
     if (contentLength && parseInt(contentLength, 10) > MAX_BYTES) {
       return c.json({ error: "Response too large" }, 502);
@@ -325,6 +333,9 @@ app.get("/api/proxy", async (c) => {
       headers: { "content-type": contentType },
     });
   } catch (e) {
+    if (e instanceof RedirectNotAllowedError) {
+      return c.json({ error: "リダイレクト先が許可されていません" }, 502);
+    }
     console.error("Error in proxy:", e);
     return c.json({ error: String(e) }, 500);
   }
