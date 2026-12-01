@@ -1,5 +1,7 @@
 import { getApiBaseUrl } from './api-client'
 
+const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
+
 export interface RSSItem {
   title: string
   description: string
@@ -44,7 +46,7 @@ export class RSSReader {
       description: this.stripHtml(this.getTextContent(item, 'description') || ''),
       link: this.getTextContent(item, 'link') || '',
       pubDate: this.formatDate(this.getTextContent(item, 'pubDate') || ''),
-      content: this.stripHtml(this.getTextContent(item, 'content:encoded') || this.getTextContent(item, 'description') || '')
+      content: this.stripHtml(this.getEncodedContent(item) || this.getTextContent(item, 'description') || '')
     }))
 
     return {
@@ -57,6 +59,12 @@ export class RSSReader {
   private getTextContent(element: Element | Document, selector: string): string | null {
     const selected = element.querySelector(selector)
     return selected?.textContent?.trim() || null
+  }
+
+  // content:encoded は名前空間付き要素で、CSS セレクタでは指定できない
+  private getEncodedContent(item: Element): string | null {
+    const encoded = item.getElementsByTagNameNS(CONTENT_NAMESPACE, 'encoded')[0]
+    return encoded?.textContent?.trim() || null
   }
 
   private stripHtml(html: string): string {
