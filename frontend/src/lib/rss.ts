@@ -108,8 +108,8 @@ export class RSSReader {
         url: 'https://rss.itmedia.co.jp/rss/2.0/news_bursts.xml'
       },
       {
-        name: 'TechCrunch Japan',
-        url: 'https://jp.techcrunch.com/feed/'
+        name: 'テクノエッジ',
+        url: 'https://www.techno-edge.net/rss20/index.rdf'
       },
       {
         name: 'Gigazine',
