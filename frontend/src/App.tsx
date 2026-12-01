@@ -568,7 +568,7 @@ export default function App() {
         label: '機能説明',
         action: () => {
           speechManager()?.speak(
-            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。Esuna バージョン 0.6.0。`,
+            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。`,
           )
         },
       },
