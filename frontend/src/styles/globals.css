@@ -114,8 +114,6 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
-  /* 隣のマスに文字がはみ出して重ならないようにする */
-  overflow: hidden;
 
   font-family: 'BIZ UDGothic', 'Hiragino Sans', 'Yu Gothic', sans-serif;
   font-weight: 700;
@@ -163,8 +161,15 @@ body {
   word-break: keep-all;
   line-break: strict;
   font-size: clamp(1rem, 2.2vw, 1.6rem);
-  /* 幅の狭いマスに 1 語が入るように余白を詰める(幅 320px で 4 文字、390px で 5 文字) */
-  padding: 0 1px;
+  /* 幅の狭いマスに 1 語が入るように余白を取らない(幅 320px で 4 文字、390px で 5 文字)。
+     文字は中央ぞろえなので、余白は折り返す位置にだけ影響する */
+  padding: 0;
+}
+
+/* 中央の列の高い本文は、上下のマスに重ならないようにマスの中で切る。左右の列は切らない:
+   ブラウザの文字サイズを大きくして 1 語が入らないとき、はみ出した分が見えるほうが多く読める */
+.grid-item-center {
+  overflow: hidden;
 }
 
 /* 中央の列: 折り返すのは phrase-break.ts が入れた位置。1 行に入らない長い語だけは途中でも折り返す */
@@ -441,9 +446,10 @@ body {
 }
 
 /* 短い案内は、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の文字数に
-   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す */
+   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す。
+   下限は rem にも合わせ、ブラウザの文字サイズを大きくすると下限と上限も大きくなる */
 .caregiver-fit {
-  font-size: clamp(14px, calc((100vw - 32px) / var(--fit-chars)), 1rem);
+  font-size: clamp(max(14px, 0.875rem), calc((100vw - 32px) / var(--fit-chars)), max(14px, 1rem));
 }
 
 .caregiver-item {
@@ -472,7 +478,11 @@ body {
   align-items: center;
   justify-content: center;
   padding-inline: var(--link-padding);
-  font-size: clamp(12px, calc((100vw - 52px - 6 * var(--link-padding)) / 21.3), 1rem);
+  font-size: clamp(
+    max(12px, 0.75rem),
+    calc((100vw - 52px - 6 * var(--link-padding)) / 21.3),
+    max(12px, 1rem)
+  );
   text-underline-offset: 0.15em;
 }
 
@@ -506,7 +516,7 @@ body {
   color: var(--ff-text-dim);
   /* 説明は 1 行に収める(全角 25 文字分。64px は左右の余白と円の幅)。下限の 12px でも入らない
      幅では、読点の位置で 2 行になる */
-  font-size: clamp(12px, calc((100vw - 64px) / 25.2), 0.875rem);
+  font-size: clamp(max(12px, 0.75rem), calc((100vw - 64px) / 25.2), max(12px, 0.875rem));
 }
 
 .idle-ring {

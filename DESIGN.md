@@ -99,8 +99,8 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 
 - Background: `var(--ff-panel)`
 - No per-cell border: the 1px gap shows the container's `--ff-border-inner` as divider lines
-- Side-column cells (`.grid-item-side`): `word-break: keep-all`, `0 1px` padding, and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nコメント`); center-column cells (`.grid-item-phrases`) wrap at phrase boundaries, falling back to dense wrapping when long content would not fit
-- Text never paints outside its cell (`overflow: hidden`). Center-column content taller than the cell is top-aligned (`lib/phrase-fit.ts`), so the beginning stays visible
+- Side-column cells (`.grid-item-side`): `word-break: keep-all`, no padding, and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nコメント`); center-column cells (`.grid-item-center`) wrap at phrase boundaries (`.grid-item-phrases`, only where `Intl.Segmenter` exists), falling back to dense wrapping when long content would not fit
+- Center-column text is clipped to its cell (`overflow: hidden`); content taller than the cell is top-aligned (`lib/phrase-fit.ts`) in every browser, with or without `Intl.Segmenter`, so the beginning stays visible. Side cells are not clipped: labels fit at the default font size, and with an enlarged browser font the overflow stays visible
 - The double-border treatment (2px white + inner blue outline) is used on the status bar and status panels
 - Text: centered, flex
 - Hover: `var(--ff-selected-bg)`
@@ -135,7 +135,7 @@ A separate full-screen page for a sighted helper (`.caregiver`). It never adds a
 - Header: title and a top-right 閉じる button (double border), vertically centered with each other. The title, tabs, and tab panel content share the same left edge
 - Two tabs; the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
 - Body text is 16px regular weight; buttons and links are at least 48px tall
-- Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (14px to 16px), the three links in one row (12px to 16px, tightening their side padding first), and the footer caption (12px to 14px). Nothing goes below these floors: copy that does not fit at the floor wraps into two lines at a single chosen clause boundary, such as after a comma. Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
+- Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (14px to 16px), the three links in one row (12px to 16px, tightening their side padding first), and the footer caption (12px to 14px). These ranges are at the default 16px browser font; the floors and ceilings are also expressed in `rem`, so a larger browser font setting scales them up. Nothing goes below these floors: copy that does not fit at the floor wraps into two lines at a single chosen clause boundary, such as after a comma. Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
 - The tab panel scrolls when its content does not fit (the exception to the no-scroll rule)
 - Footer: a caption and a filling ring showing the time left before the 60-second auto-close (stepped under reduced motion)
 

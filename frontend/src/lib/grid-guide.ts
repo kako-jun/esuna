@@ -10,8 +10,8 @@ import { markedBreaks } from './phrase-break.ts';
 export function wrappedLabel(
   label: string,
   spokenLabel: string = label.replace(/[\n|]/g, ''),
-): Pick<GridAction, 'label' | 'spokenLabel'> {
-  return { label: markedBreaks(label), spokenLabel };
+): Pick<GridAction, 'label' | 'spokenLabel' | 'authoredBreaks'> {
+  return { label: markedBreaks(label), spokenLabel, authoredBreaks: label.includes('|') };
 }
 
 /** 読み上げ・aria-label・画面案内で使う名前。spokenLabel がなければ改行は区切りとして読む */

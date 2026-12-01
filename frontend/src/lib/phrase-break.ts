@@ -10,7 +10,9 @@ export function markedBreaks(marked: string): string {
   return marked.replaceAll('|', BREAK_OPPORTUNITY)
 }
 
-const JAPANESE = /[\u3000-\u30ff\u3400-\u9fff\uf900-\ufaff\uff00-\uffef]/
+/** サロゲートペアになる漢字も 1 文字として扱うので、これを含む正規表現には u フラグを付ける */
+const JAPANESE_START = /^[\u3000-\u30ff\u3400-\u9fff\u{20000}-\u{3ffff}\uf900-\ufaff\uff00-\uffef]/u
+const JAPANESE_END = /[\u3000-\u30ff\u3400-\u9fff\u{20000}-\u{3ffff}\uf900-\ufaff\uff00-\uffef]$/u
 const HIRAGANA_ONLY = /^[\u3041-\u309f]+$/
 /** 前の語から離さない文字で始まる */
 const NO_BREAK_BEFORE = /^[、。，．,.・：；:;！？!?）)」』】〉》〕］}…‥ー〜～々ゝゞぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮ%％]/
@@ -20,14 +22,16 @@ const NO_BREAK_AFTER = /(?:[（(「『【〈《〔［{“‘]|第)$/
 const BREAK_AFTER = /[、。！？]$/
 /** 直前の漢字・カタカナの語に付く 1 文字の接尾語 */
 const KANJI_SUFFIX = /^[化的性者中用版式等別内外長員率力感型系]$/
-const KANJI_OR_KATAKANA_END = /[\u30a1-\u30fa\u30fc\u3400-\u9fff]$/
+const KANJI_OR_KATAKANA_END = /[\u30a1-\u30fa\u30fc\u3400-\u9fff\u{20000}-\u{3ffff}]$/u
 const DIGIT_END = /[0-9\uff10-\uff19〇一二三四五六七八九十百千万億]$/
-const KANJI_START = /^[\u3400-\u9fff]/
+const KANJI_START = /^[\u3400-\u9fff\u{20000}-\u{3ffff}]/u
+/** 辞書にない外字(「𠮷」など)は 1 文字に分けられるので、後ろの漢字と離さない */
+const SINGLE_EXTENSION_KANJI = /^[\u{20000}-\u{3ffff}]$/u
 /** 後ろの語に付く 1 文字の接頭語(「未|対応」と分けない) */
 const KANJI_PREFIX = /^[未非不各約]$/
-const SINGLE_KANJI = /^[\u3400-\u9fff]$/
+const SINGLE_KANJI = /^[\u3400-\u9fff\u{20000}-\u{3ffff}]$/u
 /** 漢字で始まって送りがなが続く語(「次い」など) */
-const KANJI_WITH_OKURIGANA = /^[\u3400-\u9fff]+[\u3041-\u309f]/
+const KANJI_WITH_OKURIGANA = /^[\u3400-\u9fff\u{20000}-\u{3ffff}]+[\u3041-\u309f]/u
 const KATAKANA_END = /[\u30a1-\u30fa\u30fc]$/
 const KATAKANA_START = /^[\u30a1-\u30fa\u30fc]/
 /** ひらがなが続くときに 1 つにまとめる長さの目安。中央のマスの 1 行(幅 320px で約 8 文字)に合わせる */
@@ -50,7 +54,8 @@ function canBreakBetween(previous: string, next: string, phraseLength: number): 
   // 空白と改行は、それ自体が折り返せる位置
   if (/\s$/.test(previous) || /^\s/.test(next)) return false
   // 英数字どうし(URL や英単語)の中には入れない
-  if (!JAPANESE.test(previous.slice(-1)) && !JAPANESE.test(next.charAt(0))) return false
+  if (!JAPANESE_END.test(previous) && !JAPANESE_START.test(next)) return false
+  if (SINGLE_EXTENSION_KANJI.test(previous) && KANJI_START.test(next)) return false
   if (NO_BREAK_BEFORE.test(next) || NO_BREAK_AFTER.test(previous)) return false
   if (KANJI_PREFIX.test(previous)) return false
   if (BREAK_AFTER.test(previous)) return true
@@ -71,8 +76,7 @@ function canBreakBetween(previous: string, next: string, phraseLength: number): 
  * 単語の切り出しはブラウザの辞書(Intl.Segmenter)によるので、区切りは環境で少し変わる
  */
 export function autoPhraseBreaks(text: string): string {
-  // 書き手が位置を指定した文には足さない(足すと、指定より悪い位置で折り返すことがある)
-  if (!segmenter || text.includes(BREAK_OPPORTUNITY)) return text
+  if (!segmenter) return text
   let result = ''
   let previous = ''
   let phraseLength = 0

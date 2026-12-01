@@ -73,9 +73,16 @@ describe('文章の折り返し位置の自動指定', () => {
     });
   }
 
-  test('書き手が位置を指定した文には足さない', () => {
-    const authored = markedBreaks('1件の|再生時間：5分');
-    assert.equal(autoPhraseBreaks(authored), authored);
+  // 「𠮷」(U+20BB7)はサロゲートペアになる漢字
+  test('第 2 面以降の漢字も日本語として扱う', () => {
+    const extension = String.fromCodePoint(0x20bb7);
+    // 英字との境目は、日本語の側があるので折り返せる
+    assert.ok(chunks(autoPhraseBreaks(`ABC${extension}`)).length > 1);
+    const result = chunks(autoPhraseBreaks(`牛丼の${extension}野家の新商品`));
+    assert.ok(
+      result.some((chunk) => chunk.includes(`${extension}野家`)),
+      JSON.stringify(result),
+    );
   });
 });
 
