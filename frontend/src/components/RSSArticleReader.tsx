@@ -114,8 +114,12 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     const a = articles()[currentIndex()]
     if (a?.content) {
       props.speech.speak(`本文。${a.content}`, { interrupt: true })
+    } else if (a) {
+      props.speech.speak(`この記事は本文も概要も配信されていません。見出し。${a.title}`, {
+        interrupt: true,
+      })
     } else {
-      props.speech.speak('本文が取得できませんでした。見出しと概要のみです。')
+      props.speech.speak('読み上げる記事がありません。')
     }
   }
 
@@ -165,7 +169,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         action: () => {
           const a = articles()[currentIndex()]
           const pos = `全${articles().length}記事中、${currentIndex() + 1}番目の記事です`
-          if (a) {
+          if (a?.pubDate) {
             props.speech.speak(`${pos}。公開日時：${a.pubDate}`)
           } else {
             props.speech.speak(pos)

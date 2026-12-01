@@ -36,7 +36,7 @@ const ALLOWED_DOMAINS: string[] = [
   // RSS ニュースフィード
   "news.yahoo.co.jp",
   "rss.itmedia.co.jp",
-  "jp.techcrunch.com",
+  "www.techno-edge.net",
   "gigazine.net",
   // Mastodon instances
   "mastodon.social",
