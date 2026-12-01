@@ -4,9 +4,12 @@ const TAP_VIBRATION_MS = 30;
 const BOUNDARY_VIBRATION_MS = 20;
 const BOUNDARY_PAUSE_MS = 40;
 
+/** 振動設定がオンで、端末（ブラウザ）が振動に対応しているか */
+export const isVibrationAvailable = (): boolean =>
+  useAppStore().state.vibrationEnabled && 'vibrate' in navigator;
+
 const vibrate = (pattern: number | number[]): void => {
-  const store = useAppStore();
-  if (!store.state.vibrationEnabled || !('vibrate' in navigator)) return;
+  if (!isVibrationAvailable()) return;
   try {
     navigator.vibrate(pattern);
   } catch {

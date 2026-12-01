@@ -1,7 +1,8 @@
 import { createSignal, onMount, onCleanup, For, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
-import { triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
-import { countBoundaryCrossings, GridGeometry, measureGrid, Point } from '../lib/grid-boundary';
+import { isVibrationAvailable, triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
+import { measureGrid } from '../lib/grid-boundary';
+import { createGridDragTracker, isZoomedIn, usesDragVibration } from '../lib/grid-drag';
 
 export interface GridAction {
   label: string;
@@ -17,23 +18,20 @@ interface GridSystemProps {
 
 let gridIdCounter = 0;
 
-/** 区切りを越えたドラッグの終了後、この時間内の click はドラッグ由来として無視する */
-const DRAG_CLICK_SUPPRESS_MS = 500;
+const currentScale = () => window.visualViewport?.scale ?? 1;
 
 /**
- * 押した位置からこの距離以内の動きは、区切りをまたいでもタップの手ぶれとして扱う。
- * Chromium がタップとして click を出す範囲に合わせている
- */
-const TAP_SLOP_PX = 15;
-
-/**
- * 1 本指のドラッグは慣性スクロール（フリック）扱いにさせない。扱われると、
+ * 区切りの振動に使うドラッグは、慣性スクロール（フリック）扱いにさせない。扱われると、
  * 指を離した直後のタップがブラウザに無視される。2 本指のピンチズームは妨げない。
  * タッチは指を離すまで最初の要素に届くので、ドラッグ中に画面が切り替わっても
  * 止め続けられるよう、このリスナーは外さない（要素と一緒に破棄される）
  */
 const preventSingleTouchScroll = (event: TouchEvent) => {
-  if (event.touches.length === 1 && event.cancelable) {
+  if (
+    event.touches.length === 1 &&
+    event.cancelable &&
+    usesDragVibration(isVibrationAvailable(), currentScale())
+  ) {
     event.preventDefault();
   }
 };
@@ -43,15 +41,9 @@ export default function GridSystem(props: GridSystemProps) {
   const [isKeyboardMode, setIsKeyboardMode] = createSignal(false);
   const gridId = `grid-${++gridIdCounter}`;
   let containerRef!: HTMLDivElement;
-  let drag: {
-    pointerId: number;
-    grid: GridGeometry;
-    start: Point;
-    last: Point;
-    crossed: boolean;
-    leftTapRange: boolean;
-  } | null = null;
-  let suppressClickUntil = 0;
+  const dragTracker = createGridDragTracker();
+  // touch-action は指を置いた時点の値が使われるので、拡大率の変化を先に反映しておく
+  const [scale, setScale] = createSignal(currentScale());
 
   onMount(() => {
     if (props.onInit) {
@@ -166,67 +158,32 @@ export default function GridSystem(props: GridSystemProps) {
     setSelectedIndex(null);
   };
 
-  // タップの範囲を超えて区切りを越えたドラッグは、離した位置にかかわらず選択・実行にしない
-  const endDrag = (event: PointerEvent) => {
-    if (drag?.crossed && drag.leftTapRange) {
-      suppressClickUntil = event.timeStamp + DRAG_CLICK_SUPPRESS_MS;
-    }
-    drag = null;
-  };
-
   onMount(() => {
     const handlePointerDown = (event: PointerEvent) => {
       if (isKeyboardMode()) {
         exitKeyboardMode();
       }
 
-      // 2 本目以降の指が触れたら、指をすべて離すまで追跡しない
-      if (!event.isPrimary) {
-        endDrag(event);
-        return;
-      }
-
-      drag = null;
-      suppressClickUntil = 0;
-      if (event.button === 0 && containerRef.contains(event.target as Node)) {
-        const start = { x: event.clientX, y: event.clientY };
-        drag = {
-          pointerId: event.pointerId,
-          grid: measureGrid(containerRef),
-          start,
-          last: start,
-          crossed: false,
-          leftTapRange: false,
-        };
-      }
+      const inGrid = containerRef.contains(event.target as Node);
+      dragTracker.pointerDown(event, inGrid ? measureGrid(containerRef) : null);
     };
 
     const handlePointerMove = (event: PointerEvent) => {
-      if (drag?.pointerId !== event.pointerId) return;
-
-      // 押していない移動（ウィンドウ外でボタンを離した後など）は対象外
-      if ((event.buttons & 1) === 0) {
-        endDrag(event);
-        return;
+      const { crossings, exploring } = dragTracker.pointerMove(event);
+      // 指を滑らせて場所を探ったら、1 回目のタップの状態を解除し、次のタップは読み上げから
+      if (exploring) {
+        setSelectedIndex(null);
       }
-
-      const point = { x: event.clientX, y: event.clientY };
-      const count = countBoundaryCrossings(drag.grid, drag.last, point);
-      drag.last = point;
-      if (Math.hypot(point.x - drag.start.x, point.y - drag.start.y) > TAP_SLOP_PX) {
-        drag.leftTapRange = true;
-      }
-      if (count > 0) {
-        drag.crossed = true;
-        triggerBoundaryVibration(count);
+      if (!isZoomedIn(currentScale())) {
+        triggerBoundaryVibration(crossings);
       }
     };
 
-    const handlePointerEnd = (event: PointerEvent) => {
-      if (drag?.pointerId === event.pointerId) {
-        endDrag(event);
-      }
-    };
+    const handlePointerEnd = (event: PointerEvent) => dragTracker.pointerEnd(event);
+
+    const handleViewportResize = () => setScale(currentScale());
+    handleViewportResize();
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
 
     containerRef.addEventListener('touchmove', preventSingleTouchScroll, { passive: false });
     document.addEventListener('pointerdown', handlePointerDown);
@@ -234,6 +191,7 @@ export default function GridSystem(props: GridSystemProps) {
     document.addEventListener('pointerup', handlePointerEnd);
     document.addEventListener('pointercancel', handlePointerEnd);
     onCleanup(() => {
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
       document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('pointermove', handlePointerMove);
       document.removeEventListener('pointerup', handlePointerEnd);
@@ -244,7 +202,7 @@ export default function GridSystem(props: GridSystemProps) {
   return (
     <div
       ref={containerRef}
-      class="grid-container"
+      class={`grid-container ${usesDragVibration(isVibrationAvailable(), scale()) ? 'grid-container--drag-vibration' : ''}`}
       onKeyDown={handleKeyDown}
       tabIndex={0}
       role="grid"
@@ -263,7 +221,7 @@ export default function GridSystem(props: GridSystemProps) {
               id={`${gridId}-cell-${index}`}
               class={`grid-item ${index % 3 !== 1 ? 'grid-item-side' : ''} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
               onClick={(event) => {
-                if (event.timeStamp < suppressClickUntil) return;
+                if (dragTracker.isClickSuppressed(event.timeStamp)) return;
                 const a = action();
                 if (a && !isEmpty()) {
                   handleItemClick(a, index);
