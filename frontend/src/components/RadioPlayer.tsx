@@ -173,6 +173,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       audioRef
         .play()
         .then(() => {
+          setError(null)
           setIsPlaying(true)
           props.speech.speak('再生を再開しました')
         })
@@ -236,8 +237,16 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       {
         label: '局と\n再生状態',
         action: () => {
+          const status = isLoading()
+            ? '準備中'
+            : error()
+              ? '再生不可'
+              : isPlaying()
+                ? '再生中'
+                : '一時停止中'
+          const prefix = status === '再生中' ? '現在再生中：' : ''
           props.speech.speak(
-            `現在再生中：${props.station.name}。${props.station.description}。状態：${isPlaying() ? '再生中' : '一時停止中'}`,
+            `${prefix}${props.station.name}。${props.station.description}。状態：${status}`,
           )
         },
       },

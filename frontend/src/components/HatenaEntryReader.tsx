@@ -29,11 +29,11 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
     try {
       const entries = props.type === 'hot' ? await fetchHatenaHot() : await fetchHatenaLatest()
       store.setHatenaEntries(entries)
-      props.speech.speak(`${entries.length}件のエントリーを読み込みました`)
+      props.speech.speak(`${entries.length}件の記事を読み込みました`)
     } catch (err) {
       console.error('Failed to load entries:', err)
       props.speech.speak(
-        'はてなブックマークのエントリーを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
+        'はてなブックマークの記事を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
       )
     } finally {
       setLoading(false)
@@ -64,7 +64,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         store.nextEntry()
         setTimeout(speakEntry, 100)
       } else {
-        props.speech.speak('最後のエントリーです')
+        props.speech.speak('最後の記事です')
       }
     },
     delay: 3000,
@@ -84,34 +84,34 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         },
       },
       {
-        label: '前のエントリー',
+        label: '前の記事',
         action: () => {
           if (store.state.currentEntryIndex > 0) {
             store.prevEntry()
             setTimeout(speakEntry, 100)
           } else {
-            props.speech.speak('最初のエントリーです')
+            props.speech.speak('最初の記事です')
           }
         },
       },
       {
-        label: '次の\nエントリー',
+        label: '次の\n記事',
         action: () => {
           if (store.state.currentEntryIndex < store.state.hatenaEntries.length - 1) {
             store.nextEntry()
             setTimeout(speakEntry, 100)
           } else {
-            props.speech.speak('最後のエントリーです')
+            props.speech.speak('最後の記事です')
           }
         },
       },
       { label: '記事の\n概要', action: speakEntry },
       {
         label: loading()
-          ? 'エントリー\n取得中…'
+          ? '記事\n取得中…'
           : store.getCurrentEntry()
             ? `${store.getCurrentEntry()!.title}\n${previewText(store.getCurrentEntry()!.description, 56)}`
-            : 'エントリーなし',
+            : '記事なし',
         action: speakEntry,
       },
       {
@@ -155,7 +155,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
               : 'はてなブックマーク 新着エントリー',
           )
           if (store.state.hatenaEntries.length > 0) {
-            props.speech.speak(`${store.state.hatenaEntries.length}件のエントリーがあります`)
+            props.speech.speak(`${store.state.hatenaEntries.length}件の記事があります`)
           }
         }}
       />

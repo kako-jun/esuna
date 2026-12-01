@@ -63,6 +63,35 @@ export default function NovelReader(props: NovelReaderProps) {
     }
   }
 
+  // 再取得。読み込み中・失敗の表示は、この回の結果に合わせて切り替える。
+  const reloadNovel = async () => {
+    const selectedNovel = store.state.selectedNovel
+    if (!selectedNovel) return
+    if (loading()) {
+      props.speech.speak(
+        loadingMessage(`${FORMAL_SERVICE_NAMES.aozora} の「${selectedNovel.title}」`),
+      )
+      return
+    }
+    props.speech.speak('再読み込みします')
+    setLoading(true)
+    setError(null)
+    store.setNovelContent(null)
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500))
+      const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
+      store.setNovelContent(content)
+      props.speech.speak('再読み込みしました')
+    } catch (err) {
+      console.error('Failed to reload novel:', err)
+      const msg = retryFailureSpeech(FORMAL_SERVICE_NAMES.aozora)
+      setError(msg)
+      props.speech.speak(msg)
+    } finally {
+      setLoading(false)
+    }
+  }
+
   const speakSection = (
     sectionOverride?: { title: string; content: string },
     indexOverride?: number,
@@ -70,7 +99,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const section = sectionOverride ?? store.getCurrentSection()
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
-    const sectionTitle = section.title || `セクション ${idx + 1}`
+    const sectionTitle = section.title || `区切り ${idx + 1}`
     props.speech.speak(`${sectionTitle}。${section.content}`, { interrupt: true })
   }
 
@@ -87,7 +116,7 @@ export default function NovelReader(props: NovelReaderProps) {
         store.nextSection()
         setTimeout(speakSection, 100)
       } else {
-        props.speech.speak('最後のセクションです')
+        props.speech.speak('最後の区切りです')
       }
     },
     delay: 2000,
@@ -132,18 +161,18 @@ export default function NovelReader(props: NovelReaderProps) {
         },
       },
       {
-        label: '前のセクション',
+        label: '前の区切り',
         action: () => {
           if (store.state.currentSectionIndex > 0) {
             store.prevSection()
             setTimeout(speakSection, 100)
           } else {
-            props.speech.speak('最初のセクションです')
+            props.speech.speak('最初の区切りです')
           }
         },
       },
       {
-        label: '次の\nセク\nション',
+        label: '次の\n区切り',
         action: () => {
           if (
             store.state.novelContent &&
@@ -152,38 +181,19 @@ export default function NovelReader(props: NovelReaderProps) {
             store.nextSection()
             setTimeout(speakSection, 100)
           } else {
-            props.speech.speak('最後のセクションです')
+            props.speech.speak('最後の区切りです')
           }
         },
       },
       { label: '本文を\n読む', action: () => speakSection() },
       centerCell(),
-      {
-        label: '本文を\n再取得',
-        action: () => {
-          props.speech.speak('再読み込みします')
-          store.setNovelContent(null)
-          setTimeout(() => {
-            const selectedNovel = store.state.selectedNovel
-            if (selectedNovel) {
-              fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
-                .then((content) => {
-                  store.setNovelContent(content)
-                  props.speech.speak('再読み込みしました')
-                })
-                .catch(() => {
-                  props.speech.speak(retryFailureSpeech(FORMAL_SERVICE_NAMES.aozora))
-                })
-            }
-          }, 500)
-        },
-      },
+      { label: '本文を\n再取得', action: reloadNovel },
       {
         label: '作品名と\n今の\n区切り',
         action: () => {
           if (store.state.novelContent && store.state.selectedNovel) {
             props.speech.speak(
-              `全${store.state.novelContent.sections.length}セクション中、${store.state.currentSectionIndex + 1}番目のセクションです。タイトル：${store.state.novelContent.title}。著者：${store.state.novelContent.author}`,
+              `全${store.state.novelContent.sections.length}個の区切り中、${store.state.currentSectionIndex + 1}番目の区切りです。タイトル：${store.state.novelContent.title}。著者：${store.state.novelContent.author}`,
             )
           }
         },
