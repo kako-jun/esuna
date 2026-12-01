@@ -124,7 +124,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=リロード 5=主対象 6=読み上げ 7=位置 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=主対象 6=記事を再取得 7=何番目の記事と公開日 8=停止 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -155,17 +155,17 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
           }
         },
       },
-      { label: '読み上げ', action: speakBody },
+      { label: '記事の\n本文', action: speakBody },
       centerCell(),
       {
-        label: 'リロード',
+        label: '記事を\n再取得',
         action: () => {
           props.speech.speak('再読み込みします')
           loadArticles()
         },
       },
       {
-        label: '位置',
+        label: '何番目の\n記事と\n公開日',
         action: () => {
           const a = articles()[currentIndex()]
           const pos = `全${articles().length}記事中、${currentIndex() + 1}番目の記事です`

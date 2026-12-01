@@ -68,7 +68,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
         else { props.speech.speak('最後の板です'); }
       },
     },
-    { label: '読み上げ', action: speakBoard },
+    { label: '板の\n名前', action: speakBoard },
     {
       label: loading()
         ? '5ちゃんねる\n板名取得中…'
@@ -78,7 +78,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
       action: speakBoard,
     },
     {
-      label: 'スレッド一覧\n未対応',
+      label: 'スレッド\n一覧\n未対応',
       status: 'unimplemented',
       action: () => {
         if (store.getCurrentBoard()) {
@@ -86,7 +86,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
         } else { props.speech.speak('板を選択してください'); }
       },
     },
-    { label: '位置', action: () => props.speech.speak(`全${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
+    { label: '何番目の\n板', action: () => props.speech.speak(`全${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
     { label: '停止', action: () => props.speech.stop() },
     createGuideAction('5ちゃんねる板名一覧', props.speech, () => actionList),
   ];

@@ -51,7 +51,7 @@ esunaは、ニュース・ラジオ・Podcast・SNSなどを、音声と9分割�
 │ 戻る  │   前の項目    │次の項目│
 ├───────┼───────────────┼───────┤
 │   4   │       5       │   6   │
-│ 情報  │  主コンテンツ  │アクション│
+│ 読む  │  主コンテンツ  │アクション│
 ├───────┼───────────────┼───────┤
 │   7   │       8       │   9   │
 │ 補助  │    停止       │ 案内  │
@@ -89,6 +89,8 @@ cd backend && npm install && npm run dev
 ### ドキュメント
 
 - [CLAUDE.md](./CLAUDE.md) — プロジェクトコンセプトと開発方針
+- [docs/menu-tree.md](./docs/menu-tree.md) — 導線ツリーと操作の用途
+- [docs/grid-layout.md](./docs/grid-layout.md) — 9マスUIの配置規約
 - [docs/status-matrix.md](./docs/status-matrix.md) — 機能の成立状況
 
 ## ライセンス

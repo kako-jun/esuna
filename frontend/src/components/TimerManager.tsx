@@ -74,7 +74,7 @@ export default function TimerManager(props: TimerManagerProps) {
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
       { label: '前のタイマー', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最初のタイマーです'); } } },
       { label: '次の\nタイマー', action: () => { if (currentIndex() < timers().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最後のタイマーです'); } } },
-      { label: '情報', action: speakTimer },
+      { label: '残り時間\nと状態', action: speakTimer },
       {
         label: timers()[currentIndex()]
           ? `${timers()[currentIndex()]!.title}\n残り ${formatTime(timers()[currentIndex()]!.remainingSeconds)}${timers()[currentIndex()]!.isActive ? '（動作中）' : ''}`
@@ -88,7 +88,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       {
-        label: '削除',
+        label: 'この\nタイマー\nを削除',
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
@@ -113,7 +113,7 @@ export default function TimerManager(props: TimerManagerProps) {
       { label: '戻る', action: () => { setMode('list'); props.speech.speak('タイマー一覧モードに切り替えました'); if (timers().length > 0) { setTimeout(speakTimer, 1000); } } },
       { label: '前のプリセット', action: () => { if (presetIndex() > 0) { setPresetIndex(presetIndex() - 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最初のプリセットです'); } } },
       { label: '次の\nプリ\nセット', action: () => { if (presetIndex() < PRESET_TIMERS.length - 1) { setPresetIndex(presetIndex() + 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最後のプリセットです'); } } },
-      { label: '読み上げ', action: speakPreset },
+      { label: 'プリ\nセット名', action: speakPreset },
       {
         label: PRESET_TIMERS[presetIndex()].title,
         action: () => {
@@ -126,7 +126,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { label: '', action: () => {} },
-      { label: 'プリ\nセット数', action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
+      { label: '何番目の\nプリ\nセット', action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('タイマープリセット一覧', props.speech, () => actionList),
     ];
