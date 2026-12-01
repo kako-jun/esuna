@@ -99,7 +99,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         const actionList: GridAction[] = [
           { label: '戻る', action: () => { setIsPlaying(false); props.speech.stop(); props.onBack(); } },
           { label: '前のコンテンツ', action: prevContent },
-          { ...wrappedLabel('次の\nコンテ\nンツ'), action: nextContent },
+          { ...wrappedLabel('次の\nコンテ|ンツ'), action: nextContent },
           { ...wrappedLabel('今の\n内容と\n残り時間'), action: () => { const item = currentItem()!; props.speech.speak(`現在：${getContentTypeName(item.type)}、${item.title}。${item.description}。残り時間：${fmtTime(timeRemaining())}。プレイリスト：${currentIndex() + 1}/${playlist().length}`); } },
           { label: currentItem() ? `${getContentTypeName(currentItem()!.type)}\n${currentItem()!.title}` : '再生中', action: () => { const item = currentItem(); if (item) props.speech.speak(`${getContentTypeName(item.type)}、${item.title}`); } },
           { label: isPlaying() ? '一時停止' : '再生', action: () => { const playing = isPlaying(); setIsPlaying(!playing); if (playing) { props.speech.stop(); props.speech.speak('一時停止しました'); } else { props.speech.speak('再生を再開しました'); } } },

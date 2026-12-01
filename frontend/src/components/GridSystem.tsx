@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, For, Show } from 'solid-js';
+import { createSignal, createEffect, onMount, onCleanup, For, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { isVibrationAvailable, triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
 import { measureGrid } from '../lib/grid-boundary';
@@ -9,6 +9,8 @@ import {
   usesDragVibration,
 } from '../lib/grid-drag';
 import { spokenText } from '../lib/grid-guide';
+import { autoPhraseBreaks, canBreakPhrases } from '../lib/phrase-break';
+import { fitPhraseCell } from '../lib/phrase-fit';
 
 export interface GridAction {
   label: string;
@@ -53,6 +55,20 @@ export default function GridSystem(props: GridSystemProps) {
   const touchExploration = createTouchExplorationTracker();
   // touch-action は指を置いた時点の値が使われるので、拡大率の変化を先に反映しておく
   const [scale, setScale] = createSignal(currentScale());
+
+  // 画面の大きさや文字の形が変わると折り返しも変わるので、中央の列の詰め方を決め直す
+  const refitPhraseCells = () => {
+    containerRef.querySelectorAll<HTMLElement>('.grid-item-phrases').forEach(fitPhraseCell);
+  };
+
+  onMount(() => {
+    window.addEventListener('resize', refitPhraseCells);
+    document.fonts?.addEventListener('loadingdone', refitPhraseCells);
+    onCleanup(() => {
+      window.removeEventListener('resize', refitPhraseCells);
+      document.fonts?.removeEventListener('loadingdone', refitPhraseCells);
+    });
+  });
 
   onMount(() => {
     if (props.onInit) {
@@ -255,11 +271,24 @@ export default function GridSystem(props: GridSystemProps) {
           const isEmpty = () => !action() || action()?.label === '';
           const isSelected = () => selectedIndex() === index;
           const isUnimplemented = () => action()?.status === 'unimplemented';
+          // 中央の列は題名や本文も出るので、文節の区切りを自動で入れる。左右の列はラベルの指定だけに従う
+          const isCenterColumn = index % 3 === 1;
+          const displayLabel = () =>
+            isCenterColumn ? autoPhraseBreaks(action()!.label) : action()!.label;
+
+          let cellRef!: HTMLDivElement;
+          createEffect(() => {
+            if (!isCenterColumn || !canBreakPhrases || isEmpty()) return;
+            displayLabel();
+            // 文字が DOM に入り、マスが画面に置かれた後で測る
+            queueMicrotask(() => fitPhraseCell(cellRef));
+          });
 
           return (
             <div
+              ref={cellRef}
               id={`${gridId}-cell-${index}`}
-              class={`grid-item ${index % 3 !== 1 ? 'grid-item-side' : ''} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
+              class={`grid-item ${isCenterColumn ? (canBreakPhrases ? 'grid-item-phrases' : '') : 'grid-item-side'} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
               onClick={(event) => {
                 if (dragTracker.isClickSuppressed(event.timeStamp)) return;
                 const a = action();
@@ -273,7 +302,7 @@ export default function GridSystem(props: GridSystemProps) {
               aria-disabled={isEmpty()}
               aria-selected={isSelected()}
             >
-              {!isEmpty() ? action()!.label : ''}
+              {!isEmpty() ? displayLabel() : ''}
             </div>
           );
         }}

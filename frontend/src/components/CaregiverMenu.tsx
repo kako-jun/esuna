@@ -13,6 +13,7 @@ import {
   loadUsageCount,
 } from '../lib/app-info'
 import { createIdleAutoClose, watchActivity } from '../lib/idle-close'
+import { markedBreaks } from '../lib/phrase-break'
 
 const TABS = [
   { id: 'setup', label: '使用準備' },
@@ -147,7 +148,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       </div>
 
       <footer class="caregiver-footer">
-        <p>ボタンやリンクを60秒押さなければ、設定に戻ります。</p>
+        <p>{markedBreaks('ボタンやリンクを|60秒|押さなければ、|設定に|戻ります。')}</p>
         <IdleRing progress={idle.progress} />
       </footer>
     </main>

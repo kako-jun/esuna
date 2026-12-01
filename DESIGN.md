@@ -75,7 +75,11 @@ BIZ UDGothic loaded from Google Fonts. Use a readable Japanese UD font everywher
 | Status bar    | `0.95rem`                        |                      |
 | Cursor marker | `0.7em`                          | Relative to parent   |
 
-Line height: `1.6` in grid items. `white-space: pre-wrap`, `word-break: break-word`.
+Line height: `1.45` in grid items. `white-space: pre-wrap`.
+
+### Line Breaking (Japanese)
+
+Text must not break in the middle of a word. `word-break: keep-all` is combined with explicit break opportunities (zero-width space) from `lib/phrase-break.ts`: authored positions for fixed copy, `Intl.Segmenter`-based ones for the center column. `word-break: auto-phrase` is not relied on because few browsers support it. Rules for grid labels are in `docs/grid-layout.md`.
 
 ## 4. Component Stylings
 
@@ -95,7 +99,8 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 
 - Background: `var(--ff-panel)`
 - No per-cell border: the 1px gap shows the container's `--ff-border-inner` as divider lines
-- Side-column cells (`.grid-item-side`): `word-break: keep-all` and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nコメント`) so text never breaks mid-word or overflows; center-column cells keep free wrapping for long dynamic titles
+- Side-column cells (`.grid-item-side`): `word-break: keep-all`, `0 1px` padding, and a smaller fluid size (`clamp(1rem, 2.2vw, 1.6rem)`). Labels in side cells must carry authored line breaks at word boundaries (e.g. `次の\nコメント`); center-column cells (`.grid-item-phrases`) wrap at phrase boundaries, falling back to dense wrapping when long content would not fit
+- Text never paints outside its cell (`overflow: hidden`). Center-column content taller than the cell is top-aligned (`lib/phrase-fit.ts`), so the beginning stays visible
 - The double-border treatment (2px white + inner blue outline) is used on the status bar and status panels
 - Text: centered, flex
 - Hover: `var(--ff-selected-bg)`
@@ -127,9 +132,10 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 
 A separate full-screen page for a sighted helper (`.caregiver`). It never adds anything to the user's 3x3 screens. Same color tokens in both themes, no radius, shadows, or transitions.
 
-- Header: title and a top-right 閉じる button (double border)
+- Header: title and a top-right 閉じる button (double border), vertically centered with each other. The title, tabs, and tab panel content share the same left edge
 - Two tabs; the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
 - Body text is 16px regular weight; buttons and links are at least 48px tall
+- Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (12px to 16px), the three links in one row (11px to 16px), and the footer caption (10px to 14px). Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
 - The tab panel scrolls when its content does not fit (the exception to the no-scroll rule)
 - Footer: a caption and a filling ring showing the time left before the 60-second auto-close (stepped under reduced motion)
 

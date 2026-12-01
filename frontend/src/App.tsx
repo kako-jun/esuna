@@ -163,7 +163,7 @@ export default function App() {
   const mainMenuActions = (): GridAction[] => {
     const actionList: GridAction[] = [
       {
-        ...wrappedLabel('はてな\nブック\nマーク'),
+        ...wrappedLabel('はてな\nブック|マーク'),
         action: () => {
           navigateTo('news')
           store.setContentType('hatena-hot')
@@ -173,7 +173,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('Mastodon /\nBluesky', 'Mastodon / Bluesky'),
+        ...wrappedLabel('Mastodon\u00a0/ Bluesky', 'Mastodon / Bluesky'),
         action: () => {
           navigateTo('sns')
           store.setContentType('sns')
@@ -198,7 +198,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('Podcast /\nラジオ', 'Podcast / ラジオ'),
+        ...wrappedLabel('Podcast\u00a0/ ラジオ', 'Podcast / ラジオ'),
         action: () => {
           navigateTo('audio')
           speechManager()?.speak(
@@ -243,14 +243,14 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('続き\nから'),
+        ...wrappedLabel('続き|から'),
         action: () => {
           navigateTo('continue-reading')
           speechManager()?.speak('続きから再生に移動しました')
         },
       },
       {
-        ...wrappedLabel('お気に\n入り'),
+        ...wrappedLabel('お気に|入り'),
         action: () => {
           navigateTo('favorites')
           speechManager()?.speak('お気に入り一覧に移動しました')
@@ -352,7 +352,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('音声の\n設定'),
+        ...wrappedLabel('音声の|設定'),
         action: () => {
           navigateTo('settings-audio')
           speechManager()?.speak('音声の設定に移動しました')
@@ -367,7 +367,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel(store.state.autoNavigationEnabled ? '自動で次へ：\nON' : '自動で次へ：\nOFF'),
+        ...wrappedLabel(store.state.autoNavigationEnabled ? '自動で次へ：|ON' : '自動で次へ：|OFF'),
         action: () => {
           const newValue = !store.state.autoNavigationEnabled
           store.setAutoNavigation(newValue)
@@ -522,7 +522,7 @@ export default function App() {
       empty,
       empty,
       {
-        ...wrappedLabel('介助者メニュー\nを開く'),
+        ...wrappedLabel('介助者メニュー|を開く'),
         action: () => {
           navigateTo('caregiver-menu')
           speechManager()?.speak('介助者向けの画面です。ボタンを60秒押さなければ、設定に戻ります')
@@ -581,7 +581,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('キーボード\n操作の説明'),
+        ...wrappedLabel('キーボード|操作の説明'),
         action: () => {
           speechManager()?.speak(
             'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。',
@@ -597,7 +597,7 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('自動\nナビゲー\nション'),
+        ...wrappedLabel('自動\nナビゲー|ション'),
         action: () => {
           speechManager()?.speak(
             '自動ナビゲーション機能を説明します。設定の自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',

@@ -8,6 +8,7 @@ import {
   subscribeInstallState,
   type InstallState,
 } from '../lib/install'
+import { markedBreaks } from '../lib/phrase-break'
 
 /**
  * 「使用準備」タブのインストール欄。ブラウザが受け付けるときはボタン、受け付けないときは手順の
@@ -25,24 +26,32 @@ export default function InstallSection() {
     <div class="caregiver-item" role="status">
       <Switch>
         <Match when={state() === 'installed'}>
-          <p>アプリはインストール済みです。</p>
+          <p>{markedBreaks('アプリは|インストール|済みです。')}</p>
         </Match>
         <Match when={state() === 'prompt'}>
-          <p>この端末にアプリとしてインストールできます。</p>
+          <p class="caregiver-fit" style={{ '--fit-chars': '22.2' }}>
+            {markedBreaks('この|端末に|アプリとして|インストール|できます。')}
+          </p>
           <button type="button" class="caregiver-button" onClick={() => void promptInstall()}>
             アプリをインストール
           </button>
         </Match>
       </Switch>
       <Show when={showsInstallSteps(state())}>
-        <p>
-          {state() === 'waiting'
-            ? '端末の案内に従ってください。完了しない場合は、次の手順でインストールできます。'
-            : 'アプリとしてインストールする手順です。'}
+        {/* 手順の前の短い案内は 1 行に収める。確認画面を出している間の長い案内は折り返す */}
+        <p
+          classList={{ 'caregiver-fit': state() !== 'waiting' }}
+          style={{ '--fit-chars': '19.2' }}
+        >
+          {markedBreaks(
+            state() === 'waiting'
+              ? '端末の|案内に|従ってください。|完了しない|場合は、|次の|手順で|インストール|できます。'
+              : 'アプリとして|インストールする|手順です。',
+          )}
         </p>
         <ol class="install-steps">
           <For each={INSTALL_STEPS[getInstallGuide(window.navigator)]}>
-            {(step) => <li>{step}</li>}
+            {(step) => <li>{markedBreaks(step)}</li>}
           </For>
         </ol>
       </Show>

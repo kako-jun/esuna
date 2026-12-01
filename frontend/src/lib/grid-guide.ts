@@ -1,15 +1,17 @@
 import type { GridAction } from '../components/GridSystem';
 import type { SpeechManager } from './speech';
+import { markedBreaks } from './phrase-break.ts';
 
 /**
  * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める。
- * 詰めると不自然な場合（区切りを残したい、空白が要る）は spokenLabel を渡す
+ * 詰めると不自然な場合（区切りを残したい、空白が要る）は spokenLabel を渡す。
+ * 「|」は、マスの幅に入らないときだけ折り返す位置。画面でも読み上げでも文字にはならない
  */
 export function wrappedLabel(
   label: string,
-  spokenLabel: string = label.replace(/\n/g, ''),
+  spokenLabel: string = label.replace(/[\n|]/g, ''),
 ): Pick<GridAction, 'label' | 'spokenLabel'> {
-  return { label, spokenLabel };
+  return { label: markedBreaks(label), spokenLabel };
 }
 
 /** 読み上げ・aria-label・画面案内で使う名前。spokenLabel がなければ改行は区切りとして読む */

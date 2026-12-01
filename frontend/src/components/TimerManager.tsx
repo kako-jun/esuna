@@ -74,7 +74,7 @@ export default function TimerManager(props: TimerManagerProps) {
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
       { label: '前のタイマー', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最初のタイマーです'); } } },
       { ...wrappedLabel('次の\nタイマー'), action: () => { if (currentIndex() < timers().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最後のタイマーです'); } } },
-      { ...wrappedLabel('残り時間\nと状態'), action: speakTimer },
+      { ...wrappedLabel('残り時間|と|状態'), action: speakTimer },
       {
         label: timers()[currentIndex()]
           ? `${timers()[currentIndex()]!.title}\n残り ${formatTime(timers()[currentIndex()]!.remainingSeconds)}${timers()[currentIndex()]!.isActive ? '（動作中）' : ''}`
@@ -88,7 +88,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       {
-        ...wrappedLabel('この\nタイマー\nを削除'),
+        ...wrappedLabel('この\nタイマー|を|削除'),
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
@@ -100,7 +100,7 @@ export default function TimerManager(props: TimerManagerProps) {
           else if (updated.length === 0) { setCurrentIndex(0); }
         },
       },
-      { ...wrappedLabel('タイマー\nを作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
+      { ...wrappedLabel('タイマー|を|作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('タイマー一覧', props.speech, () => actionList),
     ];
@@ -112,8 +112,8 @@ export default function TimerManager(props: TimerManagerProps) {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { setMode('list'); props.speech.speak('タイマー一覧モードに切り替えました'); if (timers().length > 0) { setTimeout(speakTimer, 1000); } } },
       { label: '前のプリセット', action: () => { if (presetIndex() > 0) { setPresetIndex(presetIndex() - 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最初のプリセットです'); } } },
-      { ...wrappedLabel('次の\nプリ\nセット'), action: () => { if (presetIndex() < PRESET_TIMERS.length - 1) { setPresetIndex(presetIndex() + 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最後のプリセットです'); } } },
-      { ...wrappedLabel('プリ\nセット名'), action: speakPreset },
+      { ...wrappedLabel('次の\nプリ|セット'), action: () => { if (presetIndex() < PRESET_TIMERS.length - 1) { setPresetIndex(presetIndex() + 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最後のプリセットです'); } } },
+      { ...wrappedLabel('プリ|セット名'), action: speakPreset },
       {
         label: PRESET_TIMERS[presetIndex()].title,
         action: () => {
@@ -126,7 +126,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { label: '', action: () => {} },
-      { ...wrappedLabel('何番目の\nプリ\nセット'), action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
+      { ...wrappedLabel('何番目の\nプリ|セット'), action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('タイマープリセット一覧', props.speech, () => actionList),
     ];

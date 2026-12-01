@@ -144,7 +144,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         action: playMemo,
       },
       { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
-      { ...wrappedLabel('このメモ\nを削除'), action: deleteCurrent },
+      { ...wrappedLabel('この|メモを\n削除'), action: deleteCurrent },
       { label: '停止', action: () => { props.speech.stop(); if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); } } },
       createGuideAction('音声メモ一覧', props.speech, () => actionList),
     ];

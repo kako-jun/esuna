@@ -187,7 +187,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         },
       },
       {
-        ...wrappedLabel('次の\nエピ\nソード'),
+        ...wrappedLabel('次の\nエピ|ソード'),
         action: () => {
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
             releaseAudio()
