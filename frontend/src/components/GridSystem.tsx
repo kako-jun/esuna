@@ -1,6 +1,13 @@
 import { createSignal, onMount, onCleanup, For, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
-import { triggerTapVibration } from '../lib/vibration';
+import { isVibrationAvailable, triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
+import { measureGrid } from '../lib/grid-boundary';
+import {
+  createGridDragTracker,
+  createTouchExplorationTracker,
+  isZoomedIn,
+  usesDragVibration,
+} from '../lib/grid-drag';
 
 export interface GridAction {
   label: string;
@@ -16,10 +23,33 @@ interface GridSystemProps {
 
 let gridIdCounter = 0;
 
+const currentScale = () => window.visualViewport?.scale ?? 1;
+
+/**
+ * 区切りの振動に使うドラッグは、慣性スクロール（フリック）扱いにさせない。扱われると、
+ * 指を離した直後のタップがブラウザに無視される。2 本指のピンチズームは妨げない。
+ * タッチは指を離すまで最初の要素に届くので、ドラッグ中に画面が切り替わっても
+ * 止め続けられるよう、このリスナーは外さない（要素と一緒に破棄される）
+ */
+const preventSingleTouchScroll = (event: TouchEvent) => {
+  if (
+    event.touches.length === 1 &&
+    event.cancelable &&
+    usesDragVibration(isVibrationAvailable(), currentScale())
+  ) {
+    event.preventDefault();
+  }
+};
+
 export default function GridSystem(props: GridSystemProps) {
   const [selectedIndex, setSelectedIndex] = createSignal<number | null>(null);
   const [isKeyboardMode, setIsKeyboardMode] = createSignal(false);
   const gridId = `grid-${++gridIdCounter}`;
+  let containerRef!: HTMLDivElement;
+  const dragTracker = createGridDragTracker();
+  const touchExploration = createTouchExplorationTracker();
+  // touch-action は指を置いた時点の値が使われるので、拡大率の変化を先に反映しておく
+  const [scale, setScale] = createSignal(currentScale());
 
   onMount(() => {
     if (props.onInit) {
@@ -134,20 +164,82 @@ export default function GridSystem(props: GridSystemProps) {
     setSelectedIndex(null);
   };
 
+  // 指を滑らせて場所を探ったら、1 回目のタップの状態を解除し、次のタップは読み上げから。
+  // 拡大中の 1 本指は画面の移動なので解除しない
+  const clearSelectionIfExploring = (exploring: boolean) => {
+    if (exploring && !isZoomedIn(currentScale())) {
+      setSelectedIndex(null);
+    }
+  };
+
   onMount(() => {
-    const handlePointerDown = () => {
+    const handlePointerDown = (event: PointerEvent) => {
       if (isKeyboardMode()) {
         exitKeyboardMode();
       }
+
+      const inGrid = containerRef.contains(event.target as Node);
+      dragTracker.pointerDown(event, inGrid ? measureGrid(containerRef) : null);
     };
 
+    const handlePointerMove = (event: PointerEvent) => {
+      const { crossings, exploring } = dragTracker.pointerMove(event);
+      clearSelectionIfExploring(exploring);
+      if (!isZoomedIn(currentScale())) {
+        triggerBoundaryVibration(crossings);
+      }
+    };
+
+    const handlePointerEnd = (event: PointerEvent) => dragTracker.pointerEnd(event);
+
+    // 振動できないときはブラウザがドラッグを引き取り pointercancel になるので、
+    // 選択の解除はタッチイベントでも判定する。passive なのでブラウザの操作は妨げない
+    const handleTouchStart = (event: TouchEvent) => {
+      const inGrid = containerRef.contains(event.target as Node);
+      touchExploration.touchStart(
+        event.touches,
+        inGrid ? measureGrid(containerRef) : null,
+        currentScale(),
+      );
+    };
+
+    // touchend も渡し、間引かれた場合でも離した位置まで数える
+    const handleTouchProgress = (event: TouchEvent) => {
+      const fingers = event.type === 'touchend' ? event.touches.length + 1 : event.touches.length;
+      clearSelectionIfExploring(
+        touchExploration.touchMove(event.changedTouches, fingers, currentScale()),
+      );
+    };
+
+    document.addEventListener('touchstart', handleTouchStart, { passive: true });
+    document.addEventListener('touchmove', handleTouchProgress, { passive: true });
+    document.addEventListener('touchend', handleTouchProgress, { passive: true });
+
+    const handleViewportResize = () => setScale(currentScale());
+    handleViewportResize();
+    window.visualViewport?.addEventListener('resize', handleViewportResize);
+
+    containerRef.addEventListener('touchmove', preventSingleTouchScroll, { passive: false });
     document.addEventListener('pointerdown', handlePointerDown);
-    onCleanup(() => document.removeEventListener('pointerdown', handlePointerDown));
+    document.addEventListener('pointermove', handlePointerMove);
+    document.addEventListener('pointerup', handlePointerEnd);
+    document.addEventListener('pointercancel', handlePointerEnd);
+    onCleanup(() => {
+      document.removeEventListener('touchstart', handleTouchStart);
+      document.removeEventListener('touchmove', handleTouchProgress);
+      document.removeEventListener('touchend', handleTouchProgress);
+      window.visualViewport?.removeEventListener('resize', handleViewportResize);
+      document.removeEventListener('pointerdown', handlePointerDown);
+      document.removeEventListener('pointermove', handlePointerMove);
+      document.removeEventListener('pointerup', handlePointerEnd);
+      document.removeEventListener('pointercancel', handlePointerEnd);
+    });
   });
 
   return (
     <div
-      class="grid-container"
+      ref={containerRef}
+      class={`grid-container ${usesDragVibration(isVibrationAvailable(), scale()) ? 'grid-container--drag-vibration' : ''}`}
       onKeyDown={handleKeyDown}
       tabIndex={0}
       role="grid"
@@ -165,7 +257,8 @@ export default function GridSystem(props: GridSystemProps) {
             <div
               id={`${gridId}-cell-${index}`}
               class={`grid-item ${index % 3 !== 1 ? 'grid-item-side' : ''} ${isSelected() ? 'active' : ''} ${isEmpty() ? 'opacity-50' : ''} ${isUnimplemented() ? 'grid-item-unimplemented' : ''}`}
-              onClick={() => {
+              onClick={(event) => {
+                if (dragTracker.isClickSuppressed(event.timeStamp)) return;
                 const a = action();
                 if (a && !isEmpty()) {
                   handleItemClick(a, index);
