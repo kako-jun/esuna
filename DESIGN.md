@@ -123,6 +123,16 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 - Z-index: `1000`
 - Recording state: `ff-blink 0.6s step-end infinite`
 
+### Caregiver Menu (the only non-grid screen)
+
+A separate full-screen page for a sighted helper (`.caregiver`). It never adds anything to the user's 3x3 screens. Same color tokens in both themes, no radius, shadows, or transitions.
+
+- Header: title and a top-right 閉じる button (double border)
+- Two tabs; the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
+- Body text is 16px regular weight; buttons and links are at least 48px tall
+- The tab panel scrolls when its content does not fit (the exception to the no-scroll rule)
+- Footer: a caption and a filling ring showing the time left before the 60-second auto-close (stepped under reduced motion)
+
 ## 5. Layout Principles
 
 ### Full-Screen Layout
@@ -130,7 +140,7 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 - `html, body, #app`: `100vh × 100vw`
 - `overflow: hidden`
 - `box-sizing: border-box` globally
-- No scrolling. Everything fits in the viewport.
+- No scrolling. Everything fits in the viewport (exception: the caregiver menu tab panel).
 
 ### Grid Sizing
 
@@ -171,7 +181,7 @@ None. Sharp rectangles everywhere — pixel-accurate to FC FF.
 - Keep the grid flush with the viewport edges
 - Make the center cell larger than the surrounding cells
 - Use `step-end` timing for all animations — no smooth transitions
-- Keep the 3x3 grid as the sole navigation structure
+- Keep the 3x3 grid as the sole navigation structure of the user's screens (the caregiver menu is the only exception)
 - Map keyboard numbers 1-9 directly to grid cells
 - Use `clamp()` for responsive font sizing
 - Include full ARIA: `role="grid"`, `role="gridcell"`, `aria-activedescendant`
@@ -182,7 +192,7 @@ None. Sharp rectangles everywhere — pixel-accurate to FC FF.
 - Add smooth transitions. `transition: none` is deliberate — retro snappiness
 - Use border-radius on any element
 - Add colors outside the navy/white/blue palette
-- Create scrollable content — everything fits in viewport
+- Create scrollable content — everything fits in viewport (exception: the caregiver menu tab panel)
 - Do not use decorative pixel fonts
 - Add shadows or gradients
 

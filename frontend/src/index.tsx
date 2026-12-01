@@ -1,7 +1,14 @@
 /* @refresh reload */
 import { render } from 'solid-js/web';
 import App from './App';
+import { loadUsageCount } from './lib/app-info';
+import { initInstallCapture } from './lib/install';
 import './styles/globals.css';
+
+// beforeinstallprompt は起動直後に出て取り直せないので、描画より前に預かる
+initInstallCapture(window);
+// 利用回数は起動のたびに 1 回だけ数える。結果は介助者メニューで表示し、失敗しても何もしない
+void loadUsageCount();
 
 const root = document.getElementById('app');
 

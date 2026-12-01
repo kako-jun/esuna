@@ -20,6 +20,7 @@ import RadioStationList from './components/RadioStationList'
 import RadioPlayer from './components/RadioPlayer'
 import AutoplaySettings from './components/AutoplaySettings'
 import AutoplayPlayer from './components/AutoplayPlayer'
+import CaregiverMenu from './components/CaregiverMenu'
 import { SpeechManager } from './lib/speech'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
@@ -44,7 +45,10 @@ type Page =
   | 'news'
   | 'sns'
   | 'settings'
+  | 'settings-audio'
   | 'settings-speech'
+  | 'caregiver-confirm'
+  | 'caregiver-menu'
   | 'help'
   | 'tools'
   | 'audio'
@@ -338,14 +342,6 @@ export default function App() {
   ] as const
 
   const settingsActions = () => {
-    const isSmallVolume = speechVolume() <= 0.5
-    const pitchIndex = PITCH_STEPS.reduce(
-      (best, s, i) =>
-        Math.abs(s.pitch - speechPitch()) < Math.abs(PITCH_STEPS[best].pitch - speechPitch())
-          ? i
-          : best,
-      0,
-    )
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -355,34 +351,18 @@ export default function App() {
         },
       },
       {
-        label: '速度設定',
+        ...wrappedLabel('音声の\n設定'),
         action: () => {
-          navigateTo('settings-speech')
-          speechManager()?.speak('読み上げ速度設定に移動しました')
+          navigateTo('settings-audio')
+          speechManager()?.speak('音声の設定に移動しました')
         },
       },
+      { label: '', action: () => {} },
       {
-        ...wrappedLabel(isSmallVolume ? '音量：\n小' : '音量：\n標準'),
+        ...wrappedLabel('介助者\nメニュー'),
         action: () => {
-          const next = isSmallVolume ? 1.0 : 0.5
-          updateSetting('speech', { volume: next })
-          setSpeechVolume(next)
-          speechManager()?.setDefaults({ volume: next })
-          speechManager()?.speak(
-            next === 1.0
-              ? '音量を標準にしました。設定を保存しました'
-              : '音量を小さくしました。設定を保存しました',
-          )
-        },
-      },
-      {
-        ...wrappedLabel(`ピッチ：\n${PITCH_STEPS[pitchIndex].name}`),
-        action: () => {
-          const next = PITCH_STEPS[(pitchIndex + 1) % PITCH_STEPS.length]
-          updateSetting('speech', { pitch: next.pitch })
-          setSpeechPitch(next.pitch)
-          speechManager()?.setDefaults({ pitch: next.pitch })
-          speechManager()?.speak(`ピッチを${next.name}にしました。設定を保存しました`)
+          navigateTo('caregiver-confirm')
+          speechManager()?.speak('介助者向けの画面です。戻るには1番です')
         },
       },
       {
@@ -435,13 +415,75 @@ export default function App() {
     return actionList
   }
 
-  const speechSettingsActions = () => {
+  const audioSettingsActions = () => {
+    const isSmallVolume = speechVolume() <= 0.5
+    const pitchIndex = PITCH_STEPS.reduce(
+      (best, s, i) =>
+        Math.abs(s.pitch - speechPitch()) < Math.abs(PITCH_STEPS[best].pitch - speechPitch())
+          ? i
+          : best,
+      0,
+    )
     const actionList: GridAction[] = [
       {
         label: '戻る',
         action: () => {
           navigateTo('settings')
           speechManager()?.speak('設定に戻りました')
+        },
+      },
+      {
+        label: '速度設定',
+        action: () => {
+          navigateTo('settings-speech')
+          speechManager()?.speak('読み上げ速度設定に移動しました')
+        },
+      },
+      {
+        ...wrappedLabel(isSmallVolume ? '音量：\n小' : '音量：\n標準'),
+        action: () => {
+          const next = isSmallVolume ? 1.0 : 0.5
+          updateSetting('speech', { volume: next })
+          setSpeechVolume(next)
+          speechManager()?.setDefaults({ volume: next })
+          speechManager()?.speak(
+            next === 1.0
+              ? '音量を標準にしました。設定を保存しました'
+              : '音量を小さくしました。設定を保存しました',
+          )
+        },
+      },
+      {
+        ...wrappedLabel(`ピッチ：\n${PITCH_STEPS[pitchIndex].name}`),
+        action: () => {
+          const next = PITCH_STEPS[(pitchIndex + 1) % PITCH_STEPS.length]
+          updateSetting('speech', { pitch: next.pitch })
+          setSpeechPitch(next.pitch)
+          speechManager()?.setDefaults({ pitch: next.pitch })
+          speechManager()?.speak(`ピッチを${next.name}にしました。設定を保存しました`)
+        },
+      },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
+      },
+      createGuideAction('音声の設定', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
+
+  const speechSettingsActions = () => {
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('settings-audio')
+          speechManager()?.speak('音声の設定に戻りました')
         },
       },
       ...SPEED_PRESETS.map(({ rate, label }) => ({
@@ -462,6 +504,47 @@ export default function App() {
       createGuideAction('読み上げ速度設定', speechManager()!, () => actionList),
     ]
     return actionList
+  }
+
+  // 介助者メニューの前に置く確認の画面。本人の操作と同じ 9 マスで、誤って入っても 1 番で戻れる
+  const caregiverConfirmActions = () => {
+    const empty: GridAction = { label: '', action: () => {} }
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('settings')
+          speechManager()?.speak('設定に戻りました')
+        },
+      },
+      empty,
+      empty,
+      empty,
+      {
+        ...wrappedLabel('介助者メニュー\nを開く'),
+        action: () => {
+          navigateTo('caregiver-menu')
+          speechManager()?.speak('介助者向けの画面です。60秒操作がなければ戻ります')
+        },
+      },
+      empty,
+      empty,
+      {
+        label: '停止',
+        action: () => {
+          speechManager()?.stop()
+        },
+      },
+      createGuideAction('介助者メニューの確認', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
+
+  const closeCaregiverMenu = (reason: 'user' | 'idle') => {
+    navigateTo('settings')
+    speechManager()?.speak(
+      reason === 'idle' ? '60秒操作がなかったので、設定に戻りました' : '設定に戻りました',
+    )
   }
 
   const helpActions = () => {
@@ -509,7 +592,7 @@ export default function App() {
         ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
-            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定から読み上げ速度とピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
           )
         },
       },
@@ -929,11 +1012,30 @@ export default function App() {
               speech={speechManager()!}
               onInit={() =>
                 speechManager()?.speak(
-                  '設定画面です。速度設定、音量、ピッチ、自動で次へ、振動フィードバック、表示を変更できます',
+                  '設定画面です。音声の設定、自動で次へ、振動フィードバック、表示を変更できます。介助者メニューもあります',
                 )
               }
             />
           </main>
+        </Match>
+        <Match when={currentPage() === 'settings-audio'}>
+          <main>
+            <GridSystem
+              actions={audioSettingsActions()}
+              speech={speechManager()!}
+              onInit={() =>
+                speechManager()?.speak('音声の設定です。速度設定、音量、ピッチを変更できます')
+              }
+            />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'caregiver-confirm'}>
+          <main>
+            <GridSystem actions={caregiverConfirmActions()} speech={speechManager()!} />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'caregiver-menu'}>
+          <CaregiverMenu onClose={closeCaregiverMenu} />
         </Match>
         <Match when={currentPage() === 'settings-speech'}>
           <main>
