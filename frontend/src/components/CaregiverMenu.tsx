@@ -13,6 +13,7 @@ import {
   loadUsageCount,
 } from '../lib/app-info'
 import { createIdleAutoClose, watchActivity } from '../lib/idle-close'
+import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 
 const TABS = [
   { id: 'setup', label: '使用準備' },
@@ -33,6 +34,8 @@ interface CaregiverMenuProps {
 }
 
 export default function CaregiverMenu(props: CaregiverMenuProps) {
+  // ブラウザの文字サイズ設定。折り返し位置の出し分けに使う
+  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
   const [tab, setTab] = createSignal<TabId>('setup')
   // undefined は取得中、null は取得できなかった
   const [usageCount, setUsageCount] = createSignal<number | null | undefined>(undefined)
@@ -78,7 +81,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
   return (
     <main class="caregiver" aria-labelledby="caregiver-title">
       <header class="caregiver-header">
-        <h1 id="caregiver-title">介助者メニュー</h1>
+        <h1 id="caregiver-title">{caregiverTitle(rootFontSize)}</h1>
         <button type="button" class="caregiver-button" onClick={() => props.onClose('user')}>
           閉じる
         </button>
@@ -147,7 +150,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       </div>
 
       <footer class="caregiver-footer">
-        <p>ボタンやリンクを60秒押さなければ、設定に戻ります。</p>
+        <p>{idleCaption(rootFontSize)}</p>
         <IdleRing progress={idle.progress} />
       </footer>
     </main>

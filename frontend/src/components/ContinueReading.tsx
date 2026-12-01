@@ -53,7 +53,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
         action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の続きから再生します`); props.onSelectProgress(p); },
       },
       {
-        ...wrappedLabel('この項目\nを削除'),
+        ...wrappedLabel('この|項目を\n削除'),
         action: () => {
           const p = progressList()[currentIndex()];
           if (!p) { props.speech.speak('進捗がありません'); return; }

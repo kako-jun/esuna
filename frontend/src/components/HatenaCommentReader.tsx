@@ -128,7 +128,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           }
         },
       },
-      { ...wrappedLabel('コメント\nを読む'), action: speakComment },
+      { ...wrappedLabel('コメント|を|読む'), action: speakComment },
       {
         label: loading()
           ? 'コメント\n取得中…'
@@ -137,7 +137,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             : 'コメントなし',
         action: speakComment,
       },
-      { ...wrappedLabel('コメント\nを再取得'), action: reload },
+      { ...wrappedLabel('コメント|を|再取得'), action: reload },
       {
         ...wrappedLabel('何番目の\nコメント'),
         action: () =>

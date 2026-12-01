@@ -46,7 +46,7 @@ export default function FavoritesList(props: FavoritesListProps) {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
       { label: '前のお気に入り', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakFavorite, 100); } else { props.speech.speak('最初のお気に入りです'); } } },
-      { ...wrappedLabel('次の\nお気に\n入り'), action: () => { if (currentIndex() < favorites().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakFavorite, 100); } else { props.speech.speak('最後のお気に入りです'); } } },
+      { ...wrappedLabel('次の\nお気に|入り'), action: () => { if (currentIndex() < favorites().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakFavorite, 100); } else { props.speech.speak('最後のお気に入りです'); } } },
       { ...wrappedLabel('項目の\n内容'), action: speakFavorite },
       {
         label: favorites()[currentIndex()]
@@ -55,7 +55,7 @@ export default function FavoritesList(props: FavoritesListProps) {
         action: () => { const fav = favorites()[currentIndex()]; if (!fav) { props.speech.speak('お気に入りがありません'); return; } props.speech.speak(`${fav.title} を開きます`); props.onSelectFavorite(fav); },
       },
       {
-        ...wrappedLabel('この項目\nを削除'),
+        ...wrappedLabel('この|項目を\n削除'),
         action: () => {
           const fav = favorites()[currentIndex()];
           if (!fav) { props.speech.speak('お気に入りがありません'); return; }

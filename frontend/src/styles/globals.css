@@ -127,7 +127,8 @@ body {
   word-break: break-word;
   min-width: 0;
   min-height: 0;
-  padding: 8px;
+  /* 上下の余白は取らない。中身は中央ぞろえで、高い本文がマスいっぱいまで使えるようにする */
+  padding: 0 8px;
 
   cursor: pointer;
   position: relative;
@@ -158,7 +159,32 @@ body {
    「未対応」であることはラベル文言と aria-label でも伝える。 */
 .grid-item-side {
   word-break: keep-all;
+  line-break: strict;
   font-size: clamp(1rem, 2.2vw, 1.6rem);
+  /* 幅の狭いマスに 1 語が入るように余白を取らない(幅 320px で 4 文字、390px で 5 文字)。
+     文字は中央ぞろえなので、余白は折り返す位置にだけ影響する */
+  padding: 0;
+}
+
+/* 中央の列の高い本文は、上下のマスに重ならないようにマスの中で切る。左右の列は切らない:
+   ブラウザの文字サイズを大きくして 1 語が入らないとき、はみ出した分が見えるほうが多く読める */
+.grid-item-center {
+  overflow: hidden;
+}
+
+/* 中央の列: 折り返すのは phrase-break.ts が入れた位置。1 行に入らない長い語だけは途中でも折り返す */
+.grid-item-phrases:not([data-dense]) {
+  word-break: keep-all;
+  line-break: strict;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  /* 短い見出しの行の長さをそろえ、最後の行に短い語だけが残るのを減らす(未対応のブラウザは無視する) */
+  text-wrap: balance;
+}
+
+/* マスに入りきらない内容は上にそろえ、題名の先頭が切れないようにする(phrase-fit.ts) */
+.grid-item[data-clipped] {
+  align-items: flex-start;
 }
 
 .grid-item-unimplemented {
@@ -320,12 +346,16 @@ body {
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.6;
+  /* 語の途中で改行しない。折り返せる位置は文言の側で指定する(phrase-break.ts) */
+  word-break: keep-all;
+  line-break: strict;
+  overflow-wrap: anywhere;
 }
 
 .caregiver-header {
   display: flex;
   flex: none;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: 12px;
 }
@@ -399,6 +429,8 @@ body {
   flex-direction: column;
   gap: 16px;
   min-height: 0;
+  /* 内側の余白はフォーカスの枠のため。外へ同じだけ広げ、中身の左右を見出し・タブとそろえる */
+  margin: 0 -4px;
   padding: 4px;
   overflow-y: auto;
 }
@@ -411,6 +443,13 @@ body {
   flex: none;
   width: 100%;
   max-width: 960px;
+}
+
+/* 短い案内は、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の文字数に
+   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す。
+   下限は rem にも合わせ、ブラウザの文字サイズを大きくすると下限と上限も大きくなる */
+.caregiver-fit {
+  font-size: clamp(max(14px, 0.875rem), calc((100vw - 32px) / var(--fit-chars)), max(14px, 1rem));
 }
 
 .caregiver-item {
@@ -427,14 +466,36 @@ body {
 .app-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 4px;
   list-style: none;
 }
 
+/* 3 つのリンクは横 1 段に収める。狭い幅では先に左右の余白を詰め、文字は 12px より小さくしない。
+   52px は画面の左右の余白、リンクの間隔、枠線の合計。21.3 は 3 つのラベルの全角換算の文字数と余裕 */
 .app-links a {
+  --link-padding: clamp(2px, calc(2px + (100vw - 320px) * 0.04), 16px);
   display: inline-flex;
   align-items: center;
+  justify-content: center;
+  padding-inline: var(--link-padding);
+  font-size: clamp(
+    max(12px, 0.75rem),
+    calc((100vw - 52px - 6 * var(--link-padding)) / 21.3),
+    max(12px, 1rem)
+  );
   text-underline-offset: 0.15em;
+}
+
+/* 狭い幅では、ラベルの長さに応じた列幅で 1 段の左右をタブにそろえる */
+@media (max-width: 480px) {
+  .app-links li {
+    display: flex;
+    flex: 1 0 auto;
+  }
+
+  .app-links a {
+    flex: 1;
+  }
 }
 
 .app-facts > div {
@@ -453,7 +514,9 @@ body {
   justify-content: flex-end;
   gap: 8px;
   color: var(--ff-text-dim);
-  font-size: 0.875rem;
+  /* 説明は 1 行に収める(全角 25 文字分。64px は左右の余白と円の幅)。下限の 12px でも入らない
+     幅では、読点の位置で 2 行になる */
+  font-size: clamp(max(12px, 0.75rem), calc((100vw - 64px) / 25.2), max(12px, 0.875rem));
 }
 
 .idle-ring {

@@ -50,13 +50,13 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
   const serviceActions = () => {
     const actionList: GridAction[] = [
       { label: '戻る', action: props.onBack },
-      { ...wrappedLabel('はてなブックマーク\n：' + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF')), action: () => toggleContentType('hatena') },
-      { ...wrappedLabel('RSS\nニュース\n：' + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF')), action: () => toggleContentType('rss-news') },
-      { ...wrappedLabel('青空文庫\n：' + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF')), action: () => toggleContentType('novel') },
-      { ...wrappedLabel('Podcast\n：' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF')), action: () => toggleContentType('podcast') },
-      { ...wrappedLabel('ラジオ：\n' + (settings().enabledTypes.includes('radio') ? 'ON' : 'OFF')), action: () => toggleContentType('radio') },
+      { ...wrappedLabel('はてな|ブックマーク：|' + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF')), action: () => toggleContentType('hatena') },
+      { ...wrappedLabel('RSS\nニュース|：|' + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF')), action: () => toggleContentType('rss-news') },
+      { ...wrappedLabel('青空文庫|：|' + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF')), action: () => toggleContentType('novel') },
+      { ...wrappedLabel('Podcast：|' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF')), action: () => toggleContentType('podcast') },
+      { ...wrappedLabel('ラジオ：|' +(settings().enabledTypes.includes('radio') ? 'ON' : 'OFF')), action: () => toggleContentType('radio') },
       {
-        ...wrappedLabel('再生\n時間と\n開始の\n画面へ'),
+        ...wrappedLabel('再生|時間と\n開始の|画面へ'),
         action: () => {
           setMode('start');
           props.speech.speak(`再生時間と開始の画面です。各コンテンツの再生時間は${settings().playDuration}分です`);
@@ -77,10 +77,10 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
           props.speech.speak('サービス選択の画面に戻りました');
         },
       },
-      { ...wrappedLabel('1件の\n再生時間：5分'), action: () => setPlayDuration(5) },
-      { ...wrappedLabel('1件の\n再生\n時間：\n10分'), action: () => setPlayDuration(10) },
+      { ...wrappedLabel('1件の|再生時間：5分'), action: () => setPlayDuration(5) },
+      { ...wrappedLabel('1件の\n再生|時間：|10分'), action: () => setPlayDuration(10) },
       {
-        ...wrappedLabel('おまかせ\nの今の\n設定'),
+        ...wrappedLabel('おまかせ|の|今の\n設定'),
         action: () => {
           props.speech.speak(
             `現在、${settings().enabledTypes.length}種類のサービスが有効です。各コンテンツの再生時間は${settings().playDuration}分です`,

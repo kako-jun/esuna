@@ -66,7 +66,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           }
         },
       },
-      { ...wrappedLabel('フィード\n名'), action: speakFeed },
+      { ...wrappedLabel('フィード|名'), action: speakFeed },
       {
         label: defaultFeeds[currentIndex()] ? defaultFeeds[currentIndex()].name : 'フィードなし',
         action: () => {
