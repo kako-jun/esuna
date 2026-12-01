@@ -180,6 +180,9 @@ backend/src/
 ├── index.ts                     # Hono アプリケーション エントリポイント
 ├── types.ts                     # 型定義
 ├── middleware/                  # ミドルウェア
+├── lib/
+│   ├── proxy-fetch.ts           # プロキシの取得（転送を辿る）
+│   └── socket-http.ts           # TLS ソケットでの HTTP GET
 └── scrapers/
     ├── hatena.ts                # はてブスクレイパー
     ├── fivech.ts                # 5chスクレイパー
@@ -204,8 +207,26 @@ GET  /api/novels/content?author_id={id}&file_id={id}
 GET  /api/podcasts/episodes?feed_url={url}&limit={n}
 GET  /api/radio/stream-url/{service}/{station_id}
 GET  /api/radio/now-playing/{service}/{station_id}
+GET  /api/proxy?url={url}
 POST /api/log
 ```
+
+#### 汎用プロキシ（`/api/proxy`）
+
+許可リストのドメインを GET し、ステータス、`content-type`、本文を返す。上限は本文 5MB、制限時間は転送と本文の受信を含めて 30秒。
+
+- まず `fetch()` で取得する。転送は `redirect: "manual"` で1段ずつ辿る（301 / 302 / 303 / 307 / 308、最大20回）。行き先は毎回許可リストと照合し、外れていれば取得せずに 502 を返す
+- 直前に要求した URL と同じ URL（フラグメントを除き、`Location` を絶対 URL に解決して比べる）への転送で、`https` の 443 番の場合は、`cloudflare:sockets` の TLS 接続で同じ URL を取り直す。`http` と他のポートは取り直さず、転送回数の上限で失敗する
+- 取り直しが必要な理由: Workers の `fetch()` は要求に `X-Forwarded-Proto` を付ける。このヘッダーがあると同じ URL への転送を返し続けるサーバーがある（#65）
+
+ソケットでの取得の仕様:
+
+- 要求は HTTP/1.0 の GET で、送るヘッダーは `Host`、`User-Agent: esuna/1.0`、`Accept`、`Accept-Encoding: identity`、`Connection: close`
+- `Transfer-Encoding`（chunked など）と `Content-Encoding` が付いた応答は扱わず、エラーにする（`identity` は可）
+- 本文の上限は受信中に確認し、超えた時点で打ち切る。ヘッダーの上限は 64KB
+- `Content-Length` があれば、その長さで読み終え、足りなければエラーにする。ない場合は接続が閉じるまでを本文とするので、途中で切れても検出できない
+- 転送は追わず、ステータスをそのまま返す（`Location` は返さない）
+- 適用するのは `/api/proxy` だけで、各スクレイパーは `fetch()` を使う
 
 #### レスポンス形式（共通）
 ```json
@@ -342,7 +363,7 @@ npx wrangler deploy
 ### CI/CD
 ```yaml
 # .github/workflows/ci.yml
-# push/PR to main で frontend は tsc + vite build + npm test、backend は型チェックを実行
+# push/PR to main で frontend は tsc + vite build + npm test、backend は型チェック + npm test を実行
 ```
 
 ---

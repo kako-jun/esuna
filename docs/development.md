@@ -99,6 +99,14 @@ npm run dev
 
 APIは `http://localhost:8787` で起動
 
+#### 型チェックとテスト
+```bash
+npm run typecheck
+npm test
+```
+
+テストも Node.js の `--experimental-strip-types` を使う（22.6 以上、CI は 22）。
+
 #### デプロイ
 ```bash
 npx wrangler deploy
@@ -378,7 +386,7 @@ try {
 
 ### 2. プルリクエスト
 1. `main` ブランチにPR作成
-2. CI（frontend は tsc + vite build + npm test、backend は型チェック）が通ることを確認
+2. CI（frontend は tsc + vite build + npm test、backend は型チェック + npm test）が通ることを確認
 3. マージ → CF Pages に自動デプロイ
 
 ### 3. バックエンドデプロイ

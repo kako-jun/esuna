@@ -44,7 +44,7 @@ Esunaはなるべくブラウザ内だけで完結するのが良く、サーバ
 - **フロントエンド**: Vite + SolidJS + TypeScript（`frontend/`）
 - **バックエンド**: Hono on Cloudflare Workers（`backend/`）
 - **デプロイ**: フロントエンド → CF Pages（push to main = auto deploy）、バックエンド → `wrangler deploy`
-- **CI**: `.github/workflows/ci.yml` - push/PR to main で frontend は tsc + vite build + npm test、backend は型チェック
+- **CI**: `.github/workflows/ci.yml` - push/PR to main で frontend は tsc + vite build + npm test、backend は型チェック + npm test
 - **Pre-commit**: Husky + lint-staged at repo root（prettier for frontend）
 
 ## デプロイ先
