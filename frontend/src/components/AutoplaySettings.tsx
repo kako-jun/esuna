@@ -3,7 +3,7 @@ import { loadAutoplaySettings, saveAutoplaySettings, AutoplaySettings, AutoplayC
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy';
-import { createGuideAction } from '../lib/grid-guide';
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface AutoplaySettingsProps {
   speech: SpeechManager;
@@ -50,13 +50,13 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
   const serviceActions = () => {
     const actionList: GridAction[] = [
       { label: '戻る', action: props.onBack },
-      { label: 'はてな\nブック\nマーク\n：' + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF'), action: () => toggleContentType('hatena') },
-      { label: 'RSS\nニュース\n：' + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF'), action: () => toggleContentType('rss-news') },
-      { label: '青空文庫\n：' + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF'), action: () => toggleContentType('novel') },
-      { label: 'Podcast\n：' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF'), action: () => toggleContentType('podcast') },
-      { label: 'ラジオ：\n' + (settings().enabledTypes.includes('radio') ? 'ON' : 'OFF'), action: () => toggleContentType('radio') },
+      { ...wrappedLabel('はてなブックマーク\n：' + (settings().enabledTypes.includes('hatena') ? 'ON' : 'OFF')), action: () => toggleContentType('hatena') },
+      { ...wrappedLabel('RSS\nニュース\n：' + (settings().enabledTypes.includes('rss-news') ? 'ON' : 'OFF')), action: () => toggleContentType('rss-news') },
+      { ...wrappedLabel('青空文庫\n：' + (settings().enabledTypes.includes('novel') ? 'ON' : 'OFF')), action: () => toggleContentType('novel') },
+      { ...wrappedLabel('Podcast\n：' + (settings().enabledTypes.includes('podcast') ? 'ON' : 'OFF')), action: () => toggleContentType('podcast') },
+      { ...wrappedLabel('ラジオ：\n' + (settings().enabledTypes.includes('radio') ? 'ON' : 'OFF')), action: () => toggleContentType('radio') },
       {
-        label: '再生\n時間と\n開始の\n画面へ',
+        ...wrappedLabel('再生\n時間と\n開始の\n画面へ'),
         action: () => {
           setMode('start');
           props.speech.speak(`再生時間と開始の画面です。各コンテンツの再生時間は${settings().playDuration}分です`);
@@ -77,10 +77,10 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
           props.speech.speak('サービス選択の画面に戻りました');
         },
       },
-      { label: '1件の\n再生時間：5分', action: () => setPlayDuration(5) },
-      { label: '1件の\n再生\n時間：\n10分', action: () => setPlayDuration(10) },
+      { ...wrappedLabel('1件の\n再生時間：5分'), action: () => setPlayDuration(5) },
+      { ...wrappedLabel('1件の\n再生\n時間：\n10分'), action: () => setPlayDuration(10) },
       {
-        label: 'おまかせ\nの今の\n設定',
+        ...wrappedLabel('おまかせ\nの今の\n設定'),
         action: () => {
           props.speech.speak(
             `現在、${settings().enabledTypes.length}種類のサービスが有効です。各コンテンツの再生時間は${settings().playDuration}分です`,

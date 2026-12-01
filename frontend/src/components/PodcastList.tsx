@@ -4,7 +4,7 @@ import { POPULAR_PODCASTS } from '../lib/podcasts';
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy';
-import { createGuideAction } from '../lib/grid-guide';
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface PodcastListProps {
   speech: SpeechManager;
@@ -42,7 +42,7 @@ export default function PodcastList(props: PodcastListProps) {
         },
       },
       {
-        label: '次の\n番組',
+        ...wrappedLabel('次の\n番組'),
         action: () => {
           if (currentIndex() < POPULAR_PODCASTS.length - 1) {
             setCurrentIndex(currentIndex() + 1);
@@ -51,7 +51,7 @@ export default function PodcastList(props: PodcastListProps) {
         },
       },
       {
-        label: '番組の\n紹介',
+        ...wrappedLabel('番組の\n紹介'),
         action: speakPodcast,
       },
       {
@@ -66,7 +66,7 @@ export default function PodcastList(props: PodcastListProps) {
         },
       },
       { label: '', action: () => {} },
-      { label: '何番目の\n番組', action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
+      { ...wrappedLabel('何番目の\n番組'), action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('Podcast番組一覧', props.speech, () => actionList),
     ];

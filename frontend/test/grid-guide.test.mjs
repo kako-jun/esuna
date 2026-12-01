@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+const { buildGridGuide, spokenText, wrappedLabel } = await import('../src/lib/grid-guide.ts');
+
+const action = (fields) => ({ action: () => {}, ...fields });
+
+describe('読み上げ用の名前', () => {
+  test('折り返しだけの改行は詰めて読む', () => {
+    const wrapped = wrappedLabel('1件の\n再生\n時間：\n10分');
+    assert.equal(wrapped.label, '1件の\n再生\n時間：\n10分');
+    assert.equal(spokenText(wrapped), '1件の再生時間：10分');
+  });
+
+  test('読み上げ名を指定したら、それを読む', () => {
+    const wrapped = wrappedLabel('Mastodon /\nBluesky', 'Mastodon / Bluesky');
+    assert.equal(spokenText(wrapped), 'Mastodon / Bluesky');
+  });
+
+  test('指定がなければ、改行は区切りとして読む', () => {
+    assert.equal(spokenText({ label: '記事の題名\n本文の冒頭' }), '記事の題名、本文の冒頭');
+  });
+});
+
+describe('画面案内', () => {
+  test('各マスを読み上げ用の名前で読み、空きマスは飛ばす', () => {
+    const guide = buildGridGuide('テスト', [
+      action({ label: '戻る' }),
+      action(wrappedLabel('次の\nタイマー')),
+      action({ label: '' }),
+    ]);
+    assert.equal(guide, 'テストです。1 は 戻る。2 は 次のタイマー。右下は画面案内です。');
+  });
+
+  test('中央の長い内容は省略する', () => {
+    const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
+    actions.push(action({ label: 'あ'.repeat(15) + '\n' + 'い'.repeat(15) }));
+    assert.equal(buildGridGuide('テスト', actions), 'テストです。5 はコンテンツです。右下は画面案内です。');
+  });
+});

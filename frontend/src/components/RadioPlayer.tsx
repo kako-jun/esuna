@@ -3,7 +3,7 @@ import Hls from 'hls.js'
 import { RadioStation, getStreamUrl } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface RadioPlayerProps {
   station: RadioStation
@@ -235,7 +235,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       {
-        label: '局と\n再生状態',
+        ...wrappedLabel('局と\n再生状態'),
         action: () => {
           const status = isLoading()
             ? '準備中'

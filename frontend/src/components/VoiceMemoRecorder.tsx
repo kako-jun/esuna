@@ -2,7 +2,7 @@ import { createSignal, onMount, onCleanup, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
-import { createGuideAction } from '../lib/grid-guide';
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface VoiceMemoRecorderProps {
   speech: SpeechManager;
@@ -135,8 +135,8 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); } },
       { label: '前のメモ', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakMemo(); } else { props.speech.speak('最初のメモです'); } } },
-      { label: '次の\nメモ', action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
-      { label: 'メモの\n長さと\n日時', action: speakMemo },
+      { ...wrappedLabel('次の\nメモ'), action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
+      { ...wrappedLabel('メモの\n長さと\n日時'), action: speakMemo },
       {
         label: memos()[currentIndex()]
           ? `${memos()[currentIndex()]!.title}\n${Math.floor(memos()[currentIndex()]!.duration / 60)}分${Math.floor(memos()[currentIndex()]!.duration % 60)}秒${isPlaying() ? '（再生中）' : ''}`
@@ -144,7 +144,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         action: playMemo,
       },
       { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
-      { label: 'このメモ\nを削除', action: deleteCurrent },
+      { ...wrappedLabel('このメモ\nを削除'), action: deleteCurrent },
       { label: '停止', action: () => { props.speech.stop(); if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); } } },
       createGuideAction('音声メモ一覧', props.speech, () => actionList),
     ];

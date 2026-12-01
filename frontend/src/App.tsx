@@ -29,7 +29,7 @@ import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
 import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
-import { createGuideAction } from './lib/grid-guide'
+import { createGuideAction, wrappedLabel } from './lib/grid-guide'
 
 const SPEED_PRESETS = [
   { rate: 0.5, label: '0.5倍（非常に遅い）' },
@@ -158,7 +158,7 @@ export default function App() {
   const mainMenuActions = (): GridAction[] => {
     const actionList: GridAction[] = [
       {
-        label: 'はてな\nブック\nマーク',
+        ...wrappedLabel('はてな\nブック\nマーク'),
         action: () => {
           navigateTo('news')
           store.setContentType('hatena-hot')
@@ -168,7 +168,7 @@ export default function App() {
         },
       },
       {
-        label: 'Mastodon /\nBluesky',
+        ...wrappedLabel('Mastodon /\nBluesky', 'Mastodon / Bluesky'),
         action: () => {
           navigateTo('sns')
           store.setContentType('sns')
@@ -178,7 +178,7 @@ export default function App() {
         },
       },
       {
-        label: 'RSS\nニュース',
+        ...wrappedLabel('RSS\nニュース'),
         action: () => {
           navigateTo('rss-feeds')
           speechManager()?.speak(`RSSニュースへ移動しました。${getFeatureStatusSummary('rss')}`)
@@ -193,7 +193,7 @@ export default function App() {
         },
       },
       {
-        label: 'Podcast /\nラジオ',
+        ...wrappedLabel('Podcast /\nラジオ', 'Podcast / ラジオ'),
         action: () => {
           navigateTo('audio')
           speechManager()?.speak(
@@ -238,14 +238,14 @@ export default function App() {
         },
       },
       {
-        label: '続き\nから',
+        ...wrappedLabel('続き\nから'),
         action: () => {
           navigateTo('continue-reading')
           speechManager()?.speak('続きから再生に移動しました')
         },
       },
       {
-        label: 'お気に\n入り',
+        ...wrappedLabel('お気に\n入り'),
         action: () => {
           navigateTo('favorites')
           speechManager()?.speak('お気に入り一覧に移動しました')
@@ -362,7 +362,7 @@ export default function App() {
         },
       },
       {
-        label: isSmallVolume ? '音量：\n小' : '音量：\n標準',
+        ...wrappedLabel(isSmallVolume ? '音量：\n小' : '音量：\n標準'),
         action: () => {
           const next = isSmallVolume ? 1.0 : 0.5
           updateSetting('speech', { volume: next })
@@ -376,7 +376,7 @@ export default function App() {
         },
       },
       {
-        label: `ピッチ：\n${PITCH_STEPS[pitchIndex].name}`,
+        ...wrappedLabel(`ピッチ：\n${PITCH_STEPS[pitchIndex].name}`),
         action: () => {
           const next = PITCH_STEPS[(pitchIndex + 1) % PITCH_STEPS.length]
           updateSetting('speech', { pitch: next.pitch })
@@ -386,20 +386,20 @@ export default function App() {
         },
       },
       {
-        label: store.state.autoNavigationEnabled ? '自動で次へ：\nON' : '自動で次へ：\nOFF',
+        ...wrappedLabel(store.state.autoNavigationEnabled ? '自動で次へ：\nON' : '自動で次へ：\nOFF'),
         action: () => {
           const newValue = !store.state.autoNavigationEnabled
           store.setAutoNavigation(newValue)
           updateSetting('ui', { autoNavigation: newValue })
           speechManager()?.speak(
             newValue
-              ? '自動ナビゲーションを有効にしました。音声読み上げ後、自動的に次のコンテンツに移動します'
-              : '自動ナビゲーションを無効にしました',
+              ? '自動で次へを ON にしました。音声読み上げ後、自動的に次のコンテンツに移動します'
+              : '自動で次へを OFF にしました',
           )
         },
       },
       {
-        label: store.state.vibrationEnabled ? '振動：\nON' : '振動：\nOFF',
+        ...wrappedLabel(store.state.vibrationEnabled ? '振動：\nON' : '振動：\nOFF'),
         action: () => {
           const newValue = !store.state.vibrationEnabled
           store.setVibration(newValue)
@@ -412,7 +412,7 @@ export default function App() {
         },
       },
       {
-        label: theme() === 'light' ? '表示：\n明るい' : '表示：\n暗い',
+        ...wrappedLabel(theme() === 'light' ? '表示：\n明るい' : '表示：\n暗い'),
         action: () => {
           const next = theme() === 'light' ? 'dark' : 'light'
           updateSetting('ui', { theme: next })
@@ -490,7 +490,7 @@ export default function App() {
         },
       },
       {
-        label: 'タッチ\n操作の\n説明',
+        ...wrappedLabel('タッチ\n操作の\n説明'),
         action: () => {
           speechManager()?.speak(
             'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。指を触れたまま滑らせて区切りを越えると、それまでの選択は解除され、次のタップは読み上げからになります。滑らせる操作では実行しません。対応端末では、滑らせて別のエリアに入ったときと、実行したときに短く振動します。ページを開いた直後の最初のドラッグは、振動しないことがあります。振動は設定でオフにできます。',
@@ -498,7 +498,7 @@ export default function App() {
         },
       },
       {
-        label: 'キーボード\n操作の説明',
+        ...wrappedLabel('キーボード\n操作の説明'),
         action: () => {
           speechManager()?.speak(
             'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。',
@@ -506,7 +506,7 @@ export default function App() {
         },
       },
       {
-        label: '音声\n機能の\n説明',
+        ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
             '音声機能を説明します。すべての操作は音声でガイダンスされます。設定から読み上げ速度とピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
@@ -514,10 +514,10 @@ export default function App() {
         },
       },
       {
-        label: '自動\nナビゲー\nション',
+        ...wrappedLabel('自動\nナビゲー\nション'),
         action: () => {
           speechManager()?.speak(
-            '自動ナビゲーション機能を説明します。設定で有効にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
+            '自動ナビゲーション機能を説明します。設定の自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
           )
         },
       },
@@ -929,7 +929,7 @@ export default function App() {
               speech={speechManager()!}
               onInit={() =>
                 speechManager()?.speak(
-                  '設定画面です。速度設定、音量、ピッチ、自動ナビゲーション、振動フィードバック、表示を変更できます',
+                  '設定画面です。速度設定、音量、ピッチ、自動で次へ、振動フィードバック、表示を変更できます',
                 )
               }
             />

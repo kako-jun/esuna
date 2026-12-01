@@ -11,7 +11,7 @@ import {
   failureSpeech,
   retryFailureSpeech,
 } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -172,7 +172,7 @@ export default function NovelReader(props: NovelReaderProps) {
         },
       },
       {
-        label: '次の\n区切り',
+        ...wrappedLabel('次の\n区切り'),
         action: () => {
           if (
             store.state.novelContent &&
@@ -185,11 +185,11 @@ export default function NovelReader(props: NovelReaderProps) {
           }
         },
       },
-      { label: '本文を\n読む', action: () => speakSection() },
+      { ...wrappedLabel('本文を\n読む'), action: () => speakSection() },
       centerCell(),
-      { label: '本文を\n再取得', action: reloadNovel },
+      { ...wrappedLabel('本文を\n再取得'), action: reloadNovel },
       {
-        label: '作品名と\n今の\n区切り',
+        ...wrappedLabel('作品名と\n今の\n区切り'),
         action: () => {
           if (store.state.novelContent && store.state.selectedNovel) {
             props.speech.speak(

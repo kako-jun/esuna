@@ -3,7 +3,7 @@ import { getAllStations, RadioStation } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface RadioStationListProps {
   speech: SpeechManager
@@ -70,7 +70,7 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: '次の\n局',
+        ...wrappedLabel('次の\n局'),
         action: () => {
           if (currentIndex() < allStations.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -83,7 +83,7 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: '局の\n紹介',
+        ...wrappedLabel('局の\n紹介'),
         action: () => {
           const s = allStations[currentIndex()]
           props.speech.speak(
@@ -112,7 +112,7 @@ export default function RadioStationList(props: RadioStationListProps) {
       },
       { label: '', action: () => {} },
       {
-        label: '何番目の\n局',
+        ...wrappedLabel('何番目の\n局'),
         action: () => {
           props.speech.speak(`全${allStations.length}局中、${currentIndex() + 1}番目のラジオ局です`)
         },

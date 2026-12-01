@@ -5,7 +5,7 @@ import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy'
-import { createGuideAction } from '../lib/grid-guide'
+import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface SNSPostReaderProps {
   speech: SpeechManager
@@ -84,7 +84,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: '次の\n投稿',
+        ...wrappedLabel('次の\n投稿'),
         action: () => {
           if (store.state.currentSNSPostIndex < store.state.snsPosts.length - 1) {
             store.nextSNSPost()
@@ -95,7 +95,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: '投稿を\n再取得',
+        ...wrappedLabel('投稿を\n再取得'),
         action: () => {
           loadPosts()
         },
@@ -109,7 +109,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         action: speakPost,
       },
       {
-        label: 'SNSを\n切替',
+        ...wrappedLabel('SNSを\n切替'),
         action: () => {
           const platforms: Array<'mastodon' | 'bluesky'> = ['mastodon', 'bluesky']
           const currentIndex = platforms.indexOf(platform())
@@ -122,7 +122,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         },
       },
       {
-        label: '何番目の\n投稿',
+        ...wrappedLabel('何番目の\n投稿'),
         action: () =>
           props.speech.speak(
             `${store.state.snsPosts.length}件中、${store.state.currentSNSPostIndex + 1}件目です`,
