@@ -3,6 +3,16 @@ import { getApiBaseUrl } from './api-client'
 const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
 const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/'
 
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec']
+// Z、+0900、+09:00、EST、(JST) など。01-Dec-2026 の年は時差とみなさない
+const TRAILING_TIME_ZONES = /(?:\s*(?:Z|(?<![A-Za-z])[+-]\d{2}:?\d{2}|\([A-Z]{1,5}\))|\s+[A-Z]{1,5})+$/
+const FOUR_DIGIT_YEAR = /(?<![+\d])(?<!\s-|:\d\d-)\d{4}(?!\d)/
+// W3CDTF (YYYY / YYYY-MM / YYYY-MM-DD)
+const ISO_DATE_ONLY = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/
+const ISO_DATE_PREFIX = /^(\d{4})-(\d{2})-(\d{2})/
+// RFC 822 の「日 月名 年」
+const RFC_DATE = new RegExp(`\\b(\\d{1,2})[ -](${MONTHS.join('|')})[a-z]*[ -](\\d{4})\\b`, 'i')
+
 export interface RSSItem {
   title: string
   description: string
@@ -40,24 +50,30 @@ export class RSSReader {
     const parser = new DOMParser()
     const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
 
-    // 200 で HTML や壊れた XML が返った場合は、0件ではなく取得失敗にする
     const channel = Array.from(xmlDoc.documentElement.children).find(
       (child) => child.localName === 'channel',
     )
-    if (xmlDoc.getElementsByTagName('parsererror').length > 0 || !channel) {
+    const itemElements = Array.from(xmlDoc.querySelectorAll('item'))
+    // 200 で HTML や壊れた XML が返った場合は、0件ではなく取得失敗にする。
+    // XML に不備があっても読めた記事があれば、その分は表示する
+    const isBroken = xmlDoc.getElementsByTagName('parsererror').length > 0
+    if (!channel || (isBroken && itemElements.length === 0)) {
       throw new Error('Invalid RSS document')
     }
 
     const feedTitle = this.getChildText(channel, 'title') || 'Unknown Feed'
     const feedDescription = this.getChildText(channel, 'description') || ''
 
-    const items = Array.from(xmlDoc.querySelectorAll('item')).map((item) => {
+    const items = itemElements.map((item) => {
       const description = this.stripHtml(this.getChildText(item, 'description') || '')
       // content:encoded が画像だけなどで本文の文字がなければ、概要を使う
       const encoded = this.stripHtml(this.getChildText(item, 'encoded', CONTENT_NAMESPACE) || '')
 
       return {
-        title: this.getChildText(item, 'title') || 'No Title',
+        title:
+          this.getChildText(item, 'title') ||
+          this.getChildText(item, 'title', DC_NAMESPACE) ||
+          'No Title',
         description,
         link: this.getChildText(item, 'link') || '',
         // RDF (RSS 1.0) には pubDate がなく dc:date を使う
@@ -95,27 +111,35 @@ export class RSSReader {
     return doc.body.textContent?.trim() || ''
   }
 
-  // 解釈できなければ空文字。元の値にない時刻は付け足さない
+  // 解釈できなければ空文字。元の値にない年や時刻は付け足さない
   private formatDate(dateString: string): string {
-    const value = dateString.trim()
+    // 時差の +09:00 を時刻と数えないよう、タイムゾーン表記を外してから時刻の有無を見る。
+    // 時刻がない場合は外したまま、書かれた日付として扱う
+    const trimmed = dateString.trim()
+    const withoutZone = trimmed.replace(TRAILING_TIME_ZONES, '')
+    const hasTime = /\d{1,2}:\d{2}/.test(withoutZone)
+    const value = hasTime ? trimmed : withoutZone
 
-    // YYYY / YYYY-MM / YYYY-MM-DD は Date に通すと UTC 扱いになり日付がずれうるので、文字列から組み立てる
-    const dateOnly = /^(\d{4})(?:-(\d{2})(?:-(\d{2})(?:Z|[+-]\d{2}:\d{2})?)?)?$/.exec(value)
-    if (dateOnly) {
-      const [, year, month, day] = dateOnly
-      const check = new Date(Date.UTC(Number(year), Number(month ?? 1) - 1, Number(day ?? 1)))
-      if (
-        check.getUTCMonth() !== Number(month ?? 1) - 1 ||
-        check.getUTCDate() !== Number(day ?? 1)
-      ) {
-        return ''
+    // 4桁の年が必要（+0900 などの時差は年に数えない）
+    if (!FOUR_DIGIT_YEAR.test(value)) return ''
+
+    // Date は 31 Feb などを翌月へ繰り上げるので、書かれた年月日が実在するかを先に確かめる
+    const iso = (hasTime ? ISO_DATE_PREFIX : ISO_DATE_ONLY).exec(value)
+    const rfc = RFC_DATE.exec(value)
+    const year = iso?.[1] ?? rfc?.[3]
+    const month = iso?.[2] ?? (rfc ? String(MONTHS.indexOf(rfc[2]!.toLowerCase()) + 1) : undefined)
+    const day = iso?.[3] ?? rfc?.[1]
+    if (year) {
+      const monthIndex = Number(month ?? 1) - 1
+      const check = new Date(Date.UTC(Number(year), monthIndex, Number(day ?? 1)))
+      if (check.getUTCMonth() !== monthIndex || check.getUTCDate() !== Number(day ?? 1)) return ''
+      // 時刻がなければ Date に通さない（UTC 扱いになると日付がずれうる）
+      if (!hasTime) {
+        return `${year}年${month ? `${Number(month)}月` : ''}${day ? `${Number(day)}日` : ''}`
       }
-      return `${year}年${month ? `${Number(month)}月` : ''}${day ? `${Number(day)}日` : ''}`
     }
 
-    // 時刻がない場合は末尾のタイムゾーンを外し、書かれた日付のまま扱う
-    const hasTime = /\d{1,2}:\d{2}/.test(value)
-    const date = new Date(hasTime ? value : value.replace(/\s+(GMT|UTC|UT|[+-]\d{4})$/i, ''))
+    const date = new Date(value)
     if (Number.isNaN(date.getTime())) return ''
     return date.toLocaleDateString('ja-JP', {
       year: 'numeric',
