@@ -525,7 +525,7 @@ export default function App() {
         ...wrappedLabel('介助者メニュー\nを開く'),
         action: () => {
           navigateTo('caregiver-menu')
-          speechManager()?.speak('介助者向けの画面です。60秒操作がなければ戻ります')
+          speechManager()?.speak('介助者向けの画面です。ボタンを60秒押さなければ、設定に戻ります')
         },
       },
       empty,

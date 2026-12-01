@@ -12,7 +12,7 @@ import {
   USER_GUIDE_URL,
   loadUsageCount,
 } from '../lib/app-info'
-import { countsAsActivity, createIdleAutoClose } from '../lib/idle-close'
+import { createIdleAutoClose, watchActivity } from '../lib/idle-close'
 
 const TABS = [
   { id: 'setup', label: '使用準備' },
@@ -26,9 +26,6 @@ const LINKS = [
   { href: FEEDBACK_BBS_URL, label: 'ご意見・ご感想の掲示板' },
   { href: AUTHOR_SITE_URL, label: '作者サイト' },
 ] as const
-
-/** 数え直すかどうかを countsAsActivity で判定するイベント */
-const ACTIVITY_EVENTS = ['click', 'keydown'] as const
 
 interface CaregiverMenuProps {
   /** idle は無操作で自動的に閉じる場合 */
@@ -67,23 +64,14 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       event.preventDefault()
       props.onClose('user')
     }
-    const handleActivity = (event: Event) => {
-      if (countsAsActivity(event)) idle.reset()
-    }
-
     document.addEventListener('keydown', handleEscape)
-    // ボタンの処理より先に capture で受ける。後に受けると、閉じて止めたタイマーを再び動かす
-    ACTIVITY_EVENTS.forEach((type) =>
-      document.addEventListener(type, handleActivity, { capture: true }),
-    )
+    const stopWatching = watchActivity(document, () => idle.reset())
     tabButtons.get(tab())?.focus()
 
     onCleanup(() => {
       idle.stop()
       document.removeEventListener('keydown', handleEscape)
-      ACTIVITY_EVENTS.forEach((type) =>
-        document.removeEventListener(type, handleActivity, { capture: true }),
-      )
+      stopWatching()
     })
   })
 

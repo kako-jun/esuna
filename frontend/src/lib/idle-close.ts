@@ -38,12 +38,42 @@ export function countsAsActivity(event: ActivityEvent): boolean {
 }
 
 /**
+ * 実行を繰り返させないキー操作か。ボタン(タブを含む)の上で Enter を押しっぱなしにすると、
+ * Chromium はキーの繰り返しのたびに click を起こすので、数え直しが続いて閉じなくなる。
+ * 繰り返しの keydown の既定の動作を止める。1 回目の実行と Space(離したときに 1 回だけ実行)は変えない
+ */
+export function isRepeatedActivation(event: ActivityEvent): boolean {
+  if (event.type !== 'keydown' || event.key !== 'Enter' || !event.repeat) return false
+  const target = event.target as Partial<ActivityTarget> | null
+  return target?.closest?.(ACTIONABLE) != null
+}
+
+type ListenerTarget = Pick<EventTarget, 'addEventListener' | 'removeEventListener'>
+
+/**
+ * target に届くイベントを見て、数え直す操作のときに onActivity を呼ぶ。戻り値で監視をやめる。
+ * ボタンの処理より先に capture で受ける。後に受けると、閉じて止めたタイマーを再び動かす
+ */
+export function watchActivity(target: ListenerTarget, onActivity: () => void): () => void {
+  const handle = (event: Event) => {
+    if (isRepeatedActivation(event as unknown as ActivityEvent)) {
+      event.preventDefault()
+      return
+    }
+    if (countsAsActivity(event as unknown as ActivityEvent)) onActivity()
+  }
+  const types = ['click', 'keydown']
+  types.forEach((type) => target.addEventListener(type, handle, { capture: true }))
+  return () => types.forEach((type) => target.removeEventListener(type, handle, { capture: true }))
+}
+
+/**
  * 閉じて設定に戻ったときに読み上げる文。ページが非表示の間は null(読み上げない)。
  * リンクを別のタブで開いている間に自動で閉じても、裏から音が出ないようにする
  */
 export function closeAnnouncement(reason: 'user' | 'idle', pageHidden: boolean): string | null {
   if (pageHidden) return null
-  return reason === 'idle' ? '60秒操作がなかったので、設定に戻りました' : '設定に戻りました'
+  return reason === 'idle' ? '60秒たったので、設定に戻りました' : '設定に戻りました'
 }
 
 /**
