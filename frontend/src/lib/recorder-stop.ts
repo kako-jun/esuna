@@ -7,7 +7,7 @@ export interface StopDeps {
 }
 
 export const STOP_OK_MESSAGE = '録音を停止しました'
-export const STOP_FAILED_MESSAGE = '録音の停止に失敗しました。もう一度6番を押してください。'
+export const STOP_FAILED_MESSAGE = '録音の停止に失敗しました。録音を最初からやり直してください。'
 
 /**
  * 録音を止める。stop() が throw すると onstop が来ず、マイクの stream も保存中フラグも残るため、
@@ -25,4 +25,28 @@ export function stopRecorderSafely(deps: StopDeps): boolean {
   }
   deps.notify(STOP_OK_MESSAGE)
   return true
+}
+
+/** 録音開始の依存(テストで差し替える) */
+export interface StartDeps<R> {
+  getStream(): Promise<{ getTracks(): { stop(): void }[] }>
+  createRecorder(stream: { getTracks(): { stop(): void }[] }): R & { start(): void }
+}
+
+/**
+ * マイクを取得して録音を始める。getUserMedia の後に MediaRecorder の生成や start() が throw すると
+ * マイクが点いたまま残るため、その場で track を止めてから throw し直す。
+ */
+export async function startRecorderSafely<R>(
+  deps: StartDeps<R>,
+): Promise<{ recorder: R & { start(): void }; stream: { getTracks(): { stop(): void }[] } }> {
+  const stream = await deps.getStream()
+  try {
+    const recorder = deps.createRecorder(stream)
+    recorder.start()
+    return { recorder, stream }
+  } catch (e) {
+    stream.getTracks().forEach((t) => t.stop())
+    throw e
+  }
 }

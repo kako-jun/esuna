@@ -38,3 +38,28 @@ describe('stopRecorderSafely', () => {
     assert.deepEqual(log.saving, [true, false]);
   });
 });
+
+const { startRecorderSafely } = await import('../src/lib/recorder-stop.ts');
+
+describe('startRecorderSafely', () => {
+  const mkStream = (log) => ({ getTracks: () => [{ stop() { log.tracks++; } }] });
+  test('成功: track は止めず recorder と stream を返す', async () => {
+    const log = { tracks: 0 };
+    const r = await startRecorderSafely({ getStream: async () => mkStream(log), createRecorder: () => ({ start() {} }) });
+    assert.equal(log.tracks, 0);
+    assert.ok(r.recorder && r.stream);
+  });
+  test('start が throw: track を止めて throw し直す', async () => {
+    const log = { tracks: 0 };
+    await assert.rejects(startRecorderSafely({ getStream: async () => mkStream(log), createRecorder: () => ({ start() { throw new Error('x'); } }) }), /x/);
+    assert.equal(log.tracks, 1);
+  });
+  test('MediaRecorder 生成が throw: track を止める', async () => {
+    const log = { tracks: 0 };
+    await assert.rejects(startRecorderSafely({ getStream: async () => mkStream(log), createRecorder: () => { throw new Error('y'); } }), /y/);
+    assert.equal(log.tracks, 1);
+  });
+  test('getUserMedia 拒否: そのまま throw', async () => {
+    await assert.rejects(startRecorderSafely({ getStream: async () => { throw new Error('denied'); }, createRecorder: () => ({ start() {} }) }), /denied/);
+  });
+});

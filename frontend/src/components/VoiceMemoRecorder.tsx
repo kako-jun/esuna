@@ -1,6 +1,6 @@
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import { setUpdateBusy } from '../lib/pwa-update';
-import { stopRecorderSafely } from '../lib/recorder-stop';
+import { startRecorderSafely, stopRecorderSafely } from '../lib/recorder-stop';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -55,14 +55,24 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     props.speech.speak(`メモ ${currentIndex() + 1}。タイトル：${memo.title}。長さ：${minutes}分${seconds}秒。録音日時：${createdDate}`, { interrupt: true });
   };
 
+  // 保存中は複数重なりうる（保存中に再録音→停止）ので、カウンタで数えて 0 になるまで busy を保つ
+  let savingCount = 0;
+  const setSaving = (busy: boolean) => {
+    savingCount = Math.max(0, savingCount + (busy ? 1 : -1));
+    setUpdateBusy('memo-save', savingCount > 0);
+  };
+
   const startRecording = async () => {
     // 許可ダイアログの待ち〜録音開始までは isRecording が false のままなので、別キーで busy にする
     setUpdateBusy('memo-start', true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      // MediaRecorder の生成・start() が失敗したらマイクを解放する（startRecorderSafely が track を止める）
+      const { recorder: mediaRecorder, stream } = await startRecorderSafely({
+        getStream: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+        createRecorder: (s) => new MediaRecorder(s as MediaStream),
+      });
       mediaRecorderRef = mediaRecorder;
-      mediaStreamRef = stream;
+      mediaStreamRef = stream as MediaStream;
       audioChunksRef = [];
       setRecordingTime(0);
       recordingTimeRef = 0;
@@ -86,11 +96,10 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           await loadMemos();
         } finally {
           stream.getTracks().forEach((track) => track.stop());
-          setUpdateBusy('memo-save', false);
+          setSaving(false);
         }
       };
 
-      mediaRecorder.start();
       setIsRecording(true);
       props.speech.speak('録音を開始しました');
 
@@ -110,7 +119,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       stopRecorderSafely({
         recorder: mediaRecorderRef,
         stream: mediaStreamRef,
-        setSaving: (busy) => setUpdateBusy('memo-save', busy),
+        setSaving,
         notify: (message) => props.speech.speak(message),
       });
       setIsRecording(false);
