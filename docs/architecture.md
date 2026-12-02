@@ -109,7 +109,7 @@ frontend/src/
 └── lib/
     ├── api-client.ts            # バックエンドAPIクライアント
     ├── speech.ts                # 音声合成管理（読み上げ層。標準の声と内蔵の声を切り替える）
-    ├── voice/                   # 内蔵の声（#82）: manifest・voice-store・player・builtin-voice・engine（遅延 import）・credits
+    ├── voice/                   # 内蔵の声（#82）: manifest・voice-store・player・builtin-voice・engine-client／engine-worker／engine（合成は専用 Worker、遅延 import）・credits
     ├── storage-root.ts          # LocalStorageルート管理
     ├── storage.ts               # LocalStorage操作
     ├── store.ts                 # グローバル状態 (SolidJS createSignal)

@@ -118,8 +118,8 @@ export function totalBytes(assets: VoiceAsset[]): number {
 export function resolveBaseUrl(envValue: string | undefined): string {
   const value = (envValue ?? '').trim()
   const ok =
-    /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(value) ||
-    /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(value)
+    /^https:\/\/[^\s/?#]+(\/[^\s?#]*)?$/.test(value) ||
+    /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s?#]*)?$/.test(value)
   return ok ? value.replace(/\/+$/, '') : DEFAULT_VOICE_BASE_URL
 }
 
@@ -135,6 +135,8 @@ export function validateManifest(manifest: VoiceManifest): string[] {
     if (!/^[a-z0-9][a-z0-9._/-]*$/.test(asset.path) || asset.path.includes('..')) {
       problems.push(`${owner}: path が不正: ${asset.path}`)
     }
+    // 同じ URL で中身だけ変えると、端末内の旧版を壊す(取得中に旧版が使えなくなる)。path にバージョン(/v1/ など)を必ず含める
+    if (!/\/v\d+\//.test(asset.path)) problems.push(`${owner}: path にバージョン(/v<数字>/)がない: ${asset.path}`)
     if (seen.has(asset.path)) problems.push(`${owner}: path が重複: ${asset.path}`)
     seen.add(asset.path)
     if (!/^[0-9a-f]{64}$/.test(asset.sha256)) problems.push(`${owner}: SHA-256 が不正: ${asset.path}`)

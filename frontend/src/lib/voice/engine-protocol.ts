@@ -17,6 +17,8 @@ export interface EngineBuffers {
 export type ToWorker =
   | ({ type: 'init' } & EngineBuffers)
   | { type: 'synth'; id: number; text: string; lengthScale: number }
+  /** まだ始めていない合成を取り消す(実行中のものは止められない) */
+  | { type: 'cancel'; id: number }
   | { type: 'dispose' }
 
 export type FromWorker =

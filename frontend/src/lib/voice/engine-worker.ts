@@ -11,6 +11,9 @@ const scope = self as unknown as {
 }
 
 let core: EngineCore | null = null
+// ONNX Runtime は同じセッションを同時に走らせられない。合成は 1 つずつ順に行う
+let chain: Promise<void> = Promise.resolve()
+const cancelled = new Set<number>()
 
 scope.onmessage = async (event) => {
   const message = event.data
@@ -20,15 +23,21 @@ scope.onmessage = async (event) => {
       scope.postMessage({ type: 'ready' })
     } else if (message.type === 'synth') {
       if (!core) throw new Error('エンジンが初期化されていません')
-      try {
-        const audio = await core.synthesize(message.text, message.lengthScale)
-        scope.postMessage(
-          { type: 'result', id: message.id, samples: audio.samples, sampleRate: audio.sampleRate },
-          [audio.samples.buffer as ArrayBuffer],
-        )
-      } catch (error) {
-        scope.postMessage({ type: 'synthError', id: message.id, message: String((error as Error)?.message ?? error) })
-      }
+      const target = core
+      chain = chain.then(async () => {
+        if (cancelled.delete(message.id)) return // 始める前に取り消された
+        try {
+          const audio = await target.synthesize(message.text, message.lengthScale)
+          scope.postMessage(
+            { type: 'result', id: message.id, samples: audio.samples, sampleRate: audio.sampleRate },
+            [audio.samples.buffer as ArrayBuffer],
+          )
+        } catch (error) {
+          scope.postMessage({ type: 'synthError', id: message.id, message: String((error as Error)?.message ?? error) })
+        }
+      })
+    } else if (message.type === 'cancel') {
+      cancelled.add(message.id)
     } else if (message.type === 'dispose') {
       core?.dispose()
       core = null

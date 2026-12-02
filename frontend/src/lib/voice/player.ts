@@ -67,6 +67,8 @@ interface Segment {
   text: string
   options: PlayOptions
   audio?: Promise<SynthesizedAudio>
+  /** この文の合成にかかった時間(ms)。完了後に入る */
+  synthMs?: number
 }
 
 /** 音声の出力が使えない(ユーザー操作の前で AudioContext が動かないなど)。恒久の失敗ではなく、次の操作で再試行できる */
@@ -228,7 +230,9 @@ export class BuiltinPlayer {
   private ensureAudio(segment: Segment, generation: number): Promise<SynthesizedAudio> {
     if (!segment.audio) {
       const { lengthScale } = playbackParams(segment.options)
+      const started = Date.now()
       const promise = this.deps.synthesize(segment.text, { lengthScale }, () => generation !== this.generation)
+      promise.then(() => { segment.synthMs = Date.now() - started }, () => {})
       // 世代が替わって捨てた要求の失敗が、未処理の拒否にならないようにする
       promise.catch(() => {})
       segment.audio = promise
@@ -270,12 +274,18 @@ export class BuiltinPlayer {
         if (generation !== this.generation) return
         if (slowCalled) this.deps.onAudioStart?.()
         const playing = this.playBuffer(audio, segment.options, generation)
-        // 次の文の先読み合成は、再生を始めたあと、もういちど戻ってから始める(合成が入力の処理を塞ぐ前に)
-        void this.yieldNow().then(() => {
-          if (generation !== this.generation) return
-          const next = this.queue[0]
-          if (next) this.ensureAudio(next, generation)
-        })
+        // 次の文の先読み合成は、再生を始めたあと、ぎりぎり間に合う時刻まで遅らせる。
+        // 合成は途中で止められないので、先読みの最中に割り込まれると、新しい文は先読みが終わるまで待たされる。
+        // 再生の終わりの手前(直近の合成時間の 2 倍 + 余裕)から始めれば、その待ちが起きる時間を短くできる
+        const durationMs = (audio.samples.length / audio.sampleRate / playbackParams(segment.options).playbackRate) * 1000
+        const lookaheadDelay = Math.max(0, durationMs - (segment.synthMs ?? 0) * 2 - 150)
+        void this.yieldNow()
+          .then(() => (lookaheadDelay > 0 ? new Promise<void>((resolve) => setTimeout(resolve, lookaheadDelay)) : undefined))
+          .then(() => {
+            if (generation !== this.generation) return
+            const next = this.queue[0]
+            if (next) this.ensureAudio(next, generation)
+          })
         try {
           await playing
         } catch (error) {

@@ -44,7 +44,7 @@ function fakeWorld() {
   return { manifest, files };
 }
 
-function makeEnv({ failEngine = false, supported = true, setting = null } = {}) {
+function makeEnv({ failEngine = false, supported = true, setting = null, lockBusy = false } = {}) {
   const { manifest, files } = fakeWorld();
   const caches = makeCaches();
   const saved = { value: setting };
@@ -67,6 +67,7 @@ function makeEnv({ failEngine = false, supported = true, setting = null } = {}) 
       engines.push(e);
       return e;
     },
+    withInstallLock: async (run) => (lockBusy ? null : { value: await run() }),
     getContext: () => ctx,
   };
   return { env, caches, saved, ctx, engines, manifest };
@@ -197,7 +198,7 @@ describe('状態の案内(更新)', () => {
 describe('合成エンジン(Worker 側とのやり取り)', () => {
   function fakeWorker(script) {
     const w = {
-      sent: [], terminated: false, onmessage: null, onerror: null,
+      sent: [], terminated: false, onmessage: null, onerror: null, onmessageerror: null,
       postMessage(m) { w.sent.push(m); script(w, m); },
       terminate() { w.terminated = true; },
     };
@@ -226,6 +227,104 @@ describe('合成エンジン(Worker 側とのやり取り)', () => {
     const bad = fakeWorker((self, m) => { if (m.type === 'init') queueMicrotask(() => self.onmessage({ data: { type: 'initError', message: 'x' } })); });
     await assert.rejects(() => createEngineClient(buffers(), () => bad), /x/);
     assert.equal(bad.terminated, true);
+  });
+});
+
+describe('合成エンジン(Worker の死活・取り消し)', () => {
+  const buffers = () => ({ ortMjs: new ArrayBuffer(1), ortWasm: new ArrayBuffer(1), g2pWasm: new ArrayBuffer(1), model: new ArrayBuffer(1), config: new ArrayBuffer(1), modelUrl: 'u' });
+  function fake(handler) {
+    const w = { sent: [], terminated: false, onmessage: null, onerror: null, onmessageerror: null, postMessage(m) { w.sent.push(m); handler(w, m); }, terminate() { w.terminated = true; } };
+    return w;
+  }
+  const okInit = (w, m) => { if (m.type === 'init') queueMicrotask(() => w.onmessage({ data: { type: 'ready' } })); };
+
+  test('Worker が error で死んだら、保留中を reject し、以後の要求も待たずに reject する', async () => {
+    const w = fake(okInit);
+    const e = await createEngineClient(buffers(), () => w);
+    const first = e.synthesize('a', { lengthScale: 1 }, () => false);
+    w.onerror({ message: 'crash' });
+    await assert.rejects(first, /crash/);
+    await assert.rejects(e.synthesize('b', { lengthScale: 1 }, () => false), /crash/);
+    assert.equal(w.terminated, true);
+  });
+
+  test('messageerror でも同じ。黙って応答が来ない場合は、期限で死んだとみなして reject する', async () => {
+    const w = fake(okInit);
+    const e = await createEngineClient(buffers(), () => w);
+    const p = e.synthesize('a', { lengthScale: 1 }, () => false);
+    w.onmessageerror({});
+    await assert.rejects(p, /読めません/);
+
+    const silent = fake(okInit);
+    const e2 = await createEngineClient(buffers(), () => silent, { synthTimeoutMs: 30 });
+    await assert.rejects(e2.synthesize('a', { lengthScale: 1 }, () => false), /終わりませんでした/);
+    assert.equal(silent.terminated, true);
+    await assert.rejects(e2.synthesize('b', { lengthScale: 1 }, () => false), /終わりませんでした/);
+  });
+
+  test('初期化が終わらないときも、期限で reject して Worker を終了する', async () => {
+    const w = fake(() => {});
+    await assert.rejects(createEngineClient(buffers(), () => w, { initTimeoutMs: 30 }), /初期化が終わりませんでした/);
+    assert.equal(w.terminated, true);
+  });
+
+  test('送信済みで世代が古くなった要求は、結果を待たず即 reject し、Worker に取り消しを送る', async () => {
+    const w = fake(okInit);
+    const e = await createEngineClient(buffers(), () => w);
+    let stale = false;
+    const old = e.synthesize('旧', { lengthScale: 1 }, () => stale);
+    old.catch(() => {});
+    stale = true;
+    const fresh = e.synthesize('新', { lengthScale: 1 }, () => false);
+    await assert.rejects(old, StaleError);
+    const sent = w.sent.filter((m) => m.type === 'synth' || m.type === 'cancel').map((m) => [m.type, m.id]);
+    assert.deepEqual(sent, [['synth', 1], ['cancel', 1], ['synth', 2]], '新しい要求を送り、旧は取り消す');
+    w.onmessage({ data: { type: 'result', id: 1, samples: new Float32Array(1), sampleRate: 1 } }); // 遅れて来た旧の結果は無視
+    w.onmessage({ data: { type: 'result', id: 2, samples: new Float32Array([7]), sampleRate: 22050 } });
+    assert.equal((await fresh).samples[0], 7);
+  });
+});
+
+describe('BuiltinVoice の二重取得の防止', () => {
+  test('更新の取得中に enable を呼んでも、2 本目は始めない', async () => {
+    const w = makeEnv();
+    await new BuiltinVoice(w.env).enable(VOICE);
+    const newer = JSON.parse(JSON.stringify(w.manifest));
+    newer.engine[0].sha256 = 'hNEW';
+    newer.engine[0].path = newer.engine[0].path.replace('/v1/', '/v2/');
+    let fetches = 0;
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const deps0 = w.env.storeDeps();
+    const env2 = { ...w.env, loadSetting: () => VOICE, storeDeps: () => ({ ...deps0, manifest: newer, fetch: async () => { fetches++; await gate; return new Response('x'.repeat(newer.engine[0].bytes)); }, sha256: async () => 'hNEW' }) };
+    const v = new BuiltinVoice(env2);
+    await v.initFromSettings();
+    assert.equal(v.getState().outdated, true);
+    const first = v.enable(VOICE);
+    await new Promise((r) => setTimeout(r, 5));
+    assert.ok(v.getState().updating);
+    await v.enable(VOICE);
+    assert.equal(fetches, 1, '取得は 1 本だけ');
+    release();
+    await first;
+  });
+
+  test('別のタブが取得中(排他が取れない)なら、取得せず busy にして声で伝える。あとでやり直せる', async () => {
+    const w = makeEnv({ lockBusy: true });
+    const v = new BuiltinVoice(w.env);
+    const t = track(v);
+    await v.enable(VOICE);
+    assert.deepEqual(v.getState(), { kind: 'failed', reason: 'busy' });
+    assert.ok(t.said.some((x) => /別の画面/.test(x)));
+    assert.equal(await v.storedBytes(), 0);
+  });
+
+  test('失敗したあとに遅れて来た進捗では、状態を ready に戻さない', async () => {
+    const w = makeEnv();
+    const v = new BuiltinVoice(w.env);
+    await v.enable(VOICE);
+    v.markFailed();
+    assert.equal(v.getState().kind, 'failed');
   });
 });
 

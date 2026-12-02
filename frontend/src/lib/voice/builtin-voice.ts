@@ -7,7 +7,7 @@ import { VOICE_MANIFEST, assetUrl, assetsFor, findVoice, resolveBaseUrl, totalBy
 import type { VoiceAsset } from './manifest.ts'
 import { deleteAll, install, readAssets, resolveUsable, sha256Hex, storedBytes } from './voice-store.ts'
 import type { StoreDeps, Usable } from './voice-store.ts'
-import { UPDATE_FAILED_NOTICE, announcementFor } from './voice-state.ts'
+import { BUSY_NOTICE, UPDATE_FAILED_NOTICE, announcementFor } from './voice-state.ts'
 import type { VoiceState } from './voice-state.ts'
 import type { Engine, EngineBuffers } from './engine-protocol.ts'
 
@@ -21,6 +21,8 @@ export interface VoiceEnv {
   saveSetting(voiceId: string | null): void
   createEngine(buffers: EngineBuffers): Promise<Engine>
   getContext(): AudioContextLike
+  /** 取得の排他(別のタブ・画面と同時に 111MB を取らない)。取れなければ null を返し、run は呼ばない */
+  withInstallLock<T>(run: () => Promise<T>): Promise<{ value: T } | null>
 }
 
 export function createBrowserEnv(): VoiceEnv {
@@ -49,6 +51,14 @@ export function createBrowserEnv(): VoiceEnv {
     createEngine: async (buffers) => {
       const { createEngineClient } = await import('./engine-client.ts')
       return createEngineClient(buffers)
+    },
+    withInstallLock: async (run) => {
+      const locks = typeof navigator !== 'undefined' ? navigator.locks : undefined
+      // Web Locks が無い端末では、排他なしで進める(同じ URL への保存は上書きで、壊れない)
+      if (!locks) return { value: await run() }
+      return locks.request('esuna-voice-install', { ifAvailable: true }, async (lock) =>
+        lock ? { value: await run() } : null,
+      )
     },
     getContext: () => {
       if (!context) {
@@ -166,7 +176,7 @@ export class BuiltinVoice {
     if (!findVoice(VOICE_MANIFEST, voiceId)) return
     const current = this.state
     if (current.kind === 'fetching' || current.kind === 'loading') return
-    if (current.kind === 'ready' && this.voiceId === voiceId && !current.outdated) return
+    if (current.kind === 'ready' && this.voiceId === voiceId && (!current.outdated || current.updating)) return
     // 更新(ready で旧版)のあいだは、いまの声を使い続ける
     const updating = current.kind === 'ready' && this.voiceId === voiceId
     this.prepareAudioNow()
@@ -179,6 +189,8 @@ export class BuiltinVoice {
       return
     }
     const total = totalBytes(assetsFor(VOICE_MANIFEST, voiceId))
+    // 前の取得が残っていれば止めてから、新しい取得を始める(2 本の取得を同時に走らせない)
+    this.abort?.abort()
     this.abort = new AbortController()
     if (updating) {
       this.updateQuietly({ kind: 'ready', outdated: true, updating: { doneBytes: 0, totalBytes: total } })
@@ -186,20 +198,34 @@ export class BuiltinVoice {
       this.setState({ kind: 'fetching', doneBytes: 0, totalBytes: total })
     }
     try {
-      const result = await install(
+      const locked = await this.env.withInstallLock(() => install(
         this.env.storeDeps(),
         voiceId,
         (progress) => {
           if (epoch !== this.epoch) return
+          // 失敗などで状態が変わったあとの、遅れた進捗では上書きしない
+          const kindNow = this.state.kind
+          if (kindNow !== 'fetching' && !(kindNow === 'ready' && updating)) return
           this.updateQuietly(
             updating
               ? { kind: 'ready', outdated: true, updating: { doneBytes: progress.doneBytes, totalBytes: progress.totalBytes } }
               : { kind: 'fetching', doneBytes: progress.doneBytes, totalBytes: progress.totalBytes },
           )
         },
-        this.abort.signal,
-      )
-      this.persisted = result.persisted
+        this.abort!.signal,
+      ))
+      if (epoch !== this.epoch) return
+      if (!locked) {
+        // 別のタブ・画面が取得している。こちらは何も取らず、終わってからやり直してもらう
+        if (updating) {
+          this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
+          this.announce(BUSY_NOTICE)
+        } else {
+          this.setState({ kind: 'failed', reason: 'busy' })
+        }
+        return
+      }
+      this.persisted = locked.value.persisted
     } catch (error) {
       if (epoch !== this.epoch) return
       console.error('内蔵の声の取得に失敗しました', error)

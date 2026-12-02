@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 
 const credits = await import('../src/lib/voice/credits.ts');
 
-describe('「このアプリについて」の文面', () => {
+describe('「クレジット」の文面', () => {
   test('つくよみちゃんのクレジットは、公式テンプレート 1 の文と「Piper Plus:つくよみちゃん」を含む', () => {
     assert.equal(
       credits.TSUKUYOMI_CREDIT_LEAD,

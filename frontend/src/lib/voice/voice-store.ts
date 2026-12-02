@@ -258,7 +258,6 @@ export async function install(
     )
     done = base + asset.bytes
   }
-  await requestPersist()
   const installed: Installed = { voiceId, assets, modelPath: voice.modelPath, configPath: voice.configPath }
   await cache.put(snapshotUrl(deps), new Response(JSON.stringify(installed), { headers: { 'content-type': 'application/json' } }))
   await prune(deps, voiceId)

@@ -6,6 +6,10 @@ const { AudioBlockedError, BuiltinPlayer, MAX_SEGMENT_CHARS, StaleError, playbac
 );
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+const waitUntil = async (fn, limit = 2000) => {
+  const end = Date.now() + limit;
+  while (!fn() && Date.now() < end) await tick(5);
+};
 
 /** 手動で完了させられる合成。呼ばれた順に記録し、resolve で音を返す */
 function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
@@ -267,6 +271,30 @@ describe('合成完了直後の入力(割り込み)', () => {
   });
 });
 
+describe('先読み合成の開始の時刻と、合成の失敗', () => {
+  test('再生の長さに対して合成が短ければ、先読みは再生の終わり近くまで遅らせる(割り込みと重なる時間を短くする)', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(22050 * 4); // 約 4.5 秒の音(合成は即完了)
+    await tick(30);
+    assert.equal(h.sources[0].started, true);
+    assert.equal(h.calls.length, 1, '再生の長さの間は、2 文目の合成を始めない');
+    h.player.stop();
+  });
+
+  test('合成が EngineDead などで失敗したら onFailure に渡し、active は false になる(待ち続けない)', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].reject(Object.assign(new Error('止まりました'), { name: 'EngineDeadError' }));
+    await tick(30);
+    assert.equal(h.player.isActive(), false);
+    const failure = h.events.find((e) => Array.isArray(e));
+    assert.deepEqual(failure[1], ['一。', '二。']);
+  });
+});
+
 describe('一時停止・再開', () => {
   test('pause で出力を止め、resume で再開する。停止すると解除される', async () => {
     const h = makeHarness();
@@ -294,7 +322,7 @@ describe('失敗とフォールバックへの引き渡し', () => {
     h.player.play(['一。二。三。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(20);
+    await waitUntil(() => h.calls[1]);
     h.calls[1].reject(new Error('boom'));
     h.sources[0].end();
     await tick(30);
