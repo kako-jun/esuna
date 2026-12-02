@@ -86,6 +86,8 @@ export class StaleError extends Error {
   }
 }
 
+const RECENT_RATES = 3
+
 /** 1 回の合成に渡す文の最大の長さ。これを超える文は読点などで分ける(長文の途切れ対策) */
 export const MAX_SEGMENT_CHARS = 60
 
@@ -143,6 +145,8 @@ export class BuiltinPlayer {
   private currentSource: { stop(): void; onended: (() => void) | null; disconnect(): void } | null = null
   private currentGain: { disconnect(): void } | null = null
   private finishCurrent: (() => void) | null = null
+  /** 直近の文の、文字あたりの合成時間(ms) */
+  private recentRates: number[] = []
   /** 直近の再生の記録(検証用) */
   lastPlayback: { samples: number; sampleRate: number; playbackRate: number; volume: number } | null = null
 
@@ -232,7 +236,15 @@ export class BuiltinPlayer {
       const { lengthScale } = playbackParams(segment.options)
       const started = Date.now()
       const promise = this.deps.synthesize(segment.text, { lengthScale }, () => generation !== this.generation)
-      promise.then(() => { segment.synthMs = Date.now() - started }, () => {})
+      promise.then(
+        () => {
+          segment.synthMs = Date.now() - started
+          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)
+          this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
+          if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+        },
+        () => {},
+      )
       // 世代が替わって捨てた要求の失敗が、未処理の拒否にならないようにする
       promise.catch(() => {})
       segment.audio = promise
@@ -278,7 +290,8 @@ export class BuiltinPlayer {
         // 合成は途中で止められないので、先読みの最中に割り込まれると、新しい文は先読みが終わるまで待たされる。
         // 再生の終わりの手前(直近の合成時間の 2 倍 + 余裕)から始めれば、その待ちが起きる時間を短くできる
         const durationMs = (audio.samples.length / audio.sampleRate / playbackParams(segment.options).playbackRate) * 1000
-        const lookaheadDelay = Math.max(0, durationMs - (segment.synthMs ?? 0) * 2 - 150)
+        const next = this.queue[0]
+        const lookaheadDelay = next ? Math.max(0, durationMs - this.estimateSynthMs(next) * 2 - 150) : 0
         void this.yieldNow()
           .then(() => (lookaheadDelay > 0 ? new Promise<void>((resolve) => setTimeout(resolve, lookaheadDelay)) : undefined))
           .then(() => {
@@ -300,6 +313,12 @@ export class BuiltinPlayer {
         if (this.queue.length === 0) this.active = false
       }
     }
+  }
+
+  /** 次の文の合成時間の見積もり。直近 3 文のうち一番遅い、文字あたりの時間 × その文の長さ(重い文の次で途切れないように) */
+  private estimateSynthMs(segment: Segment): number {
+    const worst = this.recentRates.length > 0 ? Math.max(...this.recentRates) : 0
+    return worst * Math.max(1, [...segment.text].length)
   }
 
   private yieldNow(): Promise<void> {

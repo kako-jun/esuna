@@ -14,6 +14,7 @@ let core: EngineCore | null = null
 // ONNX Runtime は同じセッションを同時に走らせられない。合成は 1 つずつ順に行う
 let chain: Promise<void> = Promise.resolve()
 const cancelled = new Set<number>()
+let lastStartedId = 0
 
 scope.onmessage = async (event) => {
   const message = event.data
@@ -26,6 +27,8 @@ scope.onmessage = async (event) => {
       const target = core
       chain = chain.then(async () => {
         if (cancelled.delete(message.id)) return // 始める前に取り消された
+        lastStartedId = message.id
+        scope.postMessage({ type: 'started', id: message.id })
         try {
           const audio = await target.synthesize(message.text, message.lengthScale)
           scope.postMessage(
@@ -37,7 +40,8 @@ scope.onmessage = async (event) => {
         }
       })
     } else if (message.type === 'cancel') {
-      cancelled.add(message.id)
+      // 始まったあと・終わったあとの id の取り消しは覚えない(Set が増え続けないように)
+      if (message.id > lastStartedId) cancelled.add(message.id)
     } else if (message.type === 'dispose') {
       core?.dispose()
       core = null

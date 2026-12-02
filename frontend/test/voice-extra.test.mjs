@@ -285,6 +285,45 @@ describe('合成エンジン(Worker の死活・取り消し)', () => {
   });
 });
 
+describe('合成の期限は、Worker が始めた時点から数える', () => {
+  const buffers = () => ({ ortMjs: new ArrayBuffer(1), ortWasm: new ArrayBuffer(1), g2pWasm: new ArrayBuffer(1), model: new ArrayBuffer(1), config: new ArrayBuffer(1), modelUrl: 'u' });
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  function fake() {
+    const w = { sent: [], terminated: false, onmessage: null, onerror: null, onmessageerror: null, postMessage(m) { w.sent.push(m); if (m.type === 'init') queueMicrotask(() => w.onmessage({ data: { type: 'ready' } })); }, terminate() { w.terminated = true; } };
+    return w;
+  }
+  const reply = (w, data) => w.onmessage({ data });
+
+  test('古い先読みが走っている間に送った新しい要求は、待った時間を期限に入れない(健全な Worker を殺さない)', async () => {
+    const w = fake();
+    const e = await createEngineClient(buffers(), () => w, { synthTimeoutMs: 400 });
+    let stale = false;
+    const old = e.synthesize('旧', { lengthScale: 1 }, () => stale);
+    old.catch(() => {});
+    reply(w, { type: 'started', id: 1 }); // 0ms: 旧が始まる(期限は 400ms 後)
+    await sleep(200);
+    stale = true;
+    const fresh = e.synthesize('新', { lengthScale: 1 }, () => false); // 200ms: 送る
+    await assert.rejects(old, StaleError);
+    await sleep(120);
+    reply(w, { type: 'result', id: 1, samples: new Float32Array(1), sampleRate: 1 }); // 320ms: 旧が終わる(期限の手前)
+    reply(w, { type: 'started', id: 2 }); // 新が始まる
+    await sleep(300); // 送信から 420ms(送信時点から数えると、期限 400ms を超える)
+    reply(w, { type: 'result', id: 2, samples: new Float32Array([5]), sampleRate: 22050 });
+    assert.equal((await fresh).samples[0], 5);
+    assert.equal(w.terminated, false, '健全な Worker は終了されない');
+  });
+
+  test('始まった合成が期限内に終わらなければ、固まったとみなして終了する', async () => {
+    const w = fake();
+    const e = await createEngineClient(buffers(), () => w, { synthTimeoutMs: 40 });
+    const p = e.synthesize('a', { lengthScale: 1 }, () => false);
+    reply(w, { type: 'started', id: 1 });
+    await assert.rejects(p, /終わりませんでした/);
+    assert.equal(w.terminated, true);
+  });
+});
+
 describe('BuiltinVoice の二重取得の防止', () => {
   test('更新の取得中に enable を呼んでも、2 本目は始めない', async () => {
     const w = makeEnv();
@@ -319,12 +358,72 @@ describe('BuiltinVoice の二重取得の防止', () => {
     assert.equal(await v.storedBytes(), 0);
   });
 
-  test('失敗したあとに遅れて来た進捗では、状態を ready に戻さない', async () => {
+  test('失敗したあとに遅れて来た進捗では、状態を ready(更新中)に戻さない', async () => {
+    const w = makeEnv();
+    await new BuiltinVoice(w.env).enable(VOICE);
+    const newer = JSON.parse(JSON.stringify(w.manifest));
+    const asset = newer.engine[0];
+    asset.sha256 = 'hNEW';
+    asset.path = asset.path.replace('/v1/', '/v2/');
+    asset.bytes = 8;
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const deps0 = w.env.storeDeps();
+    const stream = new ReadableStream({
+      async start(c) { c.enqueue(new Uint8Array(4)); await gate; c.enqueue(new Uint8Array(4)); c.close(); },
+    });
+    const env2 = { ...w.env, loadSetting: () => VOICE, storeDeps: () => ({ ...deps0, manifest: newer, fetch: async () => new Response(stream), sha256: async () => 'hNEW' }) };
+    const v = new BuiltinVoice(env2);
+    await v.initFromSettings();
+    const seen = [];
+    v.subscribe((s) => seen.push(s));
+    const update = v.enable(VOICE);
+    for (let i = 0; i < 200 && !(v.getState().updating?.doneBytes > 0); i++) await new Promise((r) => setTimeout(r, 5));
+    assert.ok(v.getState().updating?.doneBytes > 0, '最初の進捗が出る');
+    v.markFailed();
+    assert.equal(v.getState().kind, 'failed');
+    const failedAt = seen.length;
+    release();
+    await update;
+    const after = seen.slice(failedAt);
+    assert.ok(after.every((s) => !(s.kind === 'ready' && s.updating)), '遅れた進捗で「更新中」の ready に戻らない');
+  });
+
+  test('enable は、前の取得の AbortController を必ず abort してから新しい取得を始める', async () => {
+    const w = makeEnv();
+    const v = new BuiltinVoice(w.env);
+    let aborted = 0;
+    v.abort = { abort() { aborted++; }, signal: new AbortController().signal };
+    await v.enable(VOICE);
+    assert.equal(aborted, 1);
+  });
+
+  test('エンジン(Worker)が止まって失敗したあと、次の操作で再初期化を 1 回だけ試す', async () => {
     const w = makeEnv();
     const v = new BuiltinVoice(w.env);
     await v.enable(VOICE);
-    v.markFailed();
+    const dead = Object.assign(new Error('x'), { name: 'EngineDeadError' });
+    v.markFailed(dead);
     assert.equal(v.getState().kind, 'failed');
+    v.prepareAudio();
+    assert.equal(v.getState().kind, 'loading', '次の操作で再初期化を始める');
+    for (let i = 0; i < 100 && v.getState().kind !== 'ready'; i++) await new Promise((r) => setTimeout(r, 5));
+    assert.equal(v.getState().kind, 'ready');
+    assert.equal(w.engines.length, 2);
+    // 2 回目も止まったら、再試行はしない(恒久の標準の声)
+    v.markFailed(dead);
+    v.prepareAudio();
+    assert.equal(v.getState().kind, 'failed');
+  });
+
+  test('エンジンの停止以外の失敗は、再試行しない', async () => {
+    const w = makeEnv();
+    const v = new BuiltinVoice(w.env);
+    await v.enable(VOICE);
+    v.markFailed(new Error('音声の出力が使えません'));
+    v.prepareAudio();
+    assert.equal(v.getState().kind, 'failed');
+    assert.equal(w.engines.length, 1);
   });
 });
 

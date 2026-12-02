@@ -87,6 +87,9 @@ export class BuiltinVoice {
   private voiceId: string | null = null
   /** 取得・読み込みの世代。disable() などで進み、古い処理の結果を捨てる */
   private epoch = 0
+  /** 合成エンジンが止まって失敗にしたあと、次の操作で再初期化を試せる回数(準備ができるたびに 1 に戻る) */
+  private retriesLeft = 0
+  private retryable = false
   persisted: boolean | null = null
   /** 声で伝える。SpeechManager が標準の声で読む関数を入れる */
   announce: (text: string) => void = () => {}
@@ -139,8 +142,34 @@ export class BuiltinVoice {
    * (合成の完了後に作ると、自動再生の制限で動かないブラウザがある)。失敗しても何もしない。
    */
   prepareAudio(): void {
+    // エンジンが止まって失敗にした直後は、次の操作で 1 回だけ再初期化を試す(一過性の失敗で恒久の標準の声にしない)
+    if (this.state.kind === 'failed' && this.retryable && this.retriesLeft > 0 && this.voiceId) {
+      this.retriesLeft--
+      this.retryable = false
+      void this.reinit(this.voiceId)
+      return
+    }
     if (this.state.kind === 'off' || this.state.kind === 'failed') return
     this.prepareAudioNow()
+  }
+
+  /** 端末内の資産からエンジンを作り直す(取得はしない) */
+  private async reinit(voiceId: string): Promise<void> {
+    const epoch = ++this.epoch
+    this.setState({ kind: 'loading' }, true)
+    let usable: Usable | null = null
+    try {
+      usable = await resolveUsable(this.env.storeDeps(), voiceId)
+    } catch {
+      // 下で失敗として扱う
+    }
+    if (epoch !== this.epoch) return
+    if (!usable) {
+      this.setState({ kind: 'failed', reason: 'missing' }, true)
+      return
+    }
+    this.prepareAudioNow()
+    await this.load(voiceId, epoch, usable, false, true)
   }
 
   /** 起動時。設定で有効になっていれば、端末内の資産から読み込む(取得はしない) */
@@ -261,7 +290,7 @@ export class BuiltinVoice {
     }
   }
 
-  private async load(voiceId: string, epoch: number, usable: Usable, announceReady: boolean): Promise<void> {
+  private async load(voiceId: string, epoch: number, usable: Usable, announceReady: boolean, quietFail = false): Promise<void> {
     const outdated = usable.kind === 'previous'
     const wasReady = this.state.kind === 'ready'
     if (!wasReady) this.setState({ kind: 'loading' })
@@ -286,6 +315,7 @@ export class BuiltinVoice {
       if (this.engine) this.disposeEngine()
       this.engine = engine
       // 準備完了は、有効にした直後だけ声で伝える(起動のたびには伝えない)。更新があるときは、その旨を伝える
+      if (!quietFail) this.retriesLeft = 1 // 再初期化(quietFail)では戻さない。再試行は 1 回だけ
       this.setState({ kind: 'ready', outdated, updating: null }, !announceReady && !outdated)
     } catch (error) {
       if (epoch !== this.epoch) return
@@ -294,14 +324,16 @@ export class BuiltinVoice {
         this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
         this.announce(UPDATE_FAILED_NOTICE)
       } else {
-        this.setState({ kind: 'failed', reason: 'error' })
+        this.setState({ kind: 'failed', reason: 'error' }, quietFail)
       }
     }
   }
 
   /** 合成・再生で失敗したとき。以後は標準の声で読む(声での案内は、呼び出し側が「標準の声で読んでいます」で伝える) */
-  markFailed(): void {
+  markFailed(error?: unknown): void {
     if (this.state.kind === 'ready') {
+      // 合成エンジン(Worker)が止まっただけなら、次の操作で再初期化を 1 回試す。それ以外の失敗は再試行しない
+      this.retryable = (error as { name?: string } | null | undefined)?.name === 'EngineDeadError'
       this.disposeEngine() // 数百 MB のメモリを手放す
       this.setState({ kind: 'failed', reason: 'error' }, true)
     }

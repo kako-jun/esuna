@@ -18,7 +18,7 @@ export interface WorkerLike {
 export interface EngineClientOptions {
   /** 初期化の期限(ms)。資産の読み込みと WASM の初期化を含む */
   initTimeoutMs?: number
-  /** 1 回の合成の期限(ms)。超えたら Worker は固まったとみなして終了する */
+  /** 1 回の合成の期限(ms)。Worker が実際に始めた時点から数え、超えたら Worker は固まったとみなして終了する */
   synthTimeoutMs?: number
 }
 
@@ -40,6 +40,8 @@ interface Pending {
   reject: (e: Error) => void
   isStale: () => boolean
   timer: ReturnType<typeof setTimeout> | null
+  /** Worker が始めた(started 通知が来た) */
+  started: boolean
 }
 
 export async function createEngineClient(
@@ -60,6 +62,20 @@ export async function createEngineClient(
     pending.delete(id)
     if (entry.timer) clearTimeout(entry.timer)
     return entry
+  }
+  /** 期限のタイマーを(張り直して)始める。Worker が始めた時点から数える */
+  const arm = (id: number) => {
+    const entry = pending.get(id)
+    if (!entry) return
+    if (entry.timer) clearTimeout(entry.timer)
+    entry.timer = setTimeout(() => die(new EngineDeadError('合成が終わりませんでした')), synthTimeoutMs)
+  }
+  /** 実行中(started 済みで未完了)の合成があるか。古い先読みの残りは、新しい要求の期限に入れない */
+  const running = (): boolean => [...pending.values()].some((entry) => entry.started)
+  /** 前の合成が終わったとき、まだ始まっていない要求の「始まらない」検知を張る(Worker が黙って死んだ場合) */
+  const armWaiting = () => {
+    if (running()) return
+    for (const [id, entry] of pending) if (!entry.started && !entry.timer) arm(id)
   }
   /** Worker が使えなくなった。保留中をすべて reject し、以後の要求も即 reject する */
   const die = (error: Error) => {
@@ -93,10 +109,18 @@ export async function createEngineClient(
       initDone = null
     } else if (message.type === 'initError') {
       die(new Error(message.message))
+    } else if (message.type === 'started') {
+      const entry = pending.get(message.id)
+      if (entry) {
+        entry.started = true
+        arm(message.id)
+      }
     } else if (message.type === 'result') {
       settle(message.id)?.resolve({ samples: message.samples, sampleRate: message.sampleRate })
+      armWaiting()
     } else if (message.type === 'synthError') {
       settle(message.id)?.reject(new Error(message.message))
+      armWaiting()
     }
   }
   worker.onerror = (event) => die(new EngineDeadError(event.message ?? 'Worker のエラー'))
@@ -115,20 +139,27 @@ export async function createEngineClient(
     synthesize(text, params, isStale) {
       if (dead) return Promise.reject(dead)
       if (isStale()) return Promise.reject(new StaleError())
-      // 送信済みで世代が古くなった要求は、結果を待たずに捨てる(待っている側を解放する)
+      // 世代が古くなった要求は、結果を待たずに捨てる(待っている側を解放する)。
+      // まだ始まっていなければ取り消す。すでに実行中のものは止められないので、結果が来るまで残す
+      // (期限の対象のまま。新しい要求の期限には入れない)
       for (const [id, entry] of pending) {
-        if (entry.isStale()) {
+        if (!entry.isStale()) continue
+        if (entry.started) {
+          entry.reject(new StaleError())
+          entry.resolve = () => {}
+          entry.reject = () => {}
+          entry.isStale = () => false
+        } else {
           settle(id)?.reject(new StaleError())
           worker.postMessage({ type: 'cancel', id })
         }
       }
       return new Promise<SynthesizedAudio>((resolve, reject) => {
         const id = nextId++
-        const timer = setTimeout(
-          () => die(new EngineDeadError('合成が終わりませんでした')),
-          synthTimeoutMs,
-        )
-        pending.set(id, { resolve, reject, isStale, timer })
+        const idle = !running()
+        pending.set(id, { resolve, reject, isStale, timer: null, started: false })
+        // 何も実行中でなければ、Worker はすぐ始める。始まらなければ(黙って死んでいれば)期限で検知する
+        if (idle) arm(id)
         worker.postMessage({ type: 'synth', id, text, lengthScale: params.lengthScale })
       })
     },

@@ -198,12 +198,12 @@ describe('連続読み上げ', () => {
     await tick();
     assert.equal(h.calls.length, 1);
     h.calls[0].resolve();
-    await tick(20);
+    await waitUntil(() => h.calls.length === 2);
     assert.equal(h.sources.length, 1);
     assert.equal(h.calls.length, 2, '再生中に 2 文目の合成が始まっている');
     h.calls[1].resolve();
     h.sources[0].end();
-    await tick(20);
+    await waitUntil(() => h.calls.length === 3);
     assert.equal(h.sources.length, 2);
     assert.equal(h.calls.length, 3);
     h.calls[2].resolve();
@@ -248,7 +248,7 @@ describe('合成完了直後の入力(割り込み)', () => {
     h.player.play(['一。二。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(30);
+    await waitUntil(() => h.calls.length === 2);
     assert.equal(h.sources[0].started, true);
     assert.equal(h.calls.length, 2);
     assert.ok(h.sources[0].started, '先読みより再生の開始が先');
@@ -280,6 +280,20 @@ describe('先読み合成の開始の時刻と、合成の失敗', () => {
     await tick(30);
     assert.equal(h.sources[0].started, true);
     assert.equal(h.calls.length, 1, '再生の長さの間は、2 文目の合成を始めない');
+    h.player.stop();
+  });
+
+  test('先読みの開始は、直近の文字あたりの合成時間 × 次の文の長さで見積もる。遅延のあと実際に始まる', async () => {
+    const h = makeHarness();
+    h.player.play(['あいうえお。', `${'あ'.repeat(30)}。`], OPTS, true);
+    await tick();
+    await tick(100); // 1 文目の合成に約 100ms(文字あたり約 16ms。次の 31 字は約 500ms と見積もる)
+    h.calls[0].resolve(44100); // 約 2.5 秒の音
+    await waitUntil(() => h.sources[0]?.started);
+    await tick(100);
+    assert.equal(h.calls.length, 1, '2 文目は、再生の終わりの手前(約 1.3 秒後)まで始めない');
+    await waitUntil(() => h.calls[1], 2500);
+    assert.ok(h.calls[1], '遅延のあと、2 文目の合成が始まる(再生の終わりまでに間に合う時刻)');
     h.player.stop();
   });
 

@@ -24,6 +24,8 @@ export type ToWorker =
 export type FromWorker =
   | { type: 'ready' }
   | { type: 'initError'; message: string }
+  /** Worker が、その合成を実際に始めた(期限はここから数える) */
+  | { type: 'started'; id: number }
   | { type: 'result'; id: number; samples: Float32Array; sampleRate: number }
   | { type: 'synthError'; id: number; message: string }
 

@@ -73,7 +73,7 @@ export class SpeechManager {
         const notice = !blocked && !this.fallbackNoticed
         if (!blocked) {
           this.fallbackNoticed = true
-          this.builtin.markFailed()
+          this.builtin.markFailed(error)
         }
         this.speakQueueStandard(failedTexts, rate, pitch, volume, notice)
       },
