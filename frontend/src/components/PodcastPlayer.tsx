@@ -6,7 +6,7 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import {
   FORMAL_SERVICE_NAMES,
-  previewText,
+  centerTitle,
   loadingMessage,
   failureSpeech,
 } from '../lib/service-copy'
@@ -159,7 +159,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     }
     return {
       label: store.getCurrentEpisode()
-        ? `${store.getCurrentEpisode()!.title}\n${previewText(store.getCurrentEpisode()!.description, 58)}`
+        ? centerTitle(store.getCurrentEpisode()!.title, store.state.currentEpisodeIndex)
         : 'エピソードなし',
       action: speakEpisode,
     }

@@ -73,7 +73,7 @@ export class RSSReader {
         title:
           this.getChildText(item, 'title') ||
           this.getChildText(item, 'title', DC_NAMESPACE) ||
-          'No Title',
+          '',
         description,
         link: this.getChildText(item, 'link') || '',
         // RDF (RSS 1.0) には pubDate がなく dc:date を使う

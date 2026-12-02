@@ -3,7 +3,7 @@ import { useAppStore } from '../lib/store';
 import { POPULAR_PODCASTS } from '../lib/podcasts';
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
-import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy';
+import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface PodcastListProps {
@@ -56,7 +56,7 @@ export default function PodcastList(props: PodcastListProps) {
       },
       {
         label: POPULAR_PODCASTS[currentIndex()]
-          ? `${POPULAR_PODCASTS[currentIndex()].title}\n${previewText(POPULAR_PODCASTS[currentIndex()].description, 48)}`
+          ? centerTitle(POPULAR_PODCASTS[currentIndex()].title, currentIndex())
           : '番組なし',
         action: () => {
           const podcast = POPULAR_PODCASTS[currentIndex()];

@@ -3,7 +3,7 @@ import { useAppStore } from '../lib/store'
 import { POPULAR_NOVELS } from '../lib/novels'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
-import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy'
+import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface NovelListProps {
@@ -80,7 +80,7 @@ export default function NovelList(props: NovelListProps) {
       },
       {
         label: POPULAR_NOVELS[currentIndex()]
-          ? `${POPULAR_NOVELS[currentIndex()].title}\n${previewText(`${POPULAR_NOVELS[currentIndex()].author}。${POPULAR_NOVELS[currentIndex()].description}`, 44)}`
+          ? centerTitle(POPULAR_NOVELS[currentIndex()].title, currentIndex())
           : '作品なし',
         action: () => {
           const novel = POPULAR_NOVELS[currentIndex()]

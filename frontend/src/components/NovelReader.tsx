@@ -6,7 +6,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import {
   FORMAL_SERVICE_NAMES,
-  previewText,
+  centerTitle,
   loadingMessage,
   failureSpeech,
   retryFailureSpeech,
@@ -143,7 +143,7 @@ export default function NovelReader(props: NovelReaderProps) {
     }
     return {
       label: store.getCurrentSection()
-        ? `${store.getCurrentSection()!.title || `区切り ${store.state.currentSectionIndex + 1}`}\n${previewText(store.getCurrentSection()!.content, 58)}`
+        ? centerTitle(store.getCurrentSection()!.title, store.state.currentSectionIndex)
         : '本文なし',
       action: () => speakSection(),
     }

@@ -105,3 +105,13 @@ export function previewText(text: string | undefined | null, maxLength: number =
 
   return `${normalized.slice(0, maxLength)}…`
 }
+
+/**
+ * 中央（5番）マスに出す題名。題名だけを出し、本文・概要の抜粋は出さない。
+ * 空・空白のみの題名は「題名なし N件目」にする（本文の抜粋で代用しない）。
+ * 読み上げの文面はこの関数を通さない。
+ */
+export function centerTitle(title: string | undefined | null, index: number): string {
+  const normalized = (title ?? '').replace(/\s+/g, ' ').trim()
+  return normalized || `題名なし ${index + 1}件目`
+}

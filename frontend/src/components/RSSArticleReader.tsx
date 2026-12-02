@@ -5,7 +5,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import {
   FORMAL_SERVICE_NAMES,
-  previewText,
+  centerTitle,
   loadingMessage,
   failureSpeech,
 } from '../lib/service-copy'
@@ -47,7 +47,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       const texts = [
         `${feed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます`,
       ]
-      if (first) texts.push(`記事 1。${first.title}。${first.description}`)
+      if (first) texts.push(`記事 1。${centerTitle(first.title, 0)}。${first.description}`)
       props.speech.speakQueue(texts)
     } catch (err) {
       console.error('Failed to load RSS:', err)
@@ -66,7 +66,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   const speakArticle = () => {
     const article = articles()[currentIndex()]
     if (!article) return
-    props.speech.speak(`記事 ${currentIndex() + 1}。${article.title}。${article.description}`, {
+    props.speech.speak(`記事 ${currentIndex() + 1}。${centerTitle(article.title, currentIndex())}。${article.description}`, {
       interrupt: true,
     })
   }
@@ -104,7 +104,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     }
     return {
       label: articles()[currentIndex()]
-        ? `${articles()[currentIndex()]!.title}\n${previewText(articles()[currentIndex()]!.description || articles()[currentIndex()]!.content, 58)}`
+        ? centerTitle(articles()[currentIndex()]!.title, currentIndex())
         : '記事なし',
       action: speakArticle,
     }
@@ -115,7 +115,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (a?.content) {
       props.speech.speak(`本文。${a.content}`, { interrupt: true })
     } else if (a) {
-      props.speech.speak(`この記事は本文も概要も配信されていません。見出し。${a.title}`, {
+      props.speech.speak(`この記事は本文も概要も配信されていません。見出し。${centerTitle(a.title, currentIndex())}`, {
         interrupt: true,
       })
     } else {

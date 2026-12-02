@@ -4,7 +4,7 @@ import { fetchHatenaHot, fetchHatenaLatest } from '../lib/api-client'
 import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
-import { previewText } from '../lib/service-copy'
+import { centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 
 interface HatenaEntryReaderProps {
@@ -110,7 +110,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         label: loading()
           ? '記事\n取得中…'
           : store.getCurrentEntry()
-            ? `${store.getCurrentEntry()!.title}\n${previewText(store.getCurrentEntry()!.description, 56)}`
+            ? centerTitle(store.getCurrentEntry()!.title, store.state.currentEntryIndex)
             : '記事なし',
         action: speakEntry,
       },
