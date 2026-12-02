@@ -83,6 +83,22 @@ npm test
 
 Node.js の `--experimental-strip-types` を使うので、22.6 以上が必要（CI は 22）。
 
+#### 実ブラウザ e2e（Playwright）
+`frontend/e2e/` に、本番ビルド（`vite build` の `dist/`）を静的配信して Chromium で踏む e2e がある。dev サーバーは使わない。
+```bash
+cd frontend
+npx playwright install chromium   # 初回のみ
+npm run build                     # dist/ を作る（変更したら毎回）
+npm run e2e                       # 全 suite
+npm run e2e:navigation            # 起動・グリッド操作での画面遷移
+npm run e2e:pwa-update            # PWA 更新（SW を差し替えた版へ更新 → 案内 → reload。初回は再起動しない。録音中・入力中は待つ）
+npm run e2e:recorder              # フェイクマイクで録音 → 停止 → 保存、停止失敗でもマイクを解放
+```
+- `E2E_ONLY=検査名,…` でその suite 内の検査だけ実行、`E2E_REPORT_DIR=dir` で失敗時のスクリーンショットを保存、`PLAYWRIGHT_CHROMIUM_PATH` で Chromium の実行ファイルを指定できる
+- CI は suite ごとに matrix で並列実行し、失敗時は `e2e-report-<suite>` を artifact に上げる
+- 録音は Chromium の `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`（`e2e/lib.mjs`）でフェイクマイクを使う
+- PWA 更新は、テスト用サーバー（`e2e/lib.mjs`）が `/sw.js` の末尾を版ごとに変えて返し、ブラウザに「新しい SW」と見せる
+
 ---
 
 ### バックエンド
@@ -386,7 +402,7 @@ try {
 
 ### 2. プルリクエスト
 1. `main` ブランチにPR作成
-2. CI（frontend は tsc + vite build + npm test、backend は型チェック + npm test）が通ることを確認
+2. CI（frontend は tsc + vite build + npm test、e2e は Playwright の suite 別 matrix、backend は型チェック + npm test）が通ることを確認
 3. マージ → CF Pages に自動デプロイ
 
 ### 3. バックエンドデプロイ

@@ -26,6 +26,39 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [navigation, pwa-update, recorder]
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - run: npm ci
+      # 本番ビルド(sw.js の日付差し込みを含む)を静的配信して検査する
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npm run e2e:${{ matrix.suite }}
+        env:
+          E2E_REPORT_DIR: ${{ runner.temp }}/e2e-report/${{ matrix.suite }}
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report-${{ matrix.suite }}
+          path: ${{ runner.temp }}/e2e-report/${{ matrix.suite }}
+          if-no-files-found: ignore
+
   backend:
     runs-on: ubuntu-latest
     defaults:
