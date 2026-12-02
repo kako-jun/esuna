@@ -16,6 +16,7 @@ export interface KeyLike {
   ctrlKey?: boolean;
   altKey?: boolean;
   metaKey?: boolean;
+  shiftKey?: boolean;
 }
 
 const ARROWS: Record<string, GridDirection> = {
@@ -37,7 +38,8 @@ export function digitIndex(event: Pick<KeyLike, 'key' | 'code'>): number | null 
 export function commandFromKey(event: KeyLike): GridCommand | null {
   if (event.ctrlKey || event.altKey || event.metaKey) return null;
   const direction = ARROWS[event.key];
-  if (direction) return { type: 'move', direction };
+  // Shift+矢印は文字の選択などに使われるので、移動として扱わない
+  if (direction) return event.shiftKey ? null : { type: 'move', direction };
   if (event.key === 'Enter' || event.key === ' ') return { type: 'activate' };
   if (event.key === 'Escape') return { type: 'stop' };
   const index = digitIndex(event);
@@ -45,20 +47,30 @@ export function commandFromKey(event: KeyLike): GridCommand | null {
   return null;
 }
 
-/** 選択位置を動かす。選択が無いときの最初の矢印は 0 番（左上）を選ぶ。動けないときは null */
+/**
+ * 選択位置を動かす。選択が無いときの最初の矢印は、最初の選べるマス（通常は 0 番・左上）を選ぶ。
+ * 空のマス（isSelectable が false）は飛ばして次の選べるマスへ。動けないときは null
+ */
 export function moveSelection(
   current: number | null,
   direction: GridDirection,
   actionCount: number,
+  isSelectable: (index: number) => boolean = () => true,
 ): number | null {
-  if (current === null) return actionCount > 0 ? 0 : null;
+  const limit = Math.min(actionCount, 9);
+  if (current === null) {
+    for (let i = 0; i < limit; i += 1) if (isSelectable(i)) return i;
+    return null;
+  }
+  const step = { right: 1, left: -1, down: 3, up: -3 }[direction];
   let next = current;
-  if (direction === 'right' && current % 3 < 2) next = current + 1;
-  else if (direction === 'left' && current % 3 > 0) next = current - 1;
-  else if (direction === 'down' && current < 6) next = current + 3;
-  else if (direction === 'up' && current >= 3) next = current - 3;
-  if (next === current || next >= actionCount || next > 8) return null;
-  return next;
+  for (;;) {
+    const column = next % 3;
+    if ((direction === 'right' && column === 2) || (direction === 'left' && column === 0)) return null;
+    next += step;
+    if (next < 0 || next >= limit) return null;
+    if (isSelectable(next)) return next;
+  }
 }
 
 interface ElementLike {
@@ -123,25 +135,93 @@ interface GamepadLike {
   buttons: readonly ButtonLike[];
 }
 
-/** 接続中のゲームパッドごとに立ち上がりを検出して、コマンドを渡す。poll() を毎フレーム呼ぶ */
-export function createGamepadPoller(
-  getGamepads: () => ArrayLike<GamepadLike | null | undefined>,
-  onCommand: (command: GridCommand) => void,
-) {
+type GamepadSource = () => ArrayLike<GamepadLike | null | undefined>;
+
+/**
+ * 接続中のゲームパッドごとに、ボタンの押下の立ち上がりを検出する。poll() を毎フレーム呼ぶ。
+ * poll(false) は前回の状態だけ更新して何も渡さない（画面が裏にある間・復帰時に、押しっぱなしを
+ * 立ち上がりと取り違えないため）
+ */
+function createEdgePoller(getGamepads: GamepadSource, onRising: (button: number) => void) {
   const previous = new Map<number, boolean[]>();
   return {
-    poll() {
+    poll(emit = true) {
       const pads = getGamepads();
       const seen = new Set<number>();
       for (let i = 0; i < pads.length; i += 1) {
         const pad = pads[i];
         if (!pad || pad.connected === false) continue;
         seen.add(i);
-        const result = detectGamepadPresses(previous.get(i) ?? [], pad.buttons);
-        previous.set(i, result.pressed);
-        result.commands.forEach(onCommand);
+        const before = previous.get(i) ?? [];
+        const pressed = pad.buttons.map((b) => Boolean(b?.pressed));
+        previous.set(i, pressed);
+        if (emit) pressed.forEach((down, button) => down && !before[button] && onRising(button));
       }
       for (const key of [...previous.keys()]) if (!seen.has(key)) previous.delete(key);
     },
   };
+}
+
+/** 9マスで使うボタンの押下を、コマンドにして渡す */
+export function createGamepadPoller(getGamepads: GamepadSource, onCommand: (command: GridCommand) => void) {
+  return createEdgePoller(getGamepads, (button) => {
+    const command = GAMEPAD_BUTTONS[button];
+    if (command) onCommand(command);
+  });
+}
+
+/** どのボタンでも、押した瞬間に onActivity を呼ぶ（介助者メニューの無操作の数え直し用） */
+export function createGamepadActivityPoller(getGamepads: GamepadSource, onActivity: () => void) {
+  return createEdgePoller(getGamepads, onActivity);
+}
+
+interface GamepadHost {
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+}
+
+/**
+ * ゲームパッドが接続されている間だけ、毎フレーム onFrame を呼ぶ。接続前と、全て切断された後は
+ * 何も回さない。すでに接続済みのパッドがあれば、すぐ始める。戻り値で全て止める
+ */
+export function watchGamepads(
+  host: GamepadHost,
+  hasGamepad: () => boolean,
+  onFrame: () => void,
+  raf: (cb: () => void) => number,
+  caf: (id: number) => void,
+): () => void {
+  let frame: number | null = null;
+  const tick = () => {
+    onFrame();
+    frame = raf(tick);
+  };
+  const sync = () => {
+    if (hasGamepad()) {
+      if (frame === null) frame = raf(tick);
+    } else if (frame !== null) {
+      caf(frame);
+      frame = null;
+    }
+  };
+  host.addEventListener('gamepadconnected', sync);
+  host.addEventListener('gamepaddisconnected', sync);
+  sync();
+  return () => {
+    host.removeEventListener('gamepadconnected', sync);
+    host.removeEventListener('gamepaddisconnected', sync);
+    if (frame !== null) caf(frame);
+    frame = null;
+  };
+}
+
+/** navigator.getGamepads() に接続中のパッドがあるか（未対応・例外のときは false） */
+export function anyGamepadConnected(getGamepads: GamepadSource): boolean {
+  try {
+    const pads = getGamepads();
+    for (let i = 0; i < pads.length; i += 1) if (pads[i] && pads[i]!.connected !== false) return true;
+  } catch {
+    // 権限などで取れないときは、ないものとして扱う
+  }
+  return false;
 }

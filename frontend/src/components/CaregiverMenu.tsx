@@ -13,6 +13,7 @@ import {
   loadUsageCount,
 } from '../lib/app-info'
 import { createIdleAutoClose, watchActivity } from '../lib/idle-close'
+import { anyGamepadConnected, createGamepadActivityPoller, watchGamepads } from '../lib/grid-input'
 import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 
 const TABS = [
@@ -69,12 +70,23 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     }
     document.addEventListener('keydown', handleEscape)
     const stopWatching = watchActivity(document, () => idle.reset())
+    // ゲームパッドのボタンも、操作している印として数え直す（この画面では何も実行しない）
+    const getGamepads = () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [])
+    const gamepadActivity = createGamepadActivityPoller(getGamepads, () => idle.reset())
+    const stopGamepads = watchGamepads(
+      window,
+      () => anyGamepadConnected(getGamepads),
+      () => gamepadActivity.poll(!document.hidden),
+      (cb) => requestAnimationFrame(cb),
+      (id) => cancelAnimationFrame(id),
+    )
     tabButtons.get(tab())?.focus()
 
     onCleanup(() => {
       idle.stop()
       document.removeEventListener('keydown', handleEscape)
       stopWatching()
+      stopGamepads()
     })
   })
 

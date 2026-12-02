@@ -14,7 +14,9 @@ import { applyCellFit, cellDisplayText, cellLayout } from '../lib/cell-display';
 import { fitCenterCell } from '../lib/phrase-fit';
 import {
   commandFromKey,
+  anyGamepadConnected,
   createGamepadPoller,
+  watchGamepads,
   isActivatableTarget,
   isProtectedTarget,
   moveSelection,
@@ -115,6 +117,12 @@ export default function GridSystem(props: GridSystemProps) {
     announceItem(action, index);
   };
 
+  // 空のマスは、タップと同じく選べない
+  const isSelectableCell = (index: number) => {
+    const action = props.actions[index];
+    return Boolean(action) && action.label !== '';
+  };
+
   // キー・ゲームパッド由来の選択か。ポインタ操作が始まったら解除する（タップ由来の選択は残す）
   const [selectedByKeys, setSelectedByKeys] = createSignal(false);
 
@@ -127,8 +135,8 @@ export default function GridSystem(props: GridSystemProps) {
   const runCommand = (command: GridCommand) => {
     switch (command.type) {
       case 'move': {
-        const next = moveSelection(selectedIndex(), command.direction, props.actions.length);
-        if (next !== null && props.actions[next]) selectByKeys(next);
+        const next = moveSelection(selectedIndex(), command.direction, props.actions.length, (i) => isSelectableCell(i));
+        if (next !== null) selectByKeys(next);
         break;
       }
       case 'activate': {
@@ -142,10 +150,10 @@ export default function GridSystem(props: GridSystemProps) {
       case 'tap': {
         // 数字キーは、そのパネルのタップと同じ（1回目=読み上げ、2回目=実行）
         const action = props.actions[command.index];
-        if (action && action.label !== '') {
+        if (isSelectableCell(command.index)) {
           const wasSelected = selectedIndex() === command.index;
           if (!wasSelected) setSelectedByKeys(true);
-          handleItemClick(action, command.index);
+          handleItemClick(action!, command.index);
         }
         break;
       }
@@ -219,17 +227,22 @@ export default function GridSystem(props: GridSystemProps) {
     };
 
     document.addEventListener('keydown', handleDocumentKeyDown);
-    const gamepads = createGamepadPoller(
-      () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []),
-      (command) => {
-        if (isProtectedTarget(document.activeElement as HTMLElement | null)) return;
-        runCommand(command);
-      },
-    );
-    let frame = requestAnimationFrame(function tick() {
-      if (!document.hidden) gamepads.poll();
-      frame = requestAnimationFrame(tick);
+    const getGamepads = () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []);
+    const gamepads = createGamepadPoller(getGamepads, (command) => {
+      if (isProtectedTarget(document.activeElement as HTMLElement | null)) return;
+      runCommand(command);
     });
+    // 画面が裏にある間も前回の状態は更新し、押しっぱなしのまま戻っても立ち上がりと取り違えない
+    const handleVisibility = () => gamepads.poll(false);
+    document.addEventListener('visibilitychange', handleVisibility);
+    // 接続されるまで polling しない。全て切断されたら止める
+    const stopGamepads = watchGamepads(
+      window,
+      () => anyGamepadConnected(getGamepads),
+      () => gamepads.poll(!document.hidden),
+      (cb) => requestAnimationFrame(cb),
+      (id) => cancelAnimationFrame(id),
+    );
 
     document.addEventListener('touchstart', handleTouchStart, { passive: true });
     document.addEventListener('touchmove', handleTouchProgress, { passive: true });
@@ -245,7 +258,8 @@ export default function GridSystem(props: GridSystemProps) {
     document.addEventListener('pointerup', handlePointerEnd);
     document.addEventListener('pointercancel', handlePointerEnd);
     onCleanup(() => {
-      cancelAnimationFrame(frame);
+      stopGamepads();
+      document.removeEventListener('visibilitychange', handleVisibility);
       document.removeEventListener('keydown', handleDocumentKeyDown);
       document.removeEventListener('touchstart', handleTouchStart);
       document.removeEventListener('touchmove', handleTouchProgress);

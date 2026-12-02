@@ -9,6 +9,9 @@ const {
   isActivatableTarget,
   detectGamepadPresses,
   createGamepadPoller,
+  createGamepadActivityPoller,
+  watchGamepads,
+  anyGamepadConnected,
 } = await import('../src/lib/grid-input.ts');
 
 describe('キー→コマンド', () => {
@@ -117,5 +120,73 @@ describe('ゲームパッド', () => {
     pads = [{ connected: true, buttons: buttons(0) }];
     poller.poll();
     assert.equal(got.length, 2);
+  });
+});
+
+describe('空のマスと Shift', () => {
+  const selectable = (empty) => (i) => !empty.includes(i);
+
+  test('矢印は空のマスに入らず、次の実のマスへ飛ぶ', () => {
+    assert.equal(moveSelection(1, 'right', 9, selectable([2])), null);
+    assert.equal(moveSelection(0, 'right', 9, selectable([1])), 2);
+    assert.equal(moveSelection(1, 'down', 9, selectable([4])), 7);
+    assert.equal(moveSelection(7, 'up', 9, selectable([4, 1])), null);
+  });
+
+  test('選択が無い最初の矢印は、最初の実のマスを選ぶ', () => {
+    assert.equal(moveSelection(null, 'down', 9, selectable([0, 1])), 2);
+    assert.equal(moveSelection(null, 'down', 9, () => false), null);
+  });
+
+  test('Shift+矢印は移動にしない', () => {
+    assert.equal(commandFromKey({ key: 'ArrowRight', shiftKey: true }), null);
+  });
+
+  test('裏にある間の poll(false) は状態だけ更新し、戻っても誤発火しない', () => {
+    let btn = Array.from({ length: 17 }, () => ({ pressed: false }));
+    const got = [];
+    const poller = createGamepadPoller(() => [{ connected: true, buttons: btn }], (c) => got.push(c));
+    btn = btn.map((_, i) => ({ pressed: i === 15 }));
+    poller.poll(false);
+    poller.poll(true);
+    assert.equal(got.length, 0);
+  });
+
+  test('どのボタンの押下も活動として数える', () => {
+    let n = 0;
+    let btn = Array.from({ length: 17 }, () => ({ pressed: false }));
+    const p = createGamepadActivityPoller(() => [{ connected: true, buttons: btn }], () => (n += 1));
+    p.poll();
+    btn = btn.map((_, i) => ({ pressed: i === 7 }));
+    p.poll();
+    p.poll();
+    assert.equal(n, 1);
+  });
+
+  test('polling は接続後にだけ始まり、全て切断されたら止まる', () => {
+    const listeners = {};
+    const host = {
+      addEventListener: (t, l) => (listeners[t] = l),
+      removeEventListener: () => {},
+    };
+    let connected = false;
+    let scheduled = 0;
+    let cancelled = 0;
+    const raf = () => (scheduled += 1);
+    const caf = () => (cancelled += 1);
+    const stop = watchGamepads(host, () => connected, () => {}, raf, caf);
+    assert.equal(scheduled, 0);
+    connected = true;
+    listeners.gamepadconnected();
+    assert.equal(scheduled, 1);
+    listeners.gamepadconnected();
+    assert.equal(scheduled, 1);
+    connected = false;
+    listeners.gamepaddisconnected();
+    assert.equal(cancelled, 1);
+    stop();
+    assert.equal(anyGamepadConnected(() => [null]), false);
+    assert.equal(anyGamepadConnected(() => { throw new Error('x'); }), false);
+    assert.equal(anyGamepadConnected(() => [null, { connected: true, buttons: [] }]), true);
   });
 });
