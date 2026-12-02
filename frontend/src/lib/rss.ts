@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from './api-client'
+import { getApiBaseUrl } from './api-client.ts'
 
 const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
 const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/'
@@ -73,7 +73,7 @@ export class RSSReader {
         title:
           this.getChildText(item, 'title') ||
           this.getChildText(item, 'title', DC_NAMESPACE) ||
-          'No Title',
+          '',
         description,
         link: this.getChildText(item, 'link') || '',
         // RDF (RSS 1.0) には pubDate がなく dc:date を使う

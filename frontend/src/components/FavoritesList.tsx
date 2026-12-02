@@ -2,7 +2,7 @@ import { createSignal, onMount } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { getFavorites, removeFavorite, Favorite, FavoriteType } from '../lib/favorites';
 import GridSystem, { GridAction } from './GridSystem';
-import { getFormalProgressTypeName, previewText } from '../lib/service-copy';
+import { centerTitle, getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface FavoritesListProps {
@@ -50,7 +50,7 @@ export default function FavoritesList(props: FavoritesListProps) {
       { ...wrappedLabel('項目の\n内容'), action: speakFavorite },
       {
         label: favorites()[currentIndex()]
-          ? `${favorites()[currentIndex()]!.title}\n${previewText(favorites()[currentIndex()]!.description, 58)}`
+          ? centerTitle(favorites()[currentIndex()]!.title, currentIndex())
           : 'お気に入りなし',
         action: () => { const fav = favorites()[currentIndex()]; if (!fav) { props.speech.speak('お気に入りがありません'); return; } props.speech.speak(`${fav.title} を開きます`); props.onSelectFavorite(fav); },
       },

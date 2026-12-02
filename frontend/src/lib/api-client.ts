@@ -3,7 +3,7 @@
  * バックエンドAPIとの通信を管理
  */
 
-import { getSubKey, setSubKey } from './storage-root'
+import { getSubKey, setSubKey } from './storage-root.ts'
 
 // API設定
 export const getApiBaseUrl = (): string => {

@@ -4,7 +4,7 @@ import { fetch5chBoards } from '../lib/api-client';
 import { SpeechManager } from '../lib/speech';
 import { useAutoNavigation } from '../lib/useAutoNavigation';
 import GridSystem, { GridAction } from './GridSystem';
-import { previewText } from '../lib/service-copy';
+import { centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
 interface FivechBoardListProps {
@@ -73,7 +73,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
       label: loading()
         ? '5ちゃんねる\n板名取得中…'
         : store.getCurrentBoard()
-          ? `${store.getCurrentBoard()!.title}\n${previewText(store.getCurrentBoard()!.category, 58)}`
+          ? centerTitle(store.getCurrentBoard()!.title, store.state.currentBoardIndex)
           : '板なし',
       action: speakBoard,
     },
