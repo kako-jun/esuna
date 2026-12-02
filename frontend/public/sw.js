@@ -11,6 +11,11 @@ self.addEventListener('install', (event) => {
   )
 })
 
+// クライアントからの明示的な更新要求(install で skipWaiting 済みなら通常は不要)
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') self.skipWaiting()
+})
+
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches

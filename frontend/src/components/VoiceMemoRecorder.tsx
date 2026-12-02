@@ -1,4 +1,6 @@
-import { createSignal, onMount, onCleanup, Show } from 'solid-js';
+import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
+import { setUpdateBusy } from '../lib/pwa-update';
+import { startRecorderSafely, stopRecorderSafely } from '../lib/recorder-stop';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -15,8 +17,12 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const [isRecording, setIsRecording] = createSignal(false);
   const [isPlaying, setIsPlaying] = createSignal(false);
   const [recordingTime, setRecordingTime] = createSignal(0);
+  createEffect(() => setUpdateBusy('memo-record', isRecording()));
+  createEffect(() => setUpdateBusy('memo-play', isPlaying()));
+  onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false); setUpdateBusy('memo-start', false); setUpdateBusy('memo-save', false) });
 
   let mediaRecorderRef: MediaRecorder | null = null;
+  let mediaStreamRef: MediaStream | null = null;
   let audioChunksRef: Blob[] = [];
   let audioRef: HTMLAudioElement | null = null;
   let recordingTimerRef: ReturnType<typeof setInterval> | null = null;
@@ -49,34 +55,51 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     props.speech.speak(`メモ ${currentIndex() + 1}。タイトル：${memo.title}。長さ：${minutes}分${seconds}秒。録音日時：${createdDate}`, { interrupt: true });
   };
 
+  // 保存中は複数重なりうる（保存中に再録音→停止）ので、カウンタで数えて 0 になるまで busy を保つ
+  let savingCount = 0;
+  const setSaving = (busy: boolean) => {
+    savingCount = Math.max(0, savingCount + (busy ? 1 : -1));
+    setUpdateBusy('memo-save', savingCount > 0);
+  };
+
   const startRecording = async () => {
+    // 許可ダイアログの待ち〜録音開始までは isRecording が false のままなので、別キーで busy にする
+    setUpdateBusy('memo-start', true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      const mediaRecorder = new MediaRecorder(stream);
+      // MediaRecorder の生成・start() が失敗したらマイクを解放する（startRecorderSafely が track を止める）
+      const { recorder: mediaRecorder, stream } = await startRecorderSafely({
+        getStream: () => navigator.mediaDevices.getUserMedia({ audio: true }),
+        createRecorder: (s) => new MediaRecorder(s as MediaStream),
+      });
       mediaRecorderRef = mediaRecorder;
+      mediaStreamRef = stream as MediaStream;
       audioChunksRef = [];
       setRecordingTime(0);
       recordingTimeRef = 0;
 
       mediaRecorder.ondataavailable = (event) => { audioChunksRef.push(event.data); };
       mediaRecorder.onstop = async () => {
-        const audioBlob = new Blob(audioChunksRef, { type: 'audio/webm' });
-        const base64Data = await blobToBase64(audioBlob);
-        const finalDuration = recordingTimeRef;
-        const now = new Date();
-        const result = await saveMemo({ title: `音声メモ ${now.toLocaleString('ja-JP')}`, audioData: base64Data, duration: finalDuration, tags: [] });
-        if (result.ok) {
-          props.speech.speak(`音声メモを保存しました。長さは${finalDuration}秒です`);
-        } else if (result.reason === 'quota_exceeded') {
-          props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
-        } else {
-          props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
+        // stopRecording で true にした保存中フラグを、保存と一覧の再読込が終わるまで保つ
+        try {
+          const audioBlob = new Blob(audioChunksRef, { type: 'audio/webm' });
+          const base64Data = await blobToBase64(audioBlob);
+          const finalDuration = recordingTimeRef;
+          const now = new Date();
+          const result = await saveMemo({ title: `音声メモ ${now.toLocaleString('ja-JP')}`, audioData: base64Data, duration: finalDuration, tags: [] });
+          if (result.ok) {
+            props.speech.speak(`音声メモを保存しました。長さは${finalDuration}秒です`);
+          } else if (result.reason === 'quota_exceeded') {
+            props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
+          } else {
+            props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
+          }
+          await loadMemos();
+        } finally {
+          stream.getTracks().forEach((track) => track.stop());
+          setSaving(false);
         }
-        await loadMemos();
-        stream.getTracks().forEach((track) => track.stop());
       };
 
-      mediaRecorder.start();
       setIsRecording(true);
       props.speech.speak('録音を開始しました');
 
@@ -86,14 +109,20 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     } catch (error) {
       console.error('Failed to start recording:', error);
       props.speech.speak('録音の開始に失敗しました。マイクへのアクセスが許可されていません。ブラウザの設定でマイクを許可してから再試行してください。');
+    } finally {
+      setUpdateBusy('memo-start', false);
     }
   };
 
   const stopRecording = () => {
     if (mediaRecorderRef && isRecording()) {
-      mediaRecorderRef.stop();
+      stopRecorderSafely({
+        recorder: mediaRecorderRef,
+        stream: mediaStreamRef,
+        setSaving,
+        notify: (message) => props.speech.speak(message),
+      });
       setIsRecording(false);
-      props.speech.speak('録音を停止しました');
       if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
     }
   };

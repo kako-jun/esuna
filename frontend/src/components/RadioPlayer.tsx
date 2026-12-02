@@ -1,4 +1,5 @@
-import { createSignal, onMount, onCleanup } from 'solid-js'
+import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
+import { setUpdateBusy } from '../lib/pwa-update'
 import Hls from 'hls.js'
 import { RadioStation, getStreamUrl } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
@@ -16,6 +17,8 @@ export default function RadioPlayer(props: RadioPlayerProps) {
   const [isLoading, setIsLoading] = createSignal(true)
   const [error, setError] = createSignal<string | null>(null)
   const [volume, setVolume] = createSignal(1.0)
+  createEffect(() => setUpdateBusy('radio', isPlaying()))
+  onCleanup(() => { setUpdateBusy('radio', false) })
   let audioRef: HTMLAudioElement | null = null
   let hlsRef: Hls | null = null
   let mounted = true
