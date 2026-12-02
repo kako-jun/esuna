@@ -99,7 +99,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const section = sectionOverride ?? store.getCurrentSection()
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
-    const sectionTitle = section.title || `区切り ${idx + 1}`
+    const sectionTitle = centerTitle(section.title, idx, `区切り ${idx + 1}`)
     props.speech.speak(`${sectionTitle}。${section.content}`, { interrupt: true })
   }
 
@@ -143,7 +143,11 @@ export default function NovelReader(props: NovelReaderProps) {
     }
     return {
       label: store.getCurrentSection()
-        ? centerTitle(store.getCurrentSection()!.title, store.state.currentSectionIndex)
+        ? centerTitle(
+            store.getCurrentSection()!.title,
+            store.state.currentSectionIndex,
+            `区切り ${store.state.currentSectionIndex + 1}`,
+          )
         : '本文なし',
       action: () => speakSection(),
     }

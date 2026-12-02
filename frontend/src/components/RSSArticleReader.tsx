@@ -47,7 +47,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       const texts = [
         `${feed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます`,
       ]
-      if (first) texts.push(`記事 1。${centerTitle(first.title, 0)}。${first.description}`)
+      if (first) texts.push(`記事 1。${spokenTitle(first.title)}${first.description}`)
       props.speech.speakQueue(texts)
     } catch (err) {
       console.error('Failed to load RSS:', err)
@@ -63,10 +63,13 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     }
   }
 
+  // 題名なしのときは題名の部分を読まない（番号が「記事 1。題名なし 1件目。」と二重にならない）
+  const spokenTitle = (title: string) => (title.trim() ? `${title}。` : '')
+
   const speakArticle = () => {
     const article = articles()[currentIndex()]
     if (!article) return
-    props.speech.speak(`記事 ${currentIndex() + 1}。${centerTitle(article.title, currentIndex())}。${article.description}`, {
+    props.speech.speak(`記事 ${currentIndex() + 1}。${spokenTitle(article.title)}${article.description}`, {
       interrupt: true,
     })
   }

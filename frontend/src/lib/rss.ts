@@ -1,4 +1,4 @@
-import { getApiBaseUrl } from './api-client'
+import { getApiBaseUrl } from './api-client.ts'
 
 const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
 const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/'
