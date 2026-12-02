@@ -1,5 +1,6 @@
-import { getBuiltinVoice } from './voice/builtin-voice'
-import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state'
+import { getBuiltinVoice } from './voice/builtin-voice.ts'
+import type { BuiltinVoice } from './voice/builtin-voice.ts'
+import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state.ts'
 
 // 読み上げ層。既定はブラウザ標準の声。内蔵の声(piper-plus + つくよみちゃん、#82)を有効にして
 // 準備ができているときだけ内蔵の声で読み、それ以外(未取得・取得中・失敗)は標準の声で続ける。
@@ -15,13 +16,14 @@ export class SpeechManager {
   private pendingVoiceName: string | null = null
   // Session ID to discard stale onend callbacks after cancel()
   private queueSessionId = 0
-  private builtin = getBuiltinVoice()
+  private builtin: BuiltinVoice
   // 標準の声に落ちていることを、すでに伝えたか(内蔵の声が準備できたらリセットする)
   private fallbackNoticed = false
   // 合成待ちが長いと伝えている間は true(音が出たら標準の声の案内を止める)
   private slowNoticeSpoken = false
 
-  constructor() {
+  constructor(builtin: BuiltinVoice = getBuiltinVoice()) {
+    this.builtin = builtin
     this.synthesis = window.speechSynthesis
     this.loadVoices()
     this.builtin.announce = (text) =>
@@ -33,6 +35,8 @@ export class SpeechManager {
       if (state.kind !== lastKind && (state.kind === 'ready' || state.kind === 'off' || state.kind === 'fetching')) {
         this.fallbackNoticed = false
       }
+      // 失敗の案内(「標準の声で読みます」)がすでに伝えているので、最初の読み上げで同じことを重ねない
+      if (state.kind === 'failed' && lastKind !== 'failed' && lastKind !== 'ready') this.fallbackNoticed = true
       lastKind = state.kind
     })
   }
@@ -61,12 +65,16 @@ export class SpeechManager {
           this.synthesis.cancel()
         }
       },
-      onFailure: (failedTexts) => {
+      onFailure: (failedTexts, error) => {
         // 合成・再生に失敗したら、その文と残りを標準の声で続ける
         this.slowNoticeSpoken = false
-        this.builtin.markFailed()
-        const notice = !this.fallbackNoticed
-        this.fallbackNoticed = true
+        const blocked = (error as { name?: string } | null)?.name === 'AudioBlockedError'
+        // 出力が使えないだけ(操作の前など)なら、内蔵の声は失敗にせず、次の操作でやり直す
+        const notice = !blocked && !this.fallbackNoticed
+        if (!blocked) {
+          this.fallbackNoticed = true
+          this.builtin.markFailed()
+        }
         this.speakQueueStandard(failedTexts, rate, pitch, volume, notice)
       },
     })
@@ -81,7 +89,7 @@ export class SpeechManager {
   private speakQueueStandard(texts: string[], rate: number, pitch: number, volume: number, notice: boolean) {
     const sessionId = ++this.queueSessionId
     this.synthesis.cancel()
-    if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, 1, 1, 1))
+    if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
 
     const speakNext = (index: number) => {
       if (this.queueSessionId !== sessionId) return // stale chain after cancel()
@@ -154,6 +162,8 @@ export class SpeechManager {
       interrupt = true
     } = options || {}
 
+    // 内蔵の声の音声出力は、操作の直後の同期処理で作って再開する(合成の完了後では自動再生の制限に掛かる)
+    this.builtin.prepareAudio()
     const route = this.route()
     if (route.builtin) {
       this.playBuiltin([text], rate, pitch, volume, interrupt)
@@ -164,7 +174,7 @@ export class SpeechManager {
     if (interrupt) {
       this.synthesis.cancel()
     }
-    if (route.notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, 1, 1, 1))
+    if (route.notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
 
     const utterance = this.createUtterance(text, rate, pitch, volume)
     this.synthesis.speak(utterance)
@@ -177,6 +187,7 @@ export class SpeechManager {
   }) {
     if (texts.length === 0) return
     const { rate = this.defaultRate, pitch = this.defaultPitch, volume = this.defaultVolume } = options || {}
+    this.builtin.prepareAudio()
     const route = this.route()
     if (route.builtin) {
       this.playBuiltin(texts, rate, pitch, volume, true)

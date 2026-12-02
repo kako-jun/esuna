@@ -22,7 +22,7 @@ const TABS = [
   { id: 'setup', label: '使用準備' },
   { id: 'voice', label: '音声' },
   { id: 'about', label: 'このアプリ' },
-  { id: 'credits', label: 'このアプリについて' },
+  { id: 'credits', label: 'クレジット' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -135,7 +135,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           <InstallSection />
         </Show>
         <Show when={tab() === 'voice'}>
-          <VoiceSection />
+          <VoiceSection onShowCredits={() => selectTab('credits')} />
         </Show>
         <Show when={tab() === 'credits'}>
           <AboutSection />

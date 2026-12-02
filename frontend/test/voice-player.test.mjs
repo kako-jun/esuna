@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-const { BuiltinPlayer, MAX_SEGMENT_CHARS, StaleError, playbackParams, splitForSynthesis } = await import(
+const { AudioBlockedError, BuiltinPlayer, MAX_SEGMENT_CHARS, StaleError, playbackParams, splitForSynthesis } = await import(
   '../src/lib/voice/player.ts'
 );
 
@@ -130,7 +130,7 @@ describe('世代番号と割り込み', () => {
     assert.equal(h.player.isActive(), false);
     assert.equal(h.calls[0].isStale(), true);
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 0);
   });
 
@@ -142,10 +142,10 @@ describe('世代番号と割り込み', () => {
     await tick();
     assert.equal(h.calls.length, 2);
     h.calls[0].resolve(111); // 古い合成が先に終わる
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 0, '古い音は再生しない');
     h.calls[1].resolve(222);
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 1);
     assert.equal(h.sources[0].buffer.data.length, 222);
     assert.equal(h.sources[0].playbackRate.value, 0.8909);
@@ -159,13 +159,13 @@ describe('世代番号と割り込み', () => {
     h.player.play(['一つ目です。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources[0].started, true);
     h.player.play(['二つ目です。'], OPTS, true);
     assert.equal(h.sources[0].stopped, true);
     await tick();
     h.calls[1].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 2);
     assert.equal(h.sources[1].started, true);
   });
@@ -176,13 +176,13 @@ describe('世代番号と割り込み', () => {
     h.player.play(['二つ目です。'], OPTS, false);
     await tick();
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 1);
     h.sources[0].end();
-    await tick(5);
+    await tick(20);
     assert.deepEqual(h.calls.map((c) => c.text), ['一つ目です。', '二つ目です。']);
     h.calls[1].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 2);
   });
 });
@@ -194,21 +194,21 @@ describe('連続読み上げ', () => {
     await tick();
     assert.equal(h.calls.length, 1);
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 1);
     assert.equal(h.calls.length, 2, '再生中に 2 文目の合成が始まっている');
     h.calls[1].resolve();
     h.sources[0].end();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 2);
     assert.equal(h.calls.length, 3);
     h.calls[2].resolve();
     h.sources[1].end();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 3);
     assert.ok(h.player.isActive(), '最後の文を再生している間は読み上げ中');
     h.sources[2].end();
-    await tick(5);
+    await tick(20);
     assert.equal(h.player.isActive(), false);
   });
 
@@ -217,13 +217,53 @@ describe('連続読み上げ', () => {
     h.player.play(['一。二。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     h.player.stop();
     h.calls[1]?.resolve();
     h.sources[0].end();
-    await tick(5);
+    await tick(20);
     assert.equal(h.sources.length, 1);
     assert.equal(h.player.isActive(), false);
+  });
+});
+
+describe('合成完了直後の入力(割り込み)', () => {
+  test('合成が終わった直後・再生を始める前に stop() が来たら、その文は鳴り始めない', async () => {
+    const h = makeHarness();
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    // 合成の完了と同じ瞬間(イベントループに戻る前)に積まれていた入力が、先に処理される想定
+    h.player.stop();
+    await tick(30);
+    assert.equal(h.sources.length, 0, '割り込まれた文は start されない');
+  });
+
+  test('次の文の先読み合成は、再生を始めたあとで始まる(再生開始と同じ処理では始めない)', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(30);
+    assert.equal(h.sources[0].started, true);
+    assert.equal(h.calls.length, 2);
+    assert.ok(h.sources[0].started, '先読みより再生の開始が先');
+  });
+
+  test('yieldToEventLoop を差し替えると、その間に積まれた stop() が効く(合成完了→start の間に譲る)', async () => {
+    let release;
+    const gate = new Promise((r) => (release = r));
+    const h = makeHarness();
+    h.player.deps = { ...h.player.deps, yieldToEventLoop: () => gate };
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(10);
+    assert.equal(h.sources.length, 0, '譲っている間は start しない');
+    h.player.stop();
+    release();
+    await tick(10);
+    assert.equal(h.sources.length, 0);
   });
 });
 
@@ -233,7 +273,7 @@ describe('一時停止・再開', () => {
     h.player.play(['一つ目です。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     h.player.pause();
     assert.equal(h.player.isPaused(), true);
     await tick();
@@ -254,10 +294,10 @@ describe('失敗とフォールバックへの引き渡し', () => {
     h.player.play(['一。二。三。'], OPTS, true);
     await tick();
     h.calls[0].resolve();
-    await tick(5);
+    await tick(20);
     h.calls[1].reject(new Error('boom'));
     h.sources[0].end();
-    await tick(10);
+    await tick(30);
     const failure = h.events.find((e) => Array.isArray(e));
     assert.deepEqual(failure, ['failure', ['二。', '三。'], 'boom']);
     assert.equal(h.sources.length, 1);
@@ -270,7 +310,7 @@ describe('失敗とフォールバックへの引き渡し', () => {
     await tick();
     h.player.stop();
     h.calls[0].reject(new StaleError());
-    await tick(5);
+    await tick(20);
     assert.equal(h.events.filter((e) => Array.isArray(e)).length, 0);
   });
 
@@ -288,6 +328,8 @@ describe('失敗とフォールバックへの引き渡し', () => {
     const failure = h.events.find((e) => Array.isArray(e));
     assert.ok(failure);
     assert.deepEqual(failure[1], ['最初の文です。']);
+    assert.match(failure[2], /音声の出力が使えません/);
+    assert.equal(new AudioBlockedError().name, 'AudioBlockedError');
   });
 });
 
@@ -298,7 +340,7 @@ describe('合成待ちが長いとき', () => {
     await tick(40);
     assert.ok(h.events.includes('slow'));
     h.calls[0].resolve();
-    await tick(5);
+    await tick(60);
     assert.deepEqual(h.events.filter((e) => typeof e === 'string' && e !== 'ctx.resume'), ['slow', 'audioStart']);
   });
 

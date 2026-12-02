@@ -1,6 +1,8 @@
-// 「このアプリについて」に出すクレジット・禁止事項・第三者ライセンスの文面。
+// 「クレジット」タブに出すクレジット・禁止事項・第三者ライセンスの文面。
 // 正本は #77 の記録。つくよみちゃんのクレジットは、公式のテンプレート 1(クレジット表記必須版)の逐語
 // (https://tyc.rei-yumesaki.net/wp-content/uploads/tsukuyomi-chan_credit_template1.html)。
+// テンプレートの注記に従い、つくよみちゃん以外の声(ブラウザ標準の声など)も選べるので、禁止事項には
+// 「つくよみちゃんの声質を使用する場合は」の条件を付ける。
 // 使っていない素材の行(UTAU 音源・イラスト・寄せ集め)と、キャラクターデザインを使わない場合に省略できる
 // 公式サイトの行は載せない。README の「クレジット」節にも同じ文面を置く。
 // 声を足すときは、その声の規約を確認し、ここにクレジットと禁止事項を足す。
@@ -14,23 +16,30 @@ export const TSUKUYOMI_CORPUS = {
 } as const
 
 /** 出力した音声の使い方の禁止事項(テンプレート 1 の逐語。ソフト名の行だけ Esuna に合わせる) */
-export const TSUKUYOMI_PROHIBITIONS_LEAD = '出力した音声を次の目的で使用することを禁止します。'
+/** Esuna はブラウザ標準の声も選べるので、公式の注記どおり「つくよみちゃんの声質を使用する場合は」の条件を付ける */
+export const TSUKUYOMI_PROHIBITIONS_LEAD =
+  'つくよみちゃんの声質を使用する場合は、出力した音声を次の目的で使用することを禁止します。'
 
 export const TSUKUYOMI_PROHIBITIONS = [
   '人を批判・攻撃すること。（「批判・攻撃」の定義は、つくよみちゃんキャラクターライセンス https://tyc.rei-yumesaki.net/about/terms/#condition3 に準じます）',
   '特定の政治的立場・宗教・思想への賛同または反対を呼びかけること。',
   '刺激の強い表現をゾーニングなしで公開すること。',
   '他者に対して二次利用を許可する形で公開すること。（出力した音声を素材として配布・販売する、出力した音声を用いて新たな音声合成ソフト類を作り他者に使用させるなど、つくよみちゃん（CV.夢前黎）の声質を他者が利用できるようにする行為全般を含みます）',
-  'Esuna 本体の利用規約（このページの禁止事項）に違反すること。',
+  'Esuna 本体の利用規約（下の「Esuna の禁止事項」）に違反すること。',
 ] as const
 
-/** Esuna 側の禁止事項(モデルを抽出・再利用させない。#77 の判断) */
-export const APP_PROHIBITIONS_LEAD = 'Esuna では、次のことも禁止します。'
+/** Esuna 側の禁止事項(モデルを抽出・再利用させない。#77 の判断)。Esuna に独立した利用規約はないので、この一覧が Esuna 本体の利用規約にあたる */
+export const APP_PROHIBITIONS_TITLE = 'Esuna の禁止事項'
+export const APP_PROHIBITIONS_LEAD = 'Esuna では、次のことを禁止します。'
 
 export const APP_PROHIBITIONS = [
   '内蔵の声のモデル本体や音声データを、端末内のデータやダウンロード元から抽出し、再利用すること。',
   '内蔵の声のモデル本体や音声データを、他のソフトウェアに流用すること。',
 ] as const
+
+/** 【クレジット表記について】(テンプレート 1 の逐語の導入文) */
+export const CREDIT_NOTATION_TITLE = 'クレジット表記について'
+export const CREDIT_NOTATION_LEAD = 'ご利用の際には、次のようにクレジット表記をお願いいたします。'
 
 /** クレジット表記(テンプレート 1 の指定)。モデルを作った Piper Plus 側の表記も併記する */
 export const CREDIT_LINES = ['Esuna:つくよみちゃん', 'Piper Plus:つくよみちゃん'] as const

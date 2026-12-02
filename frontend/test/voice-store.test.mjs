@@ -9,9 +9,9 @@ const BASE = 'http://assets.test';
 const sha = (buf) => createHash('sha256').update(buf).digest('hex');
 
 /** 小さな偽の資産で作ったマニフェスト(声は 2 つ) */
-function makeWorld(cacheVersion = 1) {
+function makeWorld(engineVersion = 1) {
   const files = {
-    'engine/v1/a.wasm': Buffer.from('engine-wasm-bytes'),
+    [`engine/v${engineVersion}/a.wasm`]: Buffer.from(`engine-wasm-bytes-v${engineVersion}`),
     'engine/v1/b.mjs': Buffer.from('engine-js'),
     'voices/one/v1/model.onnx': Buffer.from('model-one-bytes'),
     'voices/one/v1/model.onnx.json': Buffer.from('{"one":1}'),
@@ -29,8 +29,7 @@ function makeWorld(cacheVersion = 1) {
     assets: [asset(`voices/${id}/v1/model.onnx`), asset(`voices/${id}/v1/model.onnx.json`)],
   });
   const manifest = {
-    cacheVersion,
-    engine: [asset('engine/v1/a.wasm'), asset('engine/v1/b.mjs')],
+    engine: [asset(`engine/v${engineVersion}/a.wasm`), asset('engine/v1/b.mjs')],
     voices: [voice('one'), voice('two')],
   };
   return { files, manifest };
@@ -94,7 +93,7 @@ describe('端末内への取得と保持', () => {
       requested.sort(),
       assetsFor(world.manifest, 'one').map((a) => assetUrl(BASE, a)).sort(),
     );
-    assert.deepEqual(await caches.keys(), ['esuna-voice-v1'], 'キャッシュ名にバージョンが入る');
+    assert.deepEqual(await caches.keys(), ['esuna-voice-v1'], 'キャッシュ名は保存形式のバージョン');
   });
 
   test('進捗は取得済みのバイト数で増え、最後は合計に達する', async () => {
@@ -119,7 +118,7 @@ describe('端末内への取得と保持', () => {
   test('SHA-256 が合わない資産は保存せず、取得を失敗にする', async () => {
     const world = makeWorld();
     const caches = makeCaches();
-    const tampered = { ...world.files, 'engine/v1/a.wasm': Buffer.from('engine-wasm-BYTES') };
+    const tampered = { ...world.files, 'engine/v1/a.wasm': Buffer.from('engine-wasm-bytes-vX') };
     const { deps } = makeDeps({ ...world, files: tampered }, caches);
     await assert.rejects(() => store.install(deps, 'one'), (e) => e.name === 'IntegrityError' && /SHA-256/.test(e.message));
     assert.equal(await store.isComplete(deps, 'one'), false);
@@ -128,7 +127,7 @@ describe('端末内への取得と保持', () => {
   });
 
   test('サイズが合わない資産(短い・長い)は保存しない', async () => {
-    for (const bad of [Buffer.from('short'), Buffer.from('engine-wasm-bytes-and-more-and-more')]) {
+    for (const bad of [Buffer.from('short'), Buffer.from('engine-wasm-bytes-v1-and-more-and-more')]) {
       const world = makeWorld();
       const { deps } = makeDeps({ ...world, files: { ...world.files, 'engine/v1/a.wasm': bad } }, makeCaches());
       await assert.rejects(() => store.install(deps, 'one'), (e) => e.name === 'IntegrityError');
@@ -175,30 +174,78 @@ describe('端末内への取得と保持', () => {
 });
 
 describe('版の切り替えと削除', () => {
-  test('新しい版が全部そろうまで旧版は残り、そろったら旧版を削除する', async () => {
+  test('版が上がると、変わった資産だけ取り直し、そろうまで旧版を使い続け、そろったら旧版を消す', async () => {
     const caches = makeCaches();
     const v1 = makeWorld(1);
     await store.install(makeDeps(v1, caches).deps, 'one');
-    assert.deepEqual(await caches.keys(), ['esuna-voice-v1']);
+    assert.equal((await store.resolveUsable(makeDeps(v1, caches).deps, 'one')).kind, 'current');
 
-    // v2 の取得が途中で失敗する → 旧版 v1 は残る
+    // エンジンの資産 1 つだけが新しい版になる
     const v2 = makeWorld(2);
     let broken = true;
-    const failing = makeDeps(v2, caches, {
+    const requested = [];
+    const upgrading = makeDeps(v2, caches, {
       fetch: async (url) => {
+        requested.push(url);
         const path = url.slice(BASE.length + 1);
-        if (path === 'voices/one/v1/model.onnx.json' && broken) return new Response('', { status: 500 });
+        if (path === 'engine/v2/a.wasm' && broken) return new Response('', { status: 500 });
         return new Response(v2.files[path]);
       },
     });
-    await assert.rejects(() => store.install(failing.deps, 'one'));
-    assert.ok((await caches.keys()).includes('esuna-voice-v1'), '切り替え前の失敗では旧版が残る');
-    assert.equal(await store.isComplete(makeDeps(v1, caches).deps, 'one'), true);
+    assert.equal(await store.isComplete(upgrading.deps, 'one'), false);
+    const before = await store.resolveUsable(upgrading.deps, 'one');
+    assert.equal(before.kind, 'previous', '新版が未取得でも、旧版の資産で使い続けられる');
+    assert.ok(before.assets.some((a) => a.path === 'engine/v1/a.wasm'));
+
+    // 取得に失敗しても、旧版は使い続けられる
+    await assert.rejects(() => store.install(upgrading.deps, 'one'));
+    assert.equal((await store.resolveUsable(upgrading.deps, 'one')).kind, 'previous');
 
     broken = false;
-    await store.install(failing.deps, 'one');
-    assert.deepEqual(await caches.keys(), ['esuna-voice-v2'], 'そろったら旧版を削除');
-    assert.equal(await store.isComplete(failing.deps, 'one'), true);
+    requested.length = 0;
+    await store.install(upgrading.deps, 'one');
+    assert.deepEqual(requested.map((u) => u.slice(BASE.length + 1)), ['engine/v2/a.wasm'], '変わった資産だけ取り直す');
+    assert.equal((await store.resolveUsable(upgrading.deps, 'one')).kind, 'current');
+    const cache = await caches.open('esuna-voice-v1');
+    assert.equal(await cache.match(`${BASE}/engine/v1/a.wasm`), undefined, '旧版の資産を削除');
+    assert.deepEqual(await caches.keys(), ['esuna-voice-v1']);
+  });
+
+  test('スナップショットが無い・壊れているときは previous にならない', async () => {
+    const caches = makeCaches();
+    const v1 = makeWorld(1);
+    await store.install(makeDeps(v1, caches).deps, 'one');
+    const cache = await caches.open('esuna-voice-v1');
+    await cache.put(`${BASE}/__installed.json`, new Response('{broken'));
+    const v2 = makeWorld(2);
+    assert.equal(await store.resolveUsable(makeDeps(v2, caches).deps, 'one'), null);
+    assert.equal(await store.readInstalled(makeDeps(v2, caches).deps), null);
+  });
+
+  test('途中で失敗して取り残した資産も、容量には含め、削除で消せる', async () => {
+    const caches = makeCaches();
+    const world = makeWorld(1);
+    let calls = 0;
+    const { deps } = makeDeps(world, caches, {
+      fetch: async (url) => {
+        const path = url.slice(BASE.length + 1);
+        if (++calls > 2) return new Response('', { status: 503 });
+        return new Response(world.files[path]);
+      },
+    });
+    await assert.rejects(() => store.install(deps, 'one'));
+    const got = world.manifest.engine[0].bytes + world.manifest.engine[1].bytes;
+    assert.equal(await store.storedBytes(deps), got, '取得済みの 2 つ分(スナップショットは数えない)');
+    await store.deleteAll(deps);
+    assert.equal(await store.storedBytes(deps), 0);
+  });
+
+  test('旧形式の別名のキャッシュ(esuna-voice-v7 など)は、取得完了のときに削除する', async () => {
+    const caches = makeCaches();
+    await caches.open('esuna-voice-v7');
+    const { deps } = makeDeps(makeWorld(1), caches);
+    await store.install(deps, 'one');
+    assert.deepEqual(await caches.keys(), ['esuna-voice-v1']);
   });
 
   test('声を切り替えると、選ばなかった声の資産は端末から消える', async () => {
@@ -211,7 +258,7 @@ describe('版の切り替えと削除', () => {
     assert.equal(await store.isComplete(deps, 'one'), false);
   });
 
-  test('端末内のデータの量は、そろっている資産のサイズで数える', async () => {
+  test('端末内のデータの量は、保存した資産のサイズで数える', async () => {
     const world = makeWorld();
     const { deps } = makeDeps(world, makeCaches());
     assert.equal(await store.storedBytes(deps), 0);
@@ -234,9 +281,10 @@ describe('版の切り替えと削除', () => {
   test('readAssets は、そろっていなければ失敗し、そろっていれば path をキーに返す', async () => {
     const world = makeWorld();
     const { deps } = makeDeps(world, makeCaches());
-    await assert.rejects(() => store.readAssets(deps, 'one'));
+    const assets = assetsFor(world.manifest, 'one');
+    await assert.rejects(() => store.readAssets(deps, assets));
     await store.install(deps, 'one');
-    const files = await store.readAssets(deps, 'one');
+    const files = await store.readAssets(deps, assets);
     assert.equal(files.size, 4);
     assert.equal(await files.get('voices/one/v1/model.onnx.json').text(), '{"one":1}');
   });

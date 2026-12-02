@@ -1,7 +1,7 @@
 // 内蔵の声のマニフェスト。アプリにビルド時に固定で持たせる(資産とアプリの組を食い違わせないため)。
-// 資産はバージョン付きの不変 URL に置く(#80)。ファイルを差し替えるときは path のバージョンを上げ、
-// サイズと SHA-256 を書き換え、cacheVersion を上げる。
-// 声を足すときは voices に 1 件足す。声ごとに、規約の確認(#77)と「このアプリについて」へのクレジット追記が要る。
+// 資産はバージョン付きの不変 URL に置く(#80)。ファイルを差し替えるときは、その資産の path のバージョンを
+// 上げ、サイズと SHA-256 を書き換える。端末内は資産ごと(URL とハッシュ)に持つので、変えた資産だけが取り直しになる。
+// 声を足すときは voices に 1 件足す。声ごとに、規約の確認(#77)と「クレジット」タブへのクレジット追記が要る。
 
 /** 取得元の既定のベース URL。VITE_VOICE_BASE_URL で差し替えられる(開発・検証はローカルの静的サーバー) */
 export const DEFAULT_VOICE_BASE_URL = 'https://voice.llll-ll.com'
@@ -31,10 +31,7 @@ export interface VoiceEntry {
   configPath: string
 }
 
-export interface VoiceManifest {
-  /** Cache API の名前に入れるバージョン。資産を差し替えたら上げる */
-  cacheVersion: number
-  /** 声に依存しない共通の資産(ONNX Runtime・辞書入りの音素化) */
+export interface VoiceManifest {  /** 声に依存しない共通の資産(ONNX Runtime・辞書入りの音素化) */
   engine: VoiceAsset[]
   voices: VoiceEntry[]
 }
@@ -46,7 +43,6 @@ export const ENGINE_PATHS = {
 } as const
 
 export const VOICE_MANIFEST: VoiceManifest = {
-  cacheVersion: 1,
   engine: [
     {
       path: ENGINE_PATHS.ortMjs,
@@ -118,11 +114,13 @@ export function totalBytes(assets: VoiceAsset[]): number {
   return assets.reduce((sum, asset) => sum + asset.bytes, 0)
 }
 
-/** 取得元のベース URL。環境変数で空や不正な値が来たら既定に戻す。末尾の / は除く */
+/** 取得元のベース URL。https のみ(開発用に、手元の 127.0.0.1・localhost だけ http も可)。空や不正な値は既定に戻す。末尾の / は除く */
 export function resolveBaseUrl(envValue: string | undefined): string {
   const value = (envValue ?? '').trim()
-  if (!/^https?:\/\/[^\s]+$/.test(value)) return DEFAULT_VOICE_BASE_URL
-  return value.replace(/\/+$/, '')
+  const ok =
+    /^https:\/\/[^\s/]+(\/[^\s]*)?$/.test(value) ||
+    /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?(\/[^\s]*)?$/.test(value)
+  return ok ? value.replace(/\/+$/, '') : DEFAULT_VOICE_BASE_URL
 }
 
 export function assetUrl(baseUrl: string, asset: { path: string }): string {
@@ -142,9 +140,6 @@ export function validateManifest(manifest: VoiceManifest): string[] {
     if (!/^[0-9a-f]{64}$/.test(asset.sha256)) problems.push(`${owner}: SHA-256 が不正: ${asset.path}`)
     if (!Number.isInteger(asset.bytes) || asset.bytes <= 0) problems.push(`${owner}: サイズが不正: ${asset.path}`)
     if (!asset.contentType) problems.push(`${owner}: contentType が空: ${asset.path}`)
-  }
-  if (!Number.isInteger(manifest.cacheVersion) || manifest.cacheVersion < 1) {
-    problems.push('cacheVersion が不正')
   }
   for (const asset of manifest.engine) check(asset, 'engine')
   const ids = new Set<string>()

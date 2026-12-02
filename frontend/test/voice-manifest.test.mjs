@@ -53,6 +53,9 @@ describe('声のマニフェスト', () => {
     assert.equal(resolveBaseUrl(undefined), DEFAULT_VOICE_BASE_URL);
     assert.equal(resolveBaseUrl(''), DEFAULT_VOICE_BASE_URL);
     assert.equal(resolveBaseUrl('ftp://x'), DEFAULT_VOICE_BASE_URL);
+    assert.equal(resolveBaseUrl('http://voice.example.com'), DEFAULT_VOICE_BASE_URL, '本番向けの http は使わない');
+    assert.equal(resolveBaseUrl('https://voice.example.com/a/'), 'https://voice.example.com/a');
+    assert.equal(resolveBaseUrl('http://localhost:5790'), 'http://localhost:5790');
     assert.equal(resolveBaseUrl('http://127.0.0.1:5790/'), 'http://127.0.0.1:5790');
     assert.equal(
       assetUrl('http://127.0.0.1:5790', { path: 'engine/v1/a.wasm' }),

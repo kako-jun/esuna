@@ -1,6 +1,9 @@
 import { For } from 'solid-js'
 import {
   APP_PROHIBITIONS,
+  APP_PROHIBITIONS_TITLE,
+  CREDIT_NOTATION_LEAD,
+  CREDIT_NOTATION_TITLE,
   APP_PROHIBITIONS_LEAD,
   CREDIT_LINES,
   THIRD_PARTY_LICENSES,
@@ -11,7 +14,7 @@ import {
 } from '../lib/voice/credits'
 
 /**
- * 「このアプリについて」タブ。つくよみちゃんのクレジット(テンプレート 1)・禁止事項・第三者ライセンス。
+ * 「クレジット」タブ。つくよみちゃんのクレジット(テンプレート 1)・禁止事項・第三者ライセンス。
  * 文字は小さく・薄くしない(規約で、読みづらい表示は禁止されている)。
  */
 export default function AboutSection() {
@@ -27,6 +30,8 @@ export default function AboutSection() {
             {TSUKUYOMI_CORPUS.url}
           </a>
         </p>
+        <h3>{CREDIT_NOTATION_TITLE}</h3>
+        <p>{CREDIT_NOTATION_LEAD}</p>
         <p class="credit-lines">
           <For each={CREDIT_LINES}>
             {(line) => (
@@ -45,6 +50,7 @@ export default function AboutSection() {
         <ul class="credit-list">
           <For each={TSUKUYOMI_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
         </ul>
+        <h3>{APP_PROHIBITIONS_TITLE}</h3>
         <p>{APP_PROHIBITIONS_LEAD}</p>
         <ul class="credit-list">
           <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>

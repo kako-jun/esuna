@@ -3,7 +3,7 @@
  * 設定の永続化を担当
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 // 設定のインターフェース
 export interface AppSettings {

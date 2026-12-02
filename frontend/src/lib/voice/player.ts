@@ -48,6 +48,8 @@ export interface PlayerDeps {
   onAudioStart?: () => void
   /** 失敗した文と、まだ読んでいない残りの文 */
   onFailure?: (texts: string[], error: unknown) => void
+  /** 合成の完了後・再生の開始前などで、イベントループへ 1 回戻る(待っている入力を先に処理させる)。省略時は setTimeout(0) */
+  yieldToEventLoop?: () => Promise<void>
   slowMs?: number
   /** AudioContext が動かない(ユーザー操作の前など)と判断するまでの時間 */
   resumeTimeoutMs?: number
@@ -65,6 +67,14 @@ interface Segment {
   text: string
   options: PlayOptions
   audio?: Promise<SynthesizedAudio>
+}
+
+/** 音声の出力が使えない(ユーザー操作の前で AudioContext が動かないなど)。恒久の失敗ではなく、次の操作で再試行できる */
+export class AudioBlockedError extends Error {
+  constructor() {
+    super('音声の出力が使えません')
+    this.name = 'AudioBlockedError'
+  }
 }
 
 export class StaleError extends Error {
@@ -254,12 +264,20 @@ export class BuiltinPlayer {
         }
         if (slowTimer) clearTimeout(slowTimer)
         if (generation !== this.generation) return
-        // 次の文を、この文の再生中に先読みして合成する
-        const next = this.queue[0]
-        if (next) this.ensureAudio(next, generation)
+        // 合成の完了直後に鳴らし始めず、いちどイベントループへ戻る。合成の間に積まれた入力
+        // (停止・割り込み)を先に処理させ、割り込まれた文が鳴り始めないようにする
+        await this.yieldNow()
+        if (generation !== this.generation) return
         if (slowCalled) this.deps.onAudioStart?.()
+        const playing = this.playBuffer(audio, segment.options, generation)
+        // 次の文の先読み合成は、再生を始めたあと、もういちど戻ってから始める(合成が入力の処理を塞ぐ前に)
+        void this.yieldNow().then(() => {
+          if (generation !== this.generation) return
+          const next = this.queue[0]
+          if (next) this.ensureAudio(next, generation)
+        })
         try {
-          await this.playBuffer(audio, segment.options, generation)
+          await playing
         } catch (error) {
           if (generation !== this.generation) return
           this.fail([segment.text, ...this.queue.map((s) => s.text)], error, generation)
@@ -272,6 +290,10 @@ export class BuiltinPlayer {
         if (this.queue.length === 0) this.active = false
       }
     }
+  }
+
+  private yieldNow(): Promise<void> {
+    return this.deps.yieldToEventLoop ? this.deps.yieldToEventLoop() : new Promise((resolve) => setTimeout(resolve, 0))
   }
 
   private fail(texts: string[], error: unknown, generation: number): void {
@@ -291,7 +313,7 @@ export class BuiltinPlayer {
         new Promise<void>((resolve) => setTimeout(resolve, timeout)),
       ])
       if (generation !== this.generation) return
-      if ((ctx.state as string) !== 'running') throw new Error('音声の出力が使えません')
+      if ((ctx.state as string) !== 'running') throw new AudioBlockedError()
     }
     const { playbackRate } = playbackParams(options)
     const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate)

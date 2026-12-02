@@ -4,11 +4,16 @@ import { VOICE_MANIFEST, assetsFor, totalBytes } from '../lib/voice/manifest'
 import { formatBytes, statusText } from '../lib/voice/voice-state'
 import type { VoiceState } from '../lib/voice/voice-state'
 
+interface VoiceSectionProps {
+  /** 「クレジット」タブへ移る */
+  onShowCredits: () => void
+}
+
 /**
  * 「音声」タブ。内蔵の声(piper-plus)の有効/無効、端末内データの容量と削除。
  * 取得中・準備中・失敗は、声(SpeechManager の案内)と、ここの短い状態表示で伝える。
  */
-export default function VoiceSection() {
+export default function VoiceSection(props: VoiceSectionProps) {
   const voice = getBuiltinVoice()
   const [state, setState] = createSignal<VoiceState>(voice.getState())
   const [stored, setStored] = createSignal<number | null>(null)
@@ -28,13 +33,19 @@ export default function VoiceSection() {
       voice.subscribe((next) => {
         setState(next)
         setPersisted(voice.persisted)
-        if (next.kind !== 'fetching') refreshStored()
+        if (next.kind !== 'fetching' && !(next.kind === 'ready' && next.updating)) refreshStored()
       }),
     )
   })
 
-  const busy = () => state().kind === 'fetching' || state().kind === 'loading'
-  const enabled = () => state().kind !== 'off'
+  const kind = () => state().kind
+  // 取得中・準備中は押せない。disabled にするとフォーカスが外れるので、aria-disabled で無効にする
+  const busy = () => kind() === 'fetching' || kind() === 'loading' || (state() as { updating?: unknown }).updating != null
+  const enabled = () => kind() !== 'off'
+  const outdated = () => {
+    const s = state()
+    return s.kind === 'ready' && s.outdated
+  }
 
   return (
     <div class="caregiver-item voice-section">
@@ -51,44 +62,96 @@ export default function VoiceSection() {
               取得するデータ: {formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}
             </p>
             <p class="voice-credit">{entry.creditLine}</p>
-            <button
-              type="button"
-              class="caregiver-button voice-toggle"
-              aria-pressed={enabled()}
-              disabled={busy()}
-              onClick={() => {
-                if (enabled()) voice.disable()
-                else void voice.enable(entry.id)
-              }}
-            >
-              {enabled() ? '内蔵の声を使わない' : '内蔵の声を使う'}
+            <p class="voice-credit-note">
+              クレジットと禁止事項の全文は「クレジット」タブにあります。
+            </p>
+            <button type="button" class="caregiver-button voice-credits-link" onClick={props.onShowCredits}>
+              クレジットを見る
             </button>
+            <div class="voice-actions">
+              <Show
+                when={kind() !== 'failed'}
+                fallback={
+                  <button
+                    type="button"
+                    class="caregiver-button voice-toggle"
+                    onClick={() => void voice.enable(entry.id)}
+                  >
+                    もう一度取得する
+                  </button>
+                }
+              >
+                <button
+                  type="button"
+                  class="caregiver-button voice-toggle"
+                  aria-disabled={busy()}
+                  onClick={() => {
+                    if (busy()) return
+                    if (enabled()) voice.disable()
+                    else void voice.enable(entry.id)
+                  }}
+                >
+                  {enabled() ? '内蔵の声を使わない' : '内蔵の声を使う'}
+                </button>
+              </Show>
+              <Show when={kind() === 'failed'}>
+                <button type="button" class="caregiver-button voice-disable" onClick={() => voice.disable()}>
+                  内蔵の声を使わない
+                </button>
+              </Show>
+              <Show when={outdated()}>
+                <button
+                  type="button"
+                  class="caregiver-button voice-update"
+                  aria-disabled={busy()}
+                  onClick={() => {
+                    if (!busy()) void voice.enable(entry.id)
+                  }}
+                >
+                  更新を取り直す
+                </button>
+              </Show>
+            </div>
           </div>
         )}
       </For>
       <p class="voice-status" role="status" aria-live="polite">
         状態: <span class="voice-status-text">{statusText(state())}</span>
       </p>
-      <Show when={state().kind === 'failed'}>
-        <p class="voice-failed">失敗したときは、標準の声で読み上げを続けます。もう一度試すには、いちど「使わない」にして、「使う」を押してください。</p>
+      <Show when={outdated()}>
+        <p class="voice-outdated">
+          更新があります。「更新を取り直す」を押すと取り直します。取り直すまでは、いまの声を使い続けます。
+        </p>
+      </Show>
+      <Show when={kind() === 'failed'}>
+        <p class="voice-failed">
+          失敗したときは、標準の声で読み上げを続けます。「もう一度取得する」で取り直せます。
+        </p>
       </Show>
       <dl class="app-facts">
         <div>
           <dt>端末内のデータ</dt>
-          <dd class="voice-stored">{stored() === null ? '確認中' : stored() === 0 ? 'なし' : formatBytes(stored()!)}</dd>
+          <dd class="voice-stored">
+            {stored() === null ? '確認中' : stored() === 0 ? 'なし' : formatBytes(stored()!)}
+          </dd>
         </div>
         <Show when={persisted() !== null}>
           <div>
             <dt>端末内の保持</dt>
-            <dd class="voice-persisted">{persisted() ? '消されにくい設定です' : '端末の空きが少ないと消えることがあります'}</dd>
+            <dd class="voice-persisted">
+              {persisted() ? '消されにくい設定です' : '端末の空きが少ないと消えることがあります'}
+            </dd>
           </div>
         </Show>
       </dl>
       <button
         type="button"
         class="caregiver-button voice-delete"
-        disabled={busy() || (stored() === 0 && !enabled())}
-        onClick={() => void voice.deleteData().then(refreshStored)}
+        aria-disabled={busy() || (stored() === 0 && !enabled())}
+        onClick={() => {
+          if (busy() || (stored() === 0 && !enabled())) return
+          void voice.deleteData().then(refreshStored)
+        }}
       >
         端末内のデータを削除
       </button>

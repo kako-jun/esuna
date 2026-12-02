@@ -542,7 +542,8 @@ body {
 
 /* 内蔵の声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
 .voice-section h2,
-.caregiver-credits h2 {
+.caregiver-credits h2,
+.caregiver-credits h3 {
   font-size: 1.125rem;
 }
 
@@ -559,9 +560,15 @@ body {
   font-weight: 700;
 }
 
-.voice-section button:disabled {
+.voice-section button[aria-disabled='true'] {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+.voice-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .caregiver-credits {
@@ -601,7 +608,7 @@ body {
 .license-text {
   margin-top: 8px;
   font: inherit;
-  font-size: 0.875rem;
+  font-size: 1rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }

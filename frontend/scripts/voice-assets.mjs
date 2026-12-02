@@ -98,7 +98,7 @@ const serve = (dir, port) => {
         'access-control-allow-origin': '*',
         'cache-control': 'public, max-age=31536000, immutable',
       }
-      if (!file.startsWith(dir) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
+      if (!file.startsWith(dir + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
         res.writeHead(404, cors)
         return res.end('not found')
       }

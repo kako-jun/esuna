@@ -1,0 +1,139 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+// SpeechManager が使うブラウザの API の偽物
+const spoken = [];
+let cancels = 0;
+globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+globalThis.window = {
+  speechSynthesis: {
+    onvoiceschanged: null,
+    getVoices: () => [{ lang: 'ja-JP', name: 'ja' }],
+    speak: (u) => spoken.push({ text: u.text, rate: u.rate, volume: u.volume }),
+    cancel: () => { cancels++; },
+    pause() {}, resume() {}, speaking: false, paused: false,
+  },
+};
+const { SpeechManager } = await import('../src/lib/speech.ts');
+
+function fakeBuiltin(initial) {
+  const b = {
+    state: initial,
+    listeners: new Set(),
+    announce: () => {},
+    prepared: 0,
+    played: [],
+    failed: 0,
+    handlers: null,
+    getState() { return this.state; },
+    subscribe(l) { this.listeners.add(l); return () => this.listeners.delete(l); },
+    set(s) { this.state = s; for (const l of this.listeners) l(s); },
+    prepareAudio() { this.prepared++; },
+    markFailed() { this.failed++; this.set({ kind: 'failed', reason: 'error' }); },
+    player: {
+      setHandlers(h) { b.handlers = h; },
+      play(texts, o, interrupt) { b.played.push({ texts, o, interrupt }); },
+      stop() { b.stopped = (b.stopped ?? 0) + 1; },
+      pause() {}, resume() {}, isActive: () => false, isPaused: () => false,
+    },
+  };
+  return b;
+}
+const READY = { kind: 'ready', outdated: false, updating: null };
+const reset = () => { spoken.length = 0; cancels = 0; };
+
+describe('SpeechManager の経路選択', () => {
+  test('使っていないときは標準の声。案内は付けない', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'off' });
+    new SpeechManager(b).speak('こんにちは');
+    assert.deepEqual(spoken.map((s) => s.text), ['こんにちは']);
+    assert.equal(b.played.length, 0);
+  });
+
+  test('ready なら内蔵の声で再生し、操作の中で音声出力を準備する', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    new SpeechManager(b).speak('こんにちは');
+    assert.equal(b.played.length, 1);
+    assert.equal(spoken.length, 0);
+    assert.equal(b.prepared, 1);
+  });
+
+  test('取得中は標準の声で読み、「標準の声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    const m = new SpeechManager(b);
+    m.speak('一', { rate: 1.5, volume: 0.4 });
+    m.speak('二');
+    const texts = spoken.map((s) => s.text);
+    assert.deepEqual(texts, ['標準の声で読んでいます', '一', '二']);
+    assert.equal(spoken[0].rate, 1.5);
+    assert.equal(spoken[0].volume, 0.4);
+  });
+
+  test('失敗(取得に失敗)の案内のあと、最初の読み上げで同じことを重ねない', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    const m = new SpeechManager(b);
+    b.set({ kind: 'failed', reason: 'error' });
+    m.speak('一');
+    assert.deepEqual(spoken.map((s) => s.text), ['一']);
+  });
+
+  test('内蔵の声の合成が失敗したら、案内は 1 回に一本化して標準の声で続ける', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    const m = new SpeechManager(b);
+    m.speakQueue(['一', '二']);
+    reset();
+    b.handlers.onFailure(['一', '二'], new Error('boom'));
+    assert.equal(b.failed, 1);
+    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一']);
+  });
+
+  test('出力が使えないだけ(AudioBlockedError)なら、内蔵の声は失敗にせず、案内も付けない', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    const m = new SpeechManager(b);
+    m.speak('一');
+    reset();
+    const e = new Error('音声の出力が使えません');
+    e.name = 'AudioBlockedError';
+    b.handlers.onFailure(['一'], e);
+    assert.equal(b.failed, 0);
+    assert.equal(b.state.kind, 'ready');
+    assert.deepEqual(spoken.map((s) => s.text), ['一']);
+  });
+
+  test('準備ができたあとに取得をやり直すと、次の切り替えはまた 1 回伝える', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    const m = new SpeechManager(b);
+    m.speak('一');
+    b.set(READY);
+    b.set({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    reset();
+    m.speak('二');
+    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '二']);
+  });
+
+  test('標準の声へ回るときは、内蔵の声の読み上げを止める。stop は両方止める', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'off' });
+    const m = new SpeechManager(b);
+    m.speak('一');
+    assert.ok(b.stopped >= 1);
+    const before = b.stopped;
+    m.stop();
+    assert.equal(b.stopped, before + 1);
+  });
+
+  test('内蔵の声が案内する文(更新など)は、標準の声で既定の速度で読む', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    new SpeechManager(b);
+    b.announce('更新があります');
+    assert.deepEqual(spoken.map((s) => s.text), ['更新があります']);
+  });
+});

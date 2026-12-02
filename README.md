@@ -92,25 +92,29 @@ cd backend && npm install && npm run dev
 
 ## Credits
 
-The built-in voice uses the free character voice data "つくよみちゃん" (Tsukuyomi-chan). The notice below follows the official credit template 1 (credit required version) and is also shown in the app (caregiver menu → "このアプリについて").
+The built-in voice uses the free character voice data "つくよみちゃん" (Tsukuyomi-chan). The notice below follows the official credit template 1 (credit required version) and is also shown in the app (caregiver menu → "クレジット").
 
 本ソフトウェアの音声合成には、フリー素材キャラクター「つくよみちゃん」（© Rei Yumesaki）が無料公開している音声データを使用しています。
 
 ■つくよみちゃんコーパス（CV.夢前黎）
 https://tyc.rei-yumesaki.net/material/corpus/
 
+**【クレジット表記について】** ご利用の際には、次のようにクレジット表記をお願いいたします。
+
 ■Esuna:つくよみちゃん
 ■Piper Plus:つくよみちゃん
 
-**【禁止事項】** 出力した音声を次の目的で使用することを禁止します。
+**【禁止事項】** つくよみちゃんの声質を使用する場合は、出力した音声を次の目的で使用することを禁止します。
 
 - 人を批判・攻撃すること。（「批判・攻撃」の定義は、つくよみちゃんキャラクターライセンス https://tyc.rei-yumesaki.net/about/terms/#condition3 に準じます）
 - 特定の政治的立場・宗教・思想への賛同または反対を呼びかけること。
 - 刺激の強い表現をゾーニングなしで公開すること。
 - 他者に対して二次利用を許可する形で公開すること。（出力した音声を素材として配布・販売する、出力した音声を用いて新たな音声合成ソフト類を作り他者に使用させるなど、つくよみちゃん（CV.夢前黎）の声質を他者が利用できるようにする行為全般を含みます）
-- Esuna 本体の利用規約（上記の禁止事項）に違反すること。
+- Esuna 本体の利用規約（下の「Esuna の禁止事項」）に違反すること。
 
-Esuna では、次のことも禁止します。
+**Esuna の禁止事項**（Esuna に独立した利用規約はなく、この一覧が本体の利用規約にあたります）
+
+Esuna では、次のことを禁止します。
 
 - 内蔵の声のモデル本体や音声データを、端末内のデータやダウンロード元から抽出し、再利用すること。
 - 内蔵の声のモデル本体や音声データを、他のソフトウェアに流用すること。
@@ -131,7 +135,7 @@ The voice model is `piper-plus-tsukuyomi-chan` by ayousanz ([Hugging Face](https
 
 ### Built-in voice assets (for operators)
 
-The speech engine and model (about 111 MB) are not part of the app build. They are served from `https://voice.llll-ll.com` (override with `VITE_VOICE_BASE_URL`). `cd frontend && node scripts/voice-assets.mjs --out <dir>` builds the asset layout, `--check <dir>` verifies it against the manifest, and `--serve <dir>` serves it locally with CORS for development. Details: [docs/speech-operation.md](./docs/speech-operation.md).
+The speech engine and model (about 111 MB) are not part of the app build. They are served from `https://voice.llll-ll.com` (override with `VITE_VOICE_BASE_URL`). `cd frontend && node scripts/voice-assets.mjs --out <dir>` builds the asset layout, `--check <dir>` verifies it against the manifest, and `--serve <dir>` serves it locally with CORS for development. `npm run build` also emits an `engine-*.js` Worker chunk (the synthesis engine, loaded only after the voice is enabled) and fails if any file in `dist` exceeds 25 MiB or is a `.wasm` / `.onnx`. Details: [docs/speech-operation.md](./docs/speech-operation.md).
 
 ## License
 
