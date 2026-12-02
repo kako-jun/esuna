@@ -8,6 +8,7 @@ const PLAYBACK_RATE = 0.8909;
 const CACHE_NAME = "tts-check-assets-v1";
 const LS_LOADS = "ttsCheck.loads";
 const LS_INFLIGHT = "ttsCheck.inflight";
+const LS_COUNT = "ttsCheck.loadCount"; // 読み込みの通し番号（履歴は直近10件しか残さないため別に数える）
 const LS_RUNS = "ttsCheck.runs"; // 合成・連続の記録（再読み込みやページ落ち後も残す）
 
 const SHORT_TEXT = "設定を開きます。";
@@ -105,7 +106,7 @@ function loadHistory() {
 const nativeFetch = window.fetch.bind(window);
 let cachePromise = null;
 function openCache() {
-  if (!("caches" in window)) {
+  if (!window.caches) {
     state.fetchStats.noCacheApi = true;
     return null;
   }
@@ -145,7 +146,7 @@ async function collectEnv() {
   e.deviceMemory = navigator.deviceMemory ?? null;
   e.cores = navigator.hardwareConcurrency ?? null;
   e.secure = window.isSecureContext;
-  e.cacheApi = "caches" in window;
+  e.cacheApi = !!window.caches;
   e.perfMemory = !!performance.memory;
   e.connection = safe(() => {
     const c = navigator.connection;
@@ -199,7 +200,8 @@ async function doLoad() {
   setBusy(true);
   const t0 = performance.now();
   const startedAt = new Date().toISOString();
-  const nth = loadHistory().length + 1;
+  const nth = (Number(safe(() => localStorage.getItem(LS_COUNT)) || 0) || 0) + 1;
+  safe(() => localStorage.setItem(LS_COUNT, String(nth)));
   state.fetchStats.cacheHit = 0;
   state.fetchStats.cacheMiss = 0;
   state.fetchStats.networkBytesByContentLength = 0;
@@ -361,7 +363,7 @@ async function runSequence(ev) {
   setBusy(true);
   const tapTs = ev.timeStamp;
   ensureAudio();
-  const rec = { sentences: SEQ_SENTENCES.length, items: [], heapBefore: heap(), gapsMs: [] };
+  const rec = { first: state.synthSinceLoad === 0, sentences: SEQ_SENTENCES.length, items: [], heapBefore: heap(), gapsMs: [] };
   try {
     mark("連続: 開始");
     const tStart = performance.now();
@@ -420,7 +422,7 @@ function buildReport() {
 
   const hist = loadHistory();
   L.push("");
-  L.push(`### 読み込み（この端末の累計 ${hist.length}回。再訪の比較用）`);
+  L.push(`### 読み込み（この端末の累計 ${hist.length ? hist[hist.length - 1].nth : 0}回、直近${hist.length}件を表示。再訪の比較用）`);
   if (!hist.length) L.push("まだ読み込んでいない");
   hist.forEach((r) => {
     if (!r.ok) {
@@ -476,7 +478,7 @@ function buildReport() {
     const rtfs = r.items.map((x) => x.rtf);
     const avg = rtfs.reduce((a, b) => a + b, 0) / rtfs.length;
     L.push(
-      `${i + 1}. ${r.sentences}文 合計${sec(r.totalMs)} / タップ→最初の再生 ${sec(r.tapToStartMs)} / RTF 平均${avg.toFixed(2)} 最大${Math.max(...rtfs).toFixed(2)}`,
+      `${i + 1}. ${r.first ? "【読み込み後の初回】" : ""}${r.sentences}文 合計${sec(r.totalMs)} / タップ→最初の再生 ${sec(r.tapToStartMs)} / RTF 平均${avg.toFixed(2)} 最大${Math.max(...rtfs).toFixed(2)}`,
     );
     L.push(`   文間の合成待ち(途切れ): ${r.gapsMs.map((g) => Math.round(g)).join(", ")}ms`);
     L.push(`   JSヒープ: 前 ${heapText(r.heapBefore)} → 後 ${heapText(r.heapAfter)}`);
@@ -514,9 +516,10 @@ async function clearAll() {
     safe(() => state.tts.dispose());
     state.tts = null;
   }
-  await caches?.delete(CACHE_NAME).catch(() => {});
+  if (window.caches) await window.caches.delete(CACHE_NAME).catch(() => {});
   cachePromise = null;
   localStorage.removeItem(LS_LOADS);
+  localStorage.removeItem(LS_COUNT);
   localStorage.removeItem(LS_RUNS);
   unmark();
   state.synths = [];

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 検証ページが使う資産を assets/ に集める（約112MB。git 管理しない）。
+# 検証ページが使う資産を assets/ に集める（無圧縮で約111.6MB（#79 の実測）。git 管理しない）。
 # 必要: node/npm, curl。Esuna 本体の node_modules とは無関係（一時ディレクトリで npm install する）。
 set -euo pipefail
 cd "$(dirname "$0")"

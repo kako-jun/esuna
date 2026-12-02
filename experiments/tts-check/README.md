@@ -28,26 +28,32 @@ Esuna 本体とは無関係の、静的な計測用ページ。Pixel などの�
 
 ```bash
 cd experiments/tts-check
-./setup-assets.sh            # assets/ に約107MBを集める（npm とモデルの取得。git 管理外）
-timeout 3600 python3 serve.py 8765   # 常駐するので timeout で包む。止めるときは PID を kill
+./setup-assets.sh                    # assets/ に集める（無圧縮で約111.6MB。npm とモデルの取得。git 管理外）
+timeout 3600 python3 serve.py 8765   # 既定は 127.0.0.1 のみ。常駐するので timeout で包み、終わったら止める
 ```
-
-PC の IP を調べる（例: `ipconfig getifaddr en0`）。
 
 ## 手順（Pixel 側）
 
-Cache API・ストレージ永続化は安全なコンテキスト（https または localhost）でしか使えない。`http://<PCのIP>:8765/` では動かないので、次のどれかで開く。
+Cache API・ストレージ永続化は安全なコンテキスト（https または localhost）でしか使えない。LAN の `http://<PCのIP>:8765/` では動かない。モデルと辞書（つくよみちゃんの音声資産）は公開 URL で配らない（トンネルは使わない）。
 
-1. **USB 接続 + adb（推奨）**: `adb reverse tcp:8765 tcp:8765` の後、Pixel の Chrome で `http://localhost:8765/` を開く（localhost は安全扱い）。
-2. **Chrome のフラグ**: Pixel の Chrome で `chrome://flags/#unsafely-treat-insecure-origin-as-secure` に `http://<PCのIP>:8765` を入れて有効化・再起動。同一 Wi-Fi で `http://<PCのIP>:8765/` を開く。
-3. **https のトンネル**: `cloudflared tunnel --url http://localhost:8765` で出る https の URL を開く（通信が外を経由するので、通信量・時間は実環境に近いが LAN より遅い）。
+1. **USB 接続 + adb（既定）**: PC で `adb reverse tcp:8765 tcp:8765` を実行し、Pixel の Chrome で `http://localhost:8765/` を開く（localhost は安全扱い）。
+2. **Chrome のフラグ（adb が使えないとき）**: PC で `python3 serve.py 8765 --lan` と起動し、Pixel の Chrome の `chrome://flags/#unsafely-treat-insecure-origin-as-secure` に `http://<PCのIP>:8765` を入れて有効化・再起動、同一 Wi-Fi で `http://<PCのIP>:8765/` を開く。PC の IP は `ipconfig getifaddr en0` など。
+
+キャッシュは**オリジン（`http://localhost:8765` と `http://<PCのIP>:8765` は別）ごと**に別。再訪の比較は、必ず同じ URL で開き直して測る。
+
+## 測定後の後始末
+
+- PC: サーバーを止める（`timeout` で自動終了するが、PID を kill してよい）。
+- PC: `adb reverse --remove tcp:8765`（または `adb reverse --remove-all`）。
+- Pixel: フラグを使った場合は `chrome://flags` の該当項目を Default に戻して再起動する。
+- Pixel: 不要なら画面の「キャッシュ・記録を消す」か、Chrome のサイト設定でデータを消す。
 
 ## 資産の取得元を変える（`?assets=`）
 
 既定は同じサーバーの `./assets`。別の場所に置いた場合は `index.html?assets=https://<ホスト>/<パス>` で指定する。配置は `assets/` の中身（`piper-plus/` `g2p/` `ort/` `model/`）をそのまま置く。別オリジンなら CORS（`Access-Control-Allow-Origin`）が必要。
 
 - **Cloudflare Pages の preview には置けない**: Pages は 1 ファイル 25MiB が上限で、辞書入り G2P WASM（約60MB）とモデル（約40MB）が超える（#80 参照）。
-- **R2 の r2.dev 公開 URL を使う手順**（開発・検証用。レート制限あり。本番は `voice.llll-ll.com` などのカスタムドメイン）:
+- **R2 の r2.dev 公開 URL を使う手順**（開発・検証用。モデルが公開 URL になるので、検証後はバケットの公開を止めるか削除する。レート制限あり。本番は `voice.llll-ll.com` などのカスタムドメイン）:
   1. R2 にバケットを作り、Public Development URL（r2.dev）を有効にする。
   2. バケットの CORS に、`GET` / `HEAD`、許可オリジン `*`（検証用）を設定する。
   3. `assets/` の中身をバケットにアップロードする（例: `wrangler r2 object put` か `rclone`）。`.wasm` は `application/wasm`、`.mjs` `.js` は `text/javascript` の Content-Type にする。
