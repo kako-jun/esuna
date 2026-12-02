@@ -12,6 +12,16 @@ import { spokenText } from '../lib/grid-guide';
 import { canBreakPhrases } from '../lib/phrase-break';
 import { applyCellFit, cellDisplayText, cellLayout } from '../lib/cell-display';
 import { fitCenterCell } from '../lib/phrase-fit';
+import {
+  commandFromKey,
+  anyGamepadConnected,
+  createGamepadPoller,
+  watchGamepads,
+  isActivatableTarget,
+  isProtectedTarget,
+  moveSelection,
+  type GridCommand,
+} from '../lib/grid-input';
 
 export interface GridAction {
   label: string;
@@ -51,7 +61,6 @@ const preventSingleTouchScroll = (event: TouchEvent) => {
 
 export default function GridSystem(props: GridSystemProps) {
   const [selectedIndex, setSelectedIndex] = createSignal<number | null>(null);
-  const [isKeyboardMode, setIsKeyboardMode] = createSignal(false);
   const gridId = `grid-${++gridIdCounter}`;
   let containerRef!: HTMLDivElement;
   const dragTracker = createGridDragTracker();
@@ -108,82 +117,68 @@ export default function GridSystem(props: GridSystemProps) {
     announceItem(action, index);
   };
 
-  const handleKeyDown = (event: KeyboardEvent) => {
-    if (!isKeyboardMode()) {
-      setIsKeyboardMode(true);
-      setSelectedIndex(0);
-      props.speech.speak('キーボードモードに切り替えました。矢印キーで移動、Enterで選択、Escapeで読み上げを停止します。');
-      return;
-    }
+  // 空のマスは、タップと同じく選べない
+  const isSelectableCell = (index: number) => {
+    const action = props.actions[index];
+    return Boolean(action) && action.label !== '';
+  };
 
-    const currentIndex = selectedIndex() ?? 0;
+  // キー・ゲームパッド由来の選択か。ポインタ操作が始まったら解除する（タップ由来の選択は残す）
+  const [selectedByKeys, setSelectedByKeys] = createSignal(false);
 
-    switch (event.key) {
-      case 'ArrowRight':
-        event.preventDefault();
-        if (currentIndex % 3 < 2 && currentIndex + 1 < props.actions.length) {
-          const newIndex = currentIndex + 1;
-          setSelectedIndex(newIndex);
-          announceItem(props.actions[newIndex], newIndex);
-        }
+  const selectByKeys = (index: number) => {
+    setSelectedByKeys(true);
+    announceItem(props.actions[index], index);
+  };
+
+  // キーボード・ゲームパッド共通の処理。キーイベントは偽造せず、コマンドをここへ流す
+  const runCommand = (command: GridCommand) => {
+    switch (command.type) {
+      case 'move': {
+        const next = moveSelection(selectedIndex(), command.direction, props.actions.length, (i) => isSelectableCell(i));
+        if (next !== null) selectByKeys(next);
         break;
-      case 'ArrowLeft':
-        event.preventDefault();
-        if (currentIndex % 3 > 0) {
-          const newIndex = currentIndex - 1;
-          setSelectedIndex(newIndex);
-          announceItem(props.actions[newIndex], newIndex);
-        }
+      }
+      case 'activate': {
+        const sel = selectedIndex();
+        if (sel !== null && props.actions[sel]) executeItem(props.actions[sel], sel);
         break;
-      case 'ArrowDown':
-        event.preventDefault();
-        if (currentIndex < 6) {
-          const newIndex = currentIndex + 3;
-          if (newIndex < 9 && newIndex < props.actions.length) {
-            setSelectedIndex(newIndex);
-            announceItem(props.actions[newIndex], newIndex);
-          }
-        }
-        break;
-      case 'ArrowUp':
-        event.preventDefault();
-        if (currentIndex >= 3) {
-          const newIndex = currentIndex - 3;
-          setSelectedIndex(newIndex);
-          announceItem(props.actions[newIndex], newIndex);
-        }
-        break;
-      case 'Enter':
-      case ' ':
-        event.preventDefault();
-        {
-          const sel = selectedIndex();
-          if (sel !== null && props.actions[sel]) {
-            executeItem(props.actions[sel], sel);
-          }
-        }
-        break;
-      case 'Escape':
-        event.preventDefault();
+      }
+      case 'stop':
         props.speech.stop();
         break;
-      case '1': case '2': case '3':
-      case '4': case '5': case '6':
-      case '7': case '8': case '9': {
-        event.preventDefault();
-        const numIndex = parseInt(event.key) - 1;
-        if (props.actions[numIndex]) {
-          announceItem(props.actions[numIndex], numIndex);
-          executeItem(props.actions[numIndex], numIndex);
+      case 'tap': {
+        // 数字キーは、そのパネルのタップと同じ（1回目=読み上げ、2回目=実行）
+        const action = props.actions[command.index];
+        if (isSelectableCell(command.index)) {
+          const wasSelected = selectedIndex() === command.index;
+          if (!wasSelected) setSelectedByKeys(true);
+          handleItemClick(action!, command.index);
         }
         break;
       }
     }
   };
 
-  const exitKeyboardMode = () => {
-    setIsKeyboardMode(false);
-    setSelectedIndex(null);
+  // グリッドにフォーカスが無くても効く。入力欄・介助者メニュー・ダイアログの中では奪わない
+  const handleDocumentKeyDown = (event: KeyboardEvent) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    const target = event.target as HTMLElement | null;
+    if (isProtectedTarget(target)) return;
+    const command = commandFromKey(event);
+    if (!command) return;
+    if (command.type === 'activate' && isActivatableTarget(target)) return;
+    event.preventDefault();
+    // 押しっぱなしの繰り返しで実行しない（移動と停止は繰り返してよい）
+    if (event.repeat && (command.type === 'activate' || command.type === 'tap')) return;
+    runCommand(command);
+  };
+
+  const exitKeyboardSelection = () => {
+    if (selectedByKeys()) {
+      setSelectedByKeys(false);
+      setSelectedIndex(null);
+    }
   };
 
   // 指を滑らせて場所を探ったら、1 回目のタップの状態を解除し、次のタップは読み上げから。
@@ -196,9 +191,7 @@ export default function GridSystem(props: GridSystemProps) {
 
   onMount(() => {
     const handlePointerDown = (event: PointerEvent) => {
-      if (isKeyboardMode()) {
-        exitKeyboardMode();
-      }
+      exitKeyboardSelection();
 
       const inGrid = containerRef.contains(event.target as Node);
       dragTracker.pointerDown(event, inGrid ? measureGrid(containerRef) : null);
@@ -233,6 +226,24 @@ export default function GridSystem(props: GridSystemProps) {
       );
     };
 
+    document.addEventListener('keydown', handleDocumentKeyDown);
+    const getGamepads = () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []);
+    const gamepads = createGamepadPoller(getGamepads, (command) => {
+      if (isProtectedTarget(document.activeElement as HTMLElement | null)) return;
+      runCommand(command);
+    });
+    // 画面が裏にある間も前回の状態は更新し、押しっぱなしのまま戻っても立ち上がりと取り違えない
+    const handleVisibility = () => gamepads.poll(false);
+    document.addEventListener('visibilitychange', handleVisibility);
+    // 接続されるまで polling しない。全て切断されたら止める
+    const stopGamepads = watchGamepads(
+      window,
+      () => anyGamepadConnected(getGamepads),
+      () => gamepads.poll(!document.hidden),
+      (cb) => requestAnimationFrame(cb),
+      (id) => cancelAnimationFrame(id),
+    );
+
     document.addEventListener('touchstart', handleTouchStart, { passive: true });
     document.addEventListener('touchmove', handleTouchProgress, { passive: true });
     document.addEventListener('touchend', handleTouchProgress, { passive: true });
@@ -247,6 +258,9 @@ export default function GridSystem(props: GridSystemProps) {
     document.addEventListener('pointerup', handlePointerEnd);
     document.addEventListener('pointercancel', handlePointerEnd);
     onCleanup(() => {
+      stopGamepads();
+      document.removeEventListener('visibilitychange', handleVisibility);
+      document.removeEventListener('keydown', handleDocumentKeyDown);
       document.removeEventListener('touchstart', handleTouchStart);
       document.removeEventListener('touchmove', handleTouchProgress);
       document.removeEventListener('touchend', handleTouchProgress);
@@ -262,10 +276,9 @@ export default function GridSystem(props: GridSystemProps) {
     <div
       ref={containerRef}
       class={`grid-container ${usesDragVibration(isVibrationAvailable(), scale()) ? 'grid-container--drag-vibration' : ''}`}
-      onKeyDown={handleKeyDown}
       tabIndex={0}
       role="grid"
-      aria-label="操作パネル（タップで項目を確認、もう一度同じ場所をタップで実行。1〜9キーで直接選択、矢印キーで移動、Enterで実行、Escapeで停止）"
+      aria-label="操作パネル（タップで項目を確認、もう一度同じ場所をタップで実行。1〜9キー（テンキー可）はそのパネルのタップ、矢印キー・十字キーで移動、Enter・Aボタンで実行、Escape・Bボタンで停止）"
       aria-activedescendant={selectedIndex() !== null ? `${gridId}-cell-${selectedIndex()}` : undefined}
     >
       <For each={Array.from({ length: 9 }, (_, i) => i)}>
