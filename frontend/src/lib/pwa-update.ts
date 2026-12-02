@@ -245,6 +245,8 @@ export function createOverlay(doc: OverlayDoc): { show(): void; hide(): void } {
     live.style.cssText =
       'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;'
     doc.body.appendChild(live)
+  } else {
+    live.textContent = ''
   }
   let el: any = null
   return {

@@ -1,5 +1,6 @@
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import { setUpdateBusy } from '../lib/pwa-update';
+import { stopRecorderSafely } from '../lib/recorder-stop';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -21,6 +22,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false); setUpdateBusy('memo-start', false); setUpdateBusy('memo-save', false) });
 
   let mediaRecorderRef: MediaRecorder | null = null;
+  let mediaStreamRef: MediaStream | null = null;
   let audioChunksRef: Blob[] = [];
   let audioRef: HTMLAudioElement | null = null;
   let recordingTimerRef: ReturnType<typeof setInterval> | null = null;
@@ -60,6 +62,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
       mediaRecorderRef = mediaRecorder;
+      mediaStreamRef = stream;
       audioChunksRef = [];
       setRecordingTime(0);
       recordingTimeRef = 0;
@@ -104,15 +107,13 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
   const stopRecording = () => {
     if (mediaRecorderRef && isRecording()) {
-      setUpdateBusy('memo-save', true);
-      try {
-        mediaRecorderRef.stop();
-      } catch {
-        // 既に inactive 等で stop() が失敗すると onstop が来ず保存中フラグが残るため解除する
-        setUpdateBusy('memo-save', false);
-      }
+      stopRecorderSafely({
+        recorder: mediaRecorderRef,
+        stream: mediaStreamRef,
+        setSaving: (busy) => setUpdateBusy('memo-save', busy),
+        notify: (message) => props.speech.speak(message),
+      });
       setIsRecording(false);
-      props.speech.speak('録音を停止しました');
       if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
     }
   };

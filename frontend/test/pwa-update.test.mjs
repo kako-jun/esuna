@@ -164,6 +164,14 @@ describe('createOverlay(aria-live)', () => {
     createOverlay(doc);
     assert.equal(doc.body.children.length, 1);
   });
+  test('既存 live region を再利用するとき前回の文言をクリアする', () => {
+    const doc = fakeDoc();
+    createOverlay(doc).show();
+    const live = doc.body.children[0];
+    assert.equal(live.textContent, UPDATE_MESSAGE);
+    createOverlay(doc);
+    assert.equal(live.textContent, '');
+  });
 });
 
 // 仮想時間のタイマーを持つ env
