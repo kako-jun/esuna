@@ -14,11 +14,11 @@ interface RadioPlayerProps {
 
 export default function RadioPlayer(props: RadioPlayerProps) {
   const [isPlaying, setIsPlaying] = createSignal(false)
-  createEffect(() => setUpdateBusy('radio', isPlaying()));
-  onCleanup(() => { setUpdateBusy('radio', false) });
   const [isLoading, setIsLoading] = createSignal(true)
   const [error, setError] = createSignal<string | null>(null)
   const [volume, setVolume] = createSignal(1.0)
+  createEffect(() => setUpdateBusy('radio', isPlaying()))
+  onCleanup(() => { setUpdateBusy('radio', false) })
   let audioRef: HTMLAudioElement | null = null
   let hlsRef: Hls | null = null
   let mounted = true

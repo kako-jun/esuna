@@ -8,6 +8,7 @@ const {
   MAX_SPEECH_BUSY_MS,
   UPDATE_MESSAGE,
   createOverlay,
+  createBusyCheck,
   createSpeechBusyGate,
   OVERLAY_DELAY_MS,
   UPDATE_COOLDOWN_MS,
@@ -85,6 +86,23 @@ describe('読み上げ由来 busy の上限', () => {
     m.advance(OVERLAY_DELAY_MS);
     assert.equal(m.log.reloads, 1);
   });
+  test('別キー busy 中も読み上げを観測し続け、解除直後も読み上げ中なら busy のまま', () => {
+    let t = 0;
+    let speaking = false;
+    const isBusy = createBusyCheck(() => t, () => speaking);
+    setUpdateBusy('radio', true);
+    assert.equal(isBusy(), true);
+    speaking = true; // 別キー busy 中に読み上げ開始
+    t = 1000;
+    assert.equal(isBusy(), true);
+    t = MAX_SPEECH_BUSY_MS - 1; // 継続観測(since は 1000 付近)
+    assert.equal(isBusy(), true);
+    setUpdateBusy('radio', false);
+    t = MAX_SPEECH_BUSY_MS + 500; // since から 5 分超えていない
+    assert.equal(isBusy(), true);
+    speaking = false;
+    assert.equal(isBusy(), false);
+  });
   test('setUpdateBusy(ラジオ等)は上限なしで待ち続ける', () => {
     const m = makeEnv({ isBusy: () => isUpdateBusy() });
     setUpdateBusy('radio', true);
@@ -121,7 +139,7 @@ describe('createOverlay(aria-live)', () => {
       return el;
     };
     const body = { children: [], appendChild(e) { body.children.push(e); } };
-    return { createElement: mk, body };
+    return { createElement: mk, body, querySelector: () => body.children.find((c) => 'data-pwa-update-live' in c.attrs) ?? null };
   }
   test('live region は登録時に空で DOM に置かれ、show で文言が入り hide で空に戻る', () => {
     const doc = fakeDoc();
@@ -139,6 +157,12 @@ describe('createOverlay(aria-live)', () => {
     o.hide();
     assert.equal(live.textContent, '');
     assert.equal(doc.body.children[1].removed, true);
+  });
+  test('2回作っても live region は重複せず既存を再利用する', () => {
+    const doc = fakeDoc();
+    createOverlay(doc);
+    createOverlay(doc);
+    assert.equal(doc.body.children.length, 1);
   });
 });
 

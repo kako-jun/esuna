@@ -87,6 +87,21 @@ export function createSpeechBusyGate(
   }
 }
 
+/**
+ * busy 判定の合成。別キー(setUpdateBusy)が busy でも読み上げの観測は毎回行い、
+ * 固着判定の起点(since)が古いまま残らないようにする(短絡評価しない)。
+ */
+export function createBusyCheck(
+  now: () => number,
+  getSpeechActive: () => boolean
+): () => boolean {
+  const speechBusy = createSpeechBusyGate(now)
+  return () => {
+    const sp = speechBusy(getSpeechActive())
+    return isUpdateBusy() || sp
+  }
+}
+
 // ---- コントローラ ----
 
 export interface UpdateEnv {
@@ -211,6 +226,7 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
 /** createOverlay が使う document の最小部分(テストで差し替える) */
 export interface OverlayDoc {
   createElement(tag: string): any
+  querySelector(selector: string): any
   body: { appendChild(el: any): unknown }
 }
 
@@ -219,12 +235,17 @@ export interface OverlayDoc {
  * show() でテキストを差し替える(挿入と同時では読み上げられないため)。見た目の overlay は aria-hidden。
  */
 export function createOverlay(doc: OverlayDoc): { show(): void; hide(): void } {
-  const live = doc.createElement('div')
-  live.setAttribute('role', 'status')
-  live.setAttribute('aria-live', 'polite')
-  live.style.cssText =
-    'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;'
-  doc.body.appendChild(live)
+  // 二重登録(HMR 等)で live region が重複しないよう、既存要素があれば再利用する
+  let live = doc.querySelector('[data-pwa-update-live]')
+  if (!live) {
+    live = doc.createElement('div')
+    live.setAttribute('data-pwa-update-live', '')
+    live.setAttribute('role', 'status')
+    live.setAttribute('aria-live', 'polite')
+    live.style.cssText =
+      'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;'
+    doc.body.appendChild(live)
+  }
   let el: any = null
   return {
     show() {
@@ -255,7 +276,13 @@ export function registerWithAutoUpdate(): void {
   const container = navigator.serviceWorker
   const hadController = !!container.controller
   const overlay = createOverlay(document)
-  const speechBusy = createSpeechBusyGate(() => Date.now())
+  const isBusy = createBusyCheck(
+    () => Date.now(),
+    () => {
+      const s = window.speechSynthesis
+      return !!s && (s.speaking || s.pending)
+    }
+  )
   const controller = createUpdateController({
     now: () => Date.now(),
     getStored: () => sessionStorage.getItem(SW_UPDATE_STORAGE_KEY),
@@ -265,12 +292,7 @@ export function registerWithAutoUpdate(): void {
     hideOverlay: overlay.hide,
     reload: () => window.location.reload(),
     isEditing: () => isEditingElement(document.activeElement),
-    isBusy: () => {
-      if (isUpdateBusy()) return true
-      const s = window.speechSynthesis
-      // speaking が固着しても MAX_SPEECH_BUSY_MS を超えたら busy とみなさない
-      return speechBusy(!!s && (s.speaking || s.pending))
-    },
+    isBusy,
   })
 
   const activateWaiting = (reg: ServiceWorkerRegistration) => () => {

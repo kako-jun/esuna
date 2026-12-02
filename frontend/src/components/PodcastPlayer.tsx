@@ -22,8 +22,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const [isPlaying, setIsPlaying] = createSignal(false)
-  createEffect(() => setUpdateBusy('podcast', isPlaying()));
-  onCleanup(() => { setUpdateBusy('podcast', false) });
+  createEffect(() => setUpdateBusy('podcast', isPlaying()))
+  onCleanup(() => { setUpdateBusy('podcast', false) })
   let audioRef: HTMLAudioElement | null = null
 
   onMount(() => {

@@ -15,9 +15,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   const [playlist, setPlaylist] = createSignal<AutoplayItem[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  const [timeRemaining, setTimeRemaining] = createSignal(0);
   createEffect(() => setUpdateBusy('autoplay', isPlaying()));
   onCleanup(() => { setUpdateBusy('autoplay', false) });
-  const [timeRemaining, setTimeRemaining] = createSignal(0);
   const settings = loadAutoplaySettings();
   let timerInterval: ReturnType<typeof setInterval> | null = null;
 

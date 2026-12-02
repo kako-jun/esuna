@@ -15,10 +15,10 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isRecording, setIsRecording] = createSignal(false);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  const [recordingTime, setRecordingTime] = createSignal(0);
   createEffect(() => setUpdateBusy('memo-record', isRecording()));
   createEffect(() => setUpdateBusy('memo-play', isPlaying()));
   onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false); setUpdateBusy('memo-start', false); setUpdateBusy('memo-save', false) });
-  const [recordingTime, setRecordingTime] = createSignal(0);
 
   let mediaRecorderRef: MediaRecorder | null = null;
   let audioChunksRef: Blob[] = [];
@@ -68,19 +68,19 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       mediaRecorder.onstop = async () => {
         // stopRecording で true にした保存中フラグを、保存と一覧の再読込が終わるまで保つ
         try {
-        const audioBlob = new Blob(audioChunksRef, { type: 'audio/webm' });
-        const base64Data = await blobToBase64(audioBlob);
-        const finalDuration = recordingTimeRef;
-        const now = new Date();
-        const result = await saveMemo({ title: `音声メモ ${now.toLocaleString('ja-JP')}`, audioData: base64Data, duration: finalDuration, tags: [] });
-        if (result.ok) {
-          props.speech.speak(`音声メモを保存しました。長さは${finalDuration}秒です`);
-        } else if (result.reason === 'quota_exceeded') {
-          props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
-        } else {
-          props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
-        }
-        await loadMemos();
+          const audioBlob = new Blob(audioChunksRef, { type: 'audio/webm' });
+          const base64Data = await blobToBase64(audioBlob);
+          const finalDuration = recordingTimeRef;
+          const now = new Date();
+          const result = await saveMemo({ title: `音声メモ ${now.toLocaleString('ja-JP')}`, audioData: base64Data, duration: finalDuration, tags: [] });
+          if (result.ok) {
+            props.speech.speak(`音声メモを保存しました。長さは${finalDuration}秒です`);
+          } else if (result.reason === 'quota_exceeded') {
+            props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
+          } else {
+            props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
+          }
+          await loadMemos();
         } finally {
           stream.getTracks().forEach((track) => track.stop());
           setUpdateBusy('memo-save', false);
@@ -105,7 +105,12 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const stopRecording = () => {
     if (mediaRecorderRef && isRecording()) {
       setUpdateBusy('memo-save', true);
-      mediaRecorderRef.stop();
+      try {
+        mediaRecorderRef.stop();
+      } catch {
+        // 既に inactive 等で stop() が失敗すると onstop が来ず保存中フラグが残るため解除する
+        setUpdateBusy('memo-save', false);
+      }
       setIsRecording(false);
       props.speech.speak('録音を停止しました');
       if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
