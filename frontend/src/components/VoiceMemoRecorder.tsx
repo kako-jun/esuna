@@ -17,7 +17,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const [isPlaying, setIsPlaying] = createSignal(false);
   createEffect(() => setUpdateBusy('memo-record', isRecording()));
   createEffect(() => setUpdateBusy('memo-play', isPlaying()));
-  onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false) });
+  onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false); setUpdateBusy('memo-start', false); setUpdateBusy('memo-save', false) });
   const [recordingTime, setRecordingTime] = createSignal(0);
 
   let mediaRecorderRef: MediaRecorder | null = null;
@@ -54,6 +54,8 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   };
 
   const startRecording = async () => {
+    // 許可ダイアログの待ち〜録音開始までは isRecording が false のままなので、別キーで busy にする
+    setUpdateBusy('memo-start', true);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       const mediaRecorder = new MediaRecorder(stream);
@@ -64,6 +66,8 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
       mediaRecorder.ondataavailable = (event) => { audioChunksRef.push(event.data); };
       mediaRecorder.onstop = async () => {
+        // stopRecording で true にした保存中フラグを、保存と一覧の再読込が終わるまで保つ
+        try {
         const audioBlob = new Blob(audioChunksRef, { type: 'audio/webm' });
         const base64Data = await blobToBase64(audioBlob);
         const finalDuration = recordingTimeRef;
@@ -77,7 +81,10 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
         }
         await loadMemos();
-        stream.getTracks().forEach((track) => track.stop());
+        } finally {
+          stream.getTracks().forEach((track) => track.stop());
+          setUpdateBusy('memo-save', false);
+        }
       };
 
       mediaRecorder.start();
@@ -90,11 +97,14 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     } catch (error) {
       console.error('Failed to start recording:', error);
       props.speech.speak('録音の開始に失敗しました。マイクへのアクセスが許可されていません。ブラウザの設定でマイクを許可してから再試行してください。');
+    } finally {
+      setUpdateBusy('memo-start', false);
     }
   };
 
   const stopRecording = () => {
     if (mediaRecorderRef && isRecording()) {
+      setUpdateBusy('memo-save', true);
       mediaRecorderRef.stop();
       setIsRecording(false);
       props.speech.speak('録音を停止しました');

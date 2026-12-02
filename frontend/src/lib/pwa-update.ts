@@ -18,6 +18,8 @@ export const MAX_EDIT_DEFER_MS = 60_000
 export const OVERLAY_DELAY_MS = 1_500
 /** controllerchange が来ない場合の fallback reload までの猶予 */
 export const FALLBACK_RELOAD_MS = 2_000
+/** 読み上げ由来の busy の上限。Chrome は speechSynthesis.speaking が true のまま残る既知不具合があるため */
+export const MAX_SPEECH_BUSY_MS = 5 * 60_000
 /** 案内の文言 */
 export const UPDATE_MESSAGE = '新しいバージョンがあります。再起動します...'
 
@@ -65,6 +67,26 @@ export function isUpdateBusy(): boolean {
   return busyKeys.size > 0
 }
 
+/**
+ * 読み上げ中(speaking/pending)を busy とみなす判定。連続して true の間だけ時間を数え、
+ * MAX_SPEECH_BUSY_MS を超えたら固着とみなして busy にしない(false を観測したらリセット)。
+ * ラジオ等の再生中の無期限 defer は setUpdateBusy 側なのでここの対象外。
+ */
+export function createSpeechBusyGate(
+  now: () => number,
+  maxMs: number = MAX_SPEECH_BUSY_MS
+): (speechActive: boolean) => boolean {
+  let since: number | null = null
+  return (speechActive) => {
+    if (!speechActive) {
+      since = null
+      return false
+    }
+    if (since === null) since = now()
+    return now() - since < maxMs
+  }
+}
+
 // ---- コントローラ ----
 
 export interface UpdateEnv {
@@ -100,8 +122,8 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
   let overlayShown = false
   // activate 前に新 SW が自力で有効化された(sw.js の自動 skipWaiting+claim)場合
   let controllerChanged = false
-  // waitForIdle で既に待った時間(最終関門でも入力中の上限を一貫させる)
-  let deferredSoFar = 0
+  // waitForIdle で既に待った時間(最終関門でも入力中の上限を一貫させる)。proceed で確定する
+  let deferredMs = 0
 
   const reloadOnce = () => {
     if (reloaded) return
@@ -112,14 +134,14 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
   const state = () => ({ busy: env.isBusy(), editing: env.isEditing() })
 
   // reload 直前の最終関門。ここで手が離せなければ案内を消して待ち直す
-  const tryReload = (deferredMs: number) => {
+  const tryReload = (waited: number) => {
     if (reloaded) return
-    if (shouldDefer(state(), deferredMs)) {
+    if (shouldDefer(state(), waited)) {
       if (overlayShown) {
         env.hideOverlay()
         overlayShown = false
       }
-      env.setTimer(() => tryReload(deferredMs + DEFER_CHECK_INTERVAL_MS), DEFER_CHECK_INTERVAL_MS)
+      env.setTimer(() => tryReload(waited + DEFER_CHECK_INTERVAL_MS), DEFER_CHECK_INTERVAL_MS)
       return
     }
     if (!overlayShown) {
@@ -129,9 +151,9 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
     reloadOnce()
   }
 
-  const proceed = (opts: { needsActivate: boolean; activate: () => void }, deferredMs: number) => {
+  const proceed = (opts: { needsActivate: boolean; activate: () => void }, waited: number) => {
     // クールダウンは「適用する」と決めた時点で記録する(reload 後の再発火を抑える)
-    deferredSoFar = deferredMs
+    deferredMs = waited
     env.setStored(String(env.now()))
     env.showOverlay()
     overlayShown = true
@@ -139,8 +161,10 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
       if (opts.needsActivate && !controllerChanged) {
         waitingForController = true
         opts.activate()
-        // controllerchange が来なければ fallback
+        // controllerchange が来なければ fallback。先に controllerchange が来ていたら
+        // そちらが再試行ループを持っているので、ここでは何もしない(ループを2本にしない)
         env.setTimer(() => {
+          if (!waitingForController) return
           waitingForController = false
           tryReload(deferredMs)
         }, FALLBACK_RELOAD_MS)
@@ -152,13 +176,13 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
 
   const waitForIdle = (
     opts: { needsActivate: boolean; activate: () => void },
-    deferredMs: number
+    waited: number
   ) => {
-    if (shouldDefer(state(), deferredMs)) {
-      env.setTimer(() => waitForIdle(opts, deferredMs + DEFER_CHECK_INTERVAL_MS), DEFER_CHECK_INTERVAL_MS)
+    if (shouldDefer(state(), waited)) {
+      env.setTimer(() => waitForIdle(opts, waited + DEFER_CHECK_INTERVAL_MS), DEFER_CHECK_INTERVAL_MS)
       return
     }
-    proceed(opts, deferredMs)
+    proceed(opts, waited)
   }
 
   return {
@@ -176,7 +200,7 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
       controllerChanged = true
       if (!waitingForController) return
       waitingForController = false
-      tryReload(deferredSoFar)
+      tryReload(deferredMs)
     },
     isApplying: () => applying,
   }
@@ -184,36 +208,54 @@ export function createUpdateController(env: UpdateEnv): UpdateController {
 
 // ---- ブラウザ接続 ----
 
-function createOverlay(): { show(): void; hide(): void } {
-  let el: HTMLElement | null = null
+/** createOverlay が使う document の最小部分(テストで差し替える) */
+export interface OverlayDoc {
+  createElement(tag: string): any
+  body: { appendChild(el: any): unknown }
+}
+
+/**
+ * 案内の表示。スクリーンリーダー用の aria-live 要素は登録時に空のまま DOM へ置いておき、
+ * show() でテキストを差し替える(挿入と同時では読み上げられないため)。見た目の overlay は aria-hidden。
+ */
+export function createOverlay(doc: OverlayDoc): { show(): void; hide(): void } {
+  const live = doc.createElement('div')
+  live.setAttribute('role', 'status')
+  live.setAttribute('aria-live', 'polite')
+  live.style.cssText =
+    'position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;'
+  doc.body.appendChild(live)
+  let el: any = null
   return {
     show() {
       if (el) return
-      el = document.createElement('div')
-      el.setAttribute('role', 'status')
-      el.setAttribute('aria-live', 'polite')
+      el = doc.createElement('div')
+      el.setAttribute('aria-hidden', 'true')
       el.style.cssText =
         'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;' +
         'background:rgba(0,0,0,0.85);color:#fff;font-size:1.5rem;font-weight:700;text-align:center;padding:24px;'
       el.textContent = UPDATE_MESSAGE
-      document.body.appendChild(el)
+      doc.body.appendChild(el)
+      live.textContent = UPDATE_MESSAGE
     },
     hide() {
       el?.remove()
       el = null
+      live.textContent = ''
     },
   }
 }
 
 /**
- * Service Worker を登録し、更新を検知したら自動で再起動する。index.html のインラインスクリプトから呼ぶ。
+ * Service Worker を登録し、更新を検知したら自動で再起動する。index.tsx から描画より前に呼ぶ。
  * 初回インストール(起動時に controller が無い)では再起動しない。
  */
 export function registerWithAutoUpdate(): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   const container = navigator.serviceWorker
   const hadController = !!container.controller
-  const overlay = createOverlay()
+  const overlay = createOverlay(document)
+  const speechBusy = createSpeechBusyGate(() => Date.now())
   const controller = createUpdateController({
     now: () => Date.now(),
     getStored: () => sessionStorage.getItem(SW_UPDATE_STORAGE_KEY),
@@ -226,7 +268,8 @@ export function registerWithAutoUpdate(): void {
     isBusy: () => {
       if (isUpdateBusy()) return true
       const s = window.speechSynthesis
-      return !!s && (s.speaking || s.pending)
+      // speaking が固着しても MAX_SPEECH_BUSY_MS を超えたら busy とみなさない
+      return speechBusy(!!s && (s.speaking || s.pending))
     },
   })
 

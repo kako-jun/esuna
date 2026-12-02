@@ -5,6 +5,10 @@ const {
   DEFER_CHECK_INTERVAL_MS,
   FALLBACK_RELOAD_MS,
   MAX_EDIT_DEFER_MS,
+  MAX_SPEECH_BUSY_MS,
+  UPDATE_MESSAGE,
+  createOverlay,
+  createSpeechBusyGate,
   OVERLAY_DELAY_MS,
   UPDATE_COOLDOWN_MS,
   createUpdateController,
@@ -50,6 +54,91 @@ describe('busy 登録簿', () => {
     assert.equal(isUpdateBusy(), true);
     setUpdateBusy('b', false);
     assert.equal(isUpdateBusy(), false);
+  });
+});
+
+describe('読み上げ由来 busy の上限', () => {
+  test('5分未満は busy、上限で busy とみなさない、止まればリセット', () => {
+    let t = 0;
+    const gate = createSpeechBusyGate(() => t);
+    assert.equal(gate(false), false);
+    assert.equal(gate(true), true);
+    t = MAX_SPEECH_BUSY_MS - 1;
+    assert.equal(gate(true), true);
+    t = MAX_SPEECH_BUSY_MS;
+    assert.equal(gate(true), false);
+    t += 1000;
+    assert.equal(gate(false), false); // 止まったらリセット
+    assert.equal(gate(true), true); // 新しい読み上げは再び busy
+  });
+  test('コントローラ経由: 固着した読み上げは上限後に進む(setUpdateBusy は無期限のまま)', () => {
+    let t = 0;
+    const gate = createSpeechBusyGate(() => t);
+    const m = makeEnv({ isBusy: () => isUpdateBusy() || gate(true) });
+    m.env.now = () => t;
+    const c = createUpdateController(m.env);
+    c.onUpdateDetected({ needsActivate: false, activate() {} });
+    // 仮想時間を env と共有
+    for (let i = 0; i < MAX_SPEECH_BUSY_MS / DEFER_CHECK_INTERVAL_MS - 2; i++) { t += DEFER_CHECK_INTERVAL_MS; m.advance(DEFER_CHECK_INTERVAL_MS); }
+    assert.equal(m.log.reloads, 0);
+    for (let i = 0; i < 4; i++) { t += DEFER_CHECK_INTERVAL_MS; m.advance(DEFER_CHECK_INTERVAL_MS); }
+    m.advance(OVERLAY_DELAY_MS);
+    assert.equal(m.log.reloads, 1);
+  });
+  test('setUpdateBusy(ラジオ等)は上限なしで待ち続ける', () => {
+    const m = makeEnv({ isBusy: () => isUpdateBusy() });
+    setUpdateBusy('radio', true);
+    const c = createUpdateController(m.env);
+    c.onUpdateDetected({ needsActivate: false, activate() {} });
+    m.advance(MAX_SPEECH_BUSY_MS * 3);
+    assert.equal(m.log.reloads, 0);
+    setUpdateBusy('radio', false);
+  });
+});
+
+describe('録音まわりの busy(登録簿の使い方)', () => {
+  test('許可待ち(memo-start)と保存中(memo-save)の間は reload せず、解除後に進む', () => {
+    const m = makeEnv({ isBusy: () => isUpdateBusy() });
+    setUpdateBusy('memo-start', true); // getUserMedia の許可待ち
+    const c = createUpdateController(m.env);
+    c.onUpdateDetected({ needsActivate: false, activate() {} });
+    m.advance(MAX_EDIT_DEFER_MS * 2);
+    assert.equal(m.log.reloads, 0);
+    setUpdateBusy('memo-start', false);
+    setUpdateBusy('memo-save', true); // 停止直後。isRecording は false でも保存が残る
+    m.advance(DEFER_CHECK_INTERVAL_MS * 5);
+    assert.equal(m.log.reloads, 0);
+    setUpdateBusy('memo-save', false); // finally 相当
+    m.advance(DEFER_CHECK_INTERVAL_MS + OVERLAY_DELAY_MS);
+    assert.equal(m.log.reloads, 1);
+  });
+});
+
+describe('createOverlay(aria-live)', () => {
+  function fakeDoc() {
+    const mk = () => {
+      const el = { attrs: {}, style: {}, textContent: '', removed: false, setAttribute(k, v) { el.attrs[k] = v; }, remove() { el.removed = true; } };
+      return el;
+    };
+    const body = { children: [], appendChild(e) { body.children.push(e); } };
+    return { createElement: mk, body };
+  }
+  test('live region は登録時に空で DOM に置かれ、show で文言が入り hide で空に戻る', () => {
+    const doc = fakeDoc();
+    const o = createOverlay(doc);
+    const live = doc.body.children[0];
+    assert.equal(live.attrs['aria-live'], 'polite');
+    assert.equal(live.attrs.role, 'status');
+    assert.equal(live.textContent, '');
+    o.show();
+    assert.equal(live.textContent, UPDATE_MESSAGE);
+    assert.equal(doc.body.children.length, 2);
+    assert.equal(doc.body.children[1].attrs['aria-hidden'], 'true');
+    o.show(); // 二重表示しない
+    assert.equal(doc.body.children.length, 2);
+    o.hide();
+    assert.equal(live.textContent, '');
+    assert.equal(doc.body.children[1].removed, true);
   });
 });
 
@@ -116,6 +205,19 @@ describe('更新フロー', () => {
     assert.equal(m.log.reloads, 1);
     m.advance(FALLBACK_RELOAD_MS * 2);
     assert.equal(m.log.reloads, 1);
+  });
+
+  test('defer 中に controllerchange が先に来ても、fallback と再試行ループが2本にならない', () => {
+    const c = createUpdateController(m.env);
+    c.onUpdateDetected({ needsActivate: true, activate: activate.fn });
+    m.advance(OVERLAY_DELAY_MS); // activate 送信
+    m.env.busy = true; // 以後 busy
+    c.onControllerChange(); // tryReload -> defer ループ開始
+    m.advance(FALLBACK_RELOAD_MS * 3); // fallback 発火しても追加ループなし
+    m.env.busy = false;
+    m.advance(DEFER_CHECK_INTERVAL_MS);
+    assert.equal(m.log.reloads, 1);
+    assert.equal(m.log.hidden, 1);
   });
 
   test('controllerchange が来なければ fallback で reload', () => {
