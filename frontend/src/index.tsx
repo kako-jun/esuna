@@ -4,6 +4,7 @@ import App from './App';
 import { loadUsageCount } from './lib/app-info';
 import { initInstallCapture } from './lib/install';
 import { registerWithAutoUpdate } from './lib/pwa-update';
+import { getBuiltinVoice } from './lib/voice/builtin-voice';
 import './styles/globals.css';
 
 // beforeinstallprompt は起動直後に出て取り直せないので、描画より前に預かる
@@ -12,7 +13,7 @@ initInstallCapture(window);
 void loadUsageCount();
 
 // Service Worker の登録と、更新があったときの自動再起動
-registerWithAutoUpdate();
+registerWithAutoUpdate(() => getBuiltinVoice().player.isActive());
 
 const root = document.getElementById('app');
 

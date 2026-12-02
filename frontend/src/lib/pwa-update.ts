@@ -273,7 +273,7 @@ export function createOverlay(doc: OverlayDoc): { show(): void; hide(): void } {
  * Service Worker を登録し、更新を検知したら自動で再起動する。index.tsx から描画より前に呼ぶ。
  * 初回インストール(起動時に controller が無い)では再起動しない。
  */
-export function registerWithAutoUpdate(): void {
+export function registerWithAutoUpdate(isExtraSpeechActive: () => boolean = () => false): void {
   if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return
   const container = navigator.serviceWorker
   const hadController = !!container.controller
@@ -282,7 +282,8 @@ export function registerWithAutoUpdate(): void {
     () => Date.now(),
     () => {
       const s = window.speechSynthesis
-      return !!s && (s.speaking || s.pending)
+      // 内蔵の声(AudioContext で再生)の読み上げ中も、ブラウザ標準の声と同じく待つ
+      return (!!s && (s.speaking || s.pending)) || isExtraSpeechActive()
     }
   )
   const controller = createUpdateController({

@@ -1,3 +1,9 @@
+import { getBuiltinVoice } from './voice/builtin-voice'
+import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state'
+
+// 読み上げ層。既定はブラウザ標準の声。内蔵の声(piper-plus + つくよみちゃん、#82)を有効にして
+// 準備ができているときだけ内蔵の声で読み、それ以外(未取得・取得中・失敗)は標準の声で続ける。
+// 停止・割り込み・連続読み上げ・一時停止・再開・読み上げ中の判定は、どちらの声でも同じ振る舞いにする。
 export class SpeechManager {
   private synthesis: SpeechSynthesis
   private voices: SpeechSynthesisVoice[] = []
@@ -9,10 +15,83 @@ export class SpeechManager {
   private pendingVoiceName: string | null = null
   // Session ID to discard stale onend callbacks after cancel()
   private queueSessionId = 0
+  private builtin = getBuiltinVoice()
+  // 標準の声に落ちていることを、すでに伝えたか(内蔵の声が準備できたらリセットする)
+  private fallbackNoticed = false
+  // 合成待ちが長いと伝えている間は true(音が出たら標準の声の案内を止める)
+  private slowNoticeSpoken = false
 
   constructor() {
     this.synthesis = window.speechSynthesis
     this.loadVoices()
+    this.builtin.announce = (text) =>
+      this.speakStandard(text, this.defaultRate, this.defaultPitch, this.defaultVolume, false)
+    let lastKind = this.builtin.getState().kind
+    this.builtin.subscribe((state) => {
+      // 内蔵の声が準備できた・やめた・取得をやり直したときは、次の標準の声への切り替えをまた 1 回伝える
+      // (取得中の進捗の更新では戻さない)
+      if (state.kind !== lastKind && (state.kind === 'ready' || state.kind === 'off' || state.kind === 'fetching')) {
+        this.fallbackNoticed = false
+      }
+      lastKind = state.kind
+    })
+  }
+
+  /** 内蔵の声が準備できていれば内蔵、そうでなければ標準の声(必要なら「標準の声で読んでいます」を 1 回伝える) */
+  private route(): { builtin: boolean; notice: boolean } {
+    const choice = chooseBackend(this.builtin.getState(), this.fallbackNoticed)
+    if (choice.announceFallback) this.fallbackNoticed = true
+    return { builtin: choice.backend === 'builtin', notice: choice.announceFallback }
+  }
+
+  private playBuiltin(texts: string[], rate: number, pitch: number, volume: number, interrupt: boolean) {
+    if (interrupt) {
+      this.queueSessionId++
+      this.synthesis.cancel()
+    }
+    const player = this.builtin.player
+    player.setHandlers({
+      onSlow: () => {
+        this.slowNoticeSpoken = true
+        this.speakStandard(SLOW_NOTICE, rate, pitch, volume, false)
+      },
+      onAudioStart: () => {
+        if (this.slowNoticeSpoken) {
+          this.slowNoticeSpoken = false
+          this.synthesis.cancel()
+        }
+      },
+      onFailure: (failedTexts) => {
+        // 合成・再生に失敗したら、その文と残りを標準の声で続ける
+        this.slowNoticeSpoken = false
+        this.builtin.markFailed()
+        const notice = !this.fallbackNoticed
+        this.fallbackNoticed = true
+        this.speakQueueStandard(failedTexts, rate, pitch, volume, notice)
+      },
+    })
+    player.play(texts, { rate, pitch, volume }, interrupt)
+  }
+
+  private speakStandard(text: string, rate: number, pitch: number, volume: number, interrupt: boolean) {
+    if (interrupt) this.synthesis.cancel()
+    this.synthesis.speak(this.createUtterance(text, rate, pitch, volume))
+  }
+
+  private speakQueueStandard(texts: string[], rate: number, pitch: number, volume: number, notice: boolean) {
+    const sessionId = ++this.queueSessionId
+    this.synthesis.cancel()
+    if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, 1, 1, 1))
+
+    const speakNext = (index: number) => {
+      if (this.queueSessionId !== sessionId) return // stale chain after cancel()
+      if (index >= texts.length) return
+      const utterance = this.createUtterance(texts[index], rate, pitch, volume)
+      utterance.onend = () => speakNext(index + 1)
+      this.synthesis.speak(utterance)
+    }
+
+    speakNext(0)
   }
 
   private loadVoices() {
@@ -75,9 +154,17 @@ export class SpeechManager {
       interrupt = true
     } = options || {}
 
+    const route = this.route()
+    if (route.builtin) {
+      this.playBuiltin([text], rate, pitch, volume, interrupt)
+      return
+    }
+    // 標準の声に切り替わる場合、内蔵の声の読み上げが残っていれば止める
+    if (interrupt) this.builtin.player.stop()
     if (interrupt) {
       this.synthesis.cancel()
     }
+    if (route.notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, 1, 1, 1))
 
     const utterance = this.createUtterance(text, rate, pitch, volume)
     this.synthesis.speak(utterance)
@@ -90,30 +177,30 @@ export class SpeechManager {
   }) {
     if (texts.length === 0) return
     const { rate = this.defaultRate, pitch = this.defaultPitch, volume = this.defaultVolume } = options || {}
-    const sessionId = ++this.queueSessionId
-    this.synthesis.cancel()
-
-    const speakNext = (index: number) => {
-      if (this.queueSessionId !== sessionId) return // stale chain after cancel()
-      if (index >= texts.length) return
-      const utterance = this.createUtterance(texts[index], rate, pitch, volume)
-      utterance.onend = () => speakNext(index + 1)
-      this.synthesis.speak(utterance)
+    const route = this.route()
+    if (route.builtin) {
+      this.playBuiltin(texts, rate, pitch, volume, true)
+      return
     }
-
-    speakNext(0)
+    this.builtin.player.stop()
+    this.speakQueueStandard(texts, rate, pitch, volume, route.notice)
   }
 
   stop() {
+    // 内蔵の声は世代番号が進み、合成待ちの結果も再生されない
+    this.slowNoticeSpoken = false
+    this.builtin.player.stop()
     this.synthesis.cancel()
   }
 
   pause() {
     this.synthesis.pause()
+    this.builtin.player.pause()
   }
 
   resume() {
     this.synthesis.resume()
+    this.builtin.player.resume()
   }
 
   isSupported(): boolean {
@@ -147,10 +234,10 @@ export class SpeechManager {
   }
 
   isSpeaking(): boolean {
-    return this.synthesis.speaking
+    return this.synthesis.speaking || this.builtin.player.isActive()
   }
 
   isPaused(): boolean {
-    return this.synthesis.paused
+    return this.synthesis.paused || this.builtin.player.isPaused()
   }
 }

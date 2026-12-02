@@ -5,6 +5,8 @@
 import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
+import VoiceSection from './VoiceSection'
+import AboutSection from './AboutSection'
 import {
   APP_RELEASE_DATE,
   AUTHOR_SITE_URL,
@@ -18,7 +20,9 @@ import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 
 const TABS = [
   { id: 'setup', label: '使用準備' },
+  { id: 'voice', label: '音声' },
   { id: 'about', label: 'このアプリ' },
+  { id: 'credits', label: 'このアプリについて' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
@@ -129,6 +133,12 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       >
         <Show when={tab() === 'setup'}>
           <InstallSection />
+        </Show>
+        <Show when={tab() === 'voice'}>
+          <VoiceSection />
+        </Show>
+        <Show when={tab() === 'credits'}>
+          <AboutSection />
         </Show>
         <Show when={tab() === 'about'}>
           <ul class="app-links">

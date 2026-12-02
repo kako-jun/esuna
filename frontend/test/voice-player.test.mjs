@@ -1,0 +1,313 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+
+const { BuiltinPlayer, MAX_SEGMENT_CHARS, StaleError, playbackParams, splitForSynthesis } = await import(
+  '../src/lib/voice/player.ts'
+);
+
+const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** 手動で完了させられる合成。呼ばれた順に記録し、resolve で音を返す */
+function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
+  const calls = [];
+  const sources = [];
+  const events = [];
+  let ctxState = 'running';
+  const ctx = {
+    get state() {
+      return ctxState;
+    },
+    destination: {},
+    resume: async () => {
+      events.push('ctx.resume');
+      ctxState = 'running';
+    },
+    suspend: async () => {
+      events.push('ctx.suspend');
+      ctxState = 'suspended';
+    },
+    createBuffer: (channels, length, sampleRate) => {
+      const data = new Float32Array(length);
+      return { data, sampleRate, getChannelData: () => data };
+    },
+    createBufferSource: () => {
+      const source = {
+        buffer: null,
+        playbackRate: { value: 1 },
+        onended: null,
+        started: false,
+        stopped: false,
+        connect() {},
+        disconnect() {},
+        start() {
+          source.started = true;
+        },
+        stop() {
+          source.stopped = true;
+        },
+        end() {
+          source.onended?.();
+        },
+      };
+      sources.push(source);
+      return source;
+    },
+    createGain: () => ({ gain: { value: 1 }, connect() {}, disconnect() {} }),
+  };
+  const player = new BuiltinPlayer({
+    synthesize: (text, params, isStale) => {
+      const call = { text, params, isStale };
+      call.promise = new Promise((resolve, reject) => {
+        call.resolve = (n = 100) => resolve({ samples: new Float32Array(n).fill(0.1), sampleRate: 22050 });
+        call.reject = reject;
+      });
+      calls.push(call);
+      return call.promise;
+    },
+    getContext: () => ctx,
+    slowMs,
+    resumeTimeoutMs,
+    onSlow: () => events.push('slow'),
+    onAudioStart: () => events.push('audioStart'),
+    onFailure: (texts, error) => events.push(['failure', texts, String(error?.message ?? error)]),
+  });
+  return { player, calls, sources, events, setState: (s) => (ctxState = s) };
+}
+
+const OPTS = { rate: 1, pitch: 1, volume: 1 };
+
+describe('合成用の文の分割', () => {
+  test('句点・感嘆符・疑問符・改行で文ごとに分ける', () => {
+    assert.deepEqual(splitForSynthesis('今日は晴れです。明日は雨？\nはい！'), ['今日は晴れです。', '明日は雨？', 'はい！']);
+  });
+
+  test('読める文字のない断片(記号・空白だけ)は捨てる', () => {
+    assert.deepEqual(splitForSynthesis('。。\n  \n…'), []);
+    assert.deepEqual(splitForSynthesis(''), []);
+  });
+
+  test('長い文は読点で、読点が無ければ長さで切り、各片は上限以内', () => {
+    const withComma = `${'あ'.repeat(40)}、${'い'.repeat(40)}。`;
+    const pieces = splitForSynthesis(withComma);
+    assert.ok(pieces.length >= 2);
+    assert.ok(pieces.every((p) => [...p].length <= MAX_SEGMENT_CHARS));
+    assert.equal(pieces.join(''), withComma);
+    const noComma = 'あ'.repeat(150);
+    const cut = splitForSynthesis(noComma);
+    assert.ok(cut.every((p) => [...p].length <= MAX_SEGMENT_CHARS));
+    assert.equal(cut.join(''), noComma);
+  });
+});
+
+describe('合成と再生の倍率', () => {
+  test('話速 1・高さ 1 で、確定値(lengthScale=1.2473, playbackRate=0.8909)になる', () => {
+    const p = playbackParams(OPTS);
+    assert.ok(Math.abs(p.lengthScale - 1.2473) < 1e-9);
+    assert.equal(p.playbackRate, 0.8909);
+  });
+
+  test('話速は lengthScale で反映し、高さを変えても話速は変わらない', () => {
+    const fast = playbackParams({ ...OPTS, rate: 2 });
+    assert.ok(Math.abs(fast.lengthScale - 1.2473 / 2) < 1e-9);
+    assert.equal(fast.playbackRate, 0.8909);
+    const high = playbackParams({ ...OPTS, pitch: 1.5 });
+    assert.ok(Math.abs(high.playbackRate - 0.8909 * 1.5) < 1e-9);
+    // 再生の長さ = 合成の長さ / playbackRate は、高さによらず一定
+    assert.ok(Math.abs(high.lengthScale / high.playbackRate - 1.4) < 1e-3);
+  });
+});
+
+describe('世代番号と割り込み', () => {
+  test('合成待ちの間に stop() すると、あとから合成が終わっても再生しない', async () => {
+    const h = makeHarness();
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    assert.ok(h.player.isActive());
+    const before = h.player.currentGeneration;
+    h.player.stop();
+    assert.ok(h.player.currentGeneration > before);
+    assert.equal(h.player.isActive(), false);
+    assert.equal(h.calls[0].isStale(), true);
+    h.calls[0].resolve();
+    await tick(5);
+    assert.equal(h.sources.length, 0);
+  });
+
+  test('合成待ちの間に割り込むと、古い音は再生されず、新しい文だけが再生される', async () => {
+    const h = makeHarness();
+    h.player.play(['古い文です。'], OPTS, true);
+    await tick();
+    h.player.play(['新しい文です。'], OPTS, true);
+    await tick();
+    assert.equal(h.calls.length, 2);
+    h.calls[0].resolve(111); // 古い合成が先に終わる
+    await tick(5);
+    assert.equal(h.sources.length, 0, '古い音は再生しない');
+    h.calls[1].resolve(222);
+    await tick(5);
+    assert.equal(h.sources.length, 1);
+    assert.equal(h.sources[0].buffer.data.length, 222);
+    assert.equal(h.sources[0].playbackRate.value, 0.8909);
+    h.sources[0].end();
+    await tick();
+    assert.equal(h.player.isActive(), false);
+  });
+
+  test('再生中に割り込むと、いまの音を止めて新しい文を読む', async () => {
+    const h = makeHarness();
+    h.player.play(['一つ目です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(5);
+    assert.equal(h.sources[0].started, true);
+    h.player.play(['二つ目です。'], OPTS, true);
+    assert.equal(h.sources[0].stopped, true);
+    await tick();
+    h.calls[1].resolve();
+    await tick(5);
+    assert.equal(h.sources.length, 2);
+    assert.equal(h.sources[1].started, true);
+  });
+
+  test('interrupt=false は、いまの読み上げの後ろに続ける', async () => {
+    const h = makeHarness();
+    h.player.play(['一つ目です。'], OPTS, true);
+    h.player.play(['二つ目です。'], OPTS, false);
+    await tick();
+    h.calls[0].resolve();
+    await tick(5);
+    assert.equal(h.sources.length, 1);
+    h.sources[0].end();
+    await tick(5);
+    assert.deepEqual(h.calls.map((c) => c.text), ['一つ目です。', '二つ目です。']);
+    h.calls[1].resolve();
+    await tick(5);
+    assert.equal(h.sources.length, 2);
+  });
+});
+
+describe('連続読み上げ', () => {
+  test('複数の文を順番に再生し、次の文は再生中に先読みして合成する', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。三。'], OPTS, true);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    h.calls[0].resolve();
+    await tick(5);
+    assert.equal(h.sources.length, 1);
+    assert.equal(h.calls.length, 2, '再生中に 2 文目の合成が始まっている');
+    h.calls[1].resolve();
+    h.sources[0].end();
+    await tick(5);
+    assert.equal(h.sources.length, 2);
+    assert.equal(h.calls.length, 3);
+    h.calls[2].resolve();
+    h.sources[1].end();
+    await tick(5);
+    assert.equal(h.sources.length, 3);
+    assert.ok(h.player.isActive(), '最後の文を再生している間は読み上げ中');
+    h.sources[2].end();
+    await tick(5);
+    assert.equal(h.player.isActive(), false);
+  });
+
+  test('stop() で連鎖が止まり、次の文は再生されない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(5);
+    h.player.stop();
+    h.calls[1]?.resolve();
+    h.sources[0].end();
+    await tick(5);
+    assert.equal(h.sources.length, 1);
+    assert.equal(h.player.isActive(), false);
+  });
+});
+
+describe('一時停止・再開', () => {
+  test('pause で出力を止め、resume で再開する。停止すると解除される', async () => {
+    const h = makeHarness();
+    h.player.play(['一つ目です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(5);
+    h.player.pause();
+    assert.equal(h.player.isPaused(), true);
+    await tick();
+    assert.ok(h.events.includes('ctx.suspend'));
+    h.player.resume();
+    assert.equal(h.player.isPaused(), false);
+    await tick();
+    assert.ok(h.events.includes('ctx.resume'));
+    h.player.pause();
+    h.player.stop();
+    assert.equal(h.player.isPaused(), false);
+  });
+});
+
+describe('失敗とフォールバックへの引き渡し', () => {
+  test('合成が失敗したら、失敗した文と残りを onFailure に渡し、以後は何も再生しない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。三。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(5);
+    h.calls[1].reject(new Error('boom'));
+    h.sources[0].end();
+    await tick(10);
+    const failure = h.events.find((e) => Array.isArray(e));
+    assert.deepEqual(failure, ['failure', ['二。', '三。'], 'boom']);
+    assert.equal(h.sources.length, 1);
+    assert.equal(h.player.isActive(), false);
+  });
+
+  test('停止で捨てた合成の失敗(StaleError)は、失敗として伝えない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。'], OPTS, true);
+    await tick();
+    h.player.stop();
+    h.calls[0].reject(new StaleError());
+    await tick(5);
+    assert.equal(h.events.filter((e) => Array.isArray(e)).length, 0);
+  });
+
+  test('AudioContext が動かない(ユーザー操作の前など)ときは、失敗として標準の声に渡す', async () => {
+    const h = makeHarness({ resumeTimeoutMs: 10 });
+    h.setState('suspended');
+    // resume() が効かない端末を模す
+    h.player.deps = { ...h.player.deps };
+    const ctx = h.player.deps.getContext();
+    ctx.resume = () => new Promise(() => {});
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(40);
+    const failure = h.events.find((e) => Array.isArray(e));
+    assert.ok(failure);
+    assert.deepEqual(failure[1], ['最初の文です。']);
+  });
+});
+
+describe('合成待ちが長いとき', () => {
+  test('一定時間音が出ないと onSlow、音が出る直前に onAudioStart を呼ぶ', async () => {
+    const h = makeHarness({ slowMs: 15 });
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick(40);
+    assert.ok(h.events.includes('slow'));
+    h.calls[0].resolve();
+    await tick(5);
+    assert.deepEqual(h.events.filter((e) => typeof e === 'string' && e !== 'ctx.resume'), ['slow', 'audioStart']);
+  });
+
+  test('すぐ合成が終われば onSlow は呼ばない', async () => {
+    const h = makeHarness({ slowMs: 50 });
+    h.player.play(['最初の文です。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve();
+    await tick(80);
+    assert.ok(!h.events.includes('slow'));
+  });
+});

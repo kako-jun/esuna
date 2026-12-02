@@ -399,14 +399,17 @@ body {
 .caregiver-tablist {
   display: flex;
   flex: none;
+  flex-wrap: wrap;
   gap: 4px;
   border-bottom: 2px solid var(--ff-border);
 }
 
 .caregiver-tab {
-  flex: 1 1 0;
+  /* タブが増えたので、1 行に入らない幅では次の行に回す。文字は途中で折らない */
+  flex: 1 1 auto;
   min-width: 0;
-  padding: 8px 4px;
+  padding: 8px 8px;
+  white-space: nowrap;
   border-color: var(--ff-border-inner);
   border-bottom: 0;
 }
@@ -535,4 +538,70 @@ body {
   fill: none;
   stroke: var(--ff-text-dim);
   stroke-width: 11;
+}
+
+/* 内蔵の声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
+.voice-section h2,
+.caregiver-credits h2 {
+  font-size: 1.125rem;
+}
+
+.voice-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border: 2px solid var(--ff-border-inner);
+}
+
+.voice-name {
+  font-weight: 700;
+}
+
+.voice-section button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.caregiver-credits {
+  gap: 20px;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.caregiver-credits section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+
+.caregiver-credits a {
+  color: var(--ff-text);
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
+.credit-list {
+  padding-left: 1.4em;
+}
+
+.license-item {
+  width: 100%;
+  padding: 8px 0;
+  border-top: 1px solid var(--ff-border-inner);
+}
+
+.license-item summary {
+  min-height: 44px;
+  cursor: pointer;
+}
+
+.license-text {
+  margin-top: 8px;
+  font: inherit;
+  font-size: 0.875rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }

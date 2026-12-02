@@ -108,7 +108,8 @@ frontend/src/
 │   └── StatusMessage.tsx        # ステータス表示
 └── lib/
     ├── api-client.ts            # バックエンドAPIクライアント
-    ├── speech.ts                # 音声合成管理
+    ├── speech.ts                # 音声合成管理（読み上げ層。標準の声と内蔵の声を切り替える）
+    ├── voice/                   # 内蔵の声（#82）: manifest・voice-store・player・builtin-voice・engine（遅延 import）・credits
     ├── storage-root.ts          # LocalStorageルート管理
     ├── storage.ts               # LocalStorage操作
     ├── store.ts                 # グローバル状態 (SolidJS createSignal)
@@ -274,7 +275,7 @@ POST /api/log
 ```json
 {
   "settings": {
-    "speech": { "rate": 1.0, "pitch": 1.0, "volume": 1.0, "voice": "Google 日本語" },
+    "speech": { "rate": 1.0, "pitch": 1.0, "volume": 1.0, "voice": "Google 日本語", "builtinVoice": null },
     "ui": { "theme": "default", "autoNavigation": false, "speakTimeOnStart": true, "speakWeatherOnStart": true },
     "weather": { "city": "Tokyo", "enabled": true }
   },
@@ -318,6 +319,8 @@ class SpeechManager {
   setVolume(volume: number): void
 }
 ```
+
+内蔵の声（piper-plus + つくよみちゃん）を有効にしている間は、準備ができていれば内蔵の声で、そうでなければ標準の声で読む。呼び出し側のメソッドは変わらない。仕様は [speech-operation.md](./speech-operation.md) の「内蔵の声」。
 
 ### 音声ガイダンス設計原則
 
