@@ -1,4 +1,5 @@
-import { createSignal, onMount, onCleanup, Show } from 'solid-js';
+import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
+import { setUpdateBusy } from '../lib/pwa-update';
 import { generateRandomPlaylist, loadAutoplaySettings, AutoplayItem, getContentTypeName } from '../lib/autoplay';
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
@@ -14,6 +15,8 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   const [playlist, setPlaylist] = createSignal<AutoplayItem[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  createEffect(() => setUpdateBusy('autoplay', isPlaying()));
+  onCleanup(() => { setUpdateBusy('autoplay', false) });
   const [timeRemaining, setTimeRemaining] = createSignal(0);
   const settings = loadAutoplaySettings();
   let timerInterval: ReturnType<typeof setInterval> | null = null;

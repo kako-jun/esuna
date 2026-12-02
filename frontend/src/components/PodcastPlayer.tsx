@@ -1,4 +1,5 @@
-import { createSignal, onMount, onCleanup } from 'solid-js'
+import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
+import { setUpdateBusy } from '../lib/pwa-update'
 import { useAppStore } from '../lib/store'
 import { fetchPodcastEpisodes } from '../lib/api-client'
 import { SpeechManager } from '../lib/speech'
@@ -21,6 +22,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const [isPlaying, setIsPlaying] = createSignal(false)
+  createEffect(() => setUpdateBusy('podcast', isPlaying()));
+  onCleanup(() => { setUpdateBusy('podcast', false) });
   let audioRef: HTMLAudioElement | null = null
 
   onMount(() => {

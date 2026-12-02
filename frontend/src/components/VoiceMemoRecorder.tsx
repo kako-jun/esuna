@@ -1,4 +1,5 @@
-import { createSignal, onMount, onCleanup, Show } from 'solid-js';
+import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
+import { setUpdateBusy } from '../lib/pwa-update';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -14,6 +15,9 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isRecording, setIsRecording] = createSignal(false);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  createEffect(() => setUpdateBusy('memo-record', isRecording()));
+  createEffect(() => setUpdateBusy('memo-play', isPlaying()));
+  onCleanup(() => { setUpdateBusy('memo-record', false); setUpdateBusy('memo-play', false) });
   const [recordingTime, setRecordingTime] = createSignal(0);
 
   let mediaRecorderRef: MediaRecorder | null = null;
