@@ -9,9 +9,9 @@
     "preview": "vite preview",
     "test": "node --experimental-strip-types --test test/*.test.mjs",
     "e2e": "node e2e/run-all.mjs",
-    "e2e:navigation": "node e2e/navigation.e2e.mjs",
-    "e2e:pwa-update": "node e2e/pwa-update.e2e.mjs",
-    "e2e:recorder": "node e2e/recorder.e2e.mjs"
+    "e2e:navigation": "node --experimental-strip-types e2e/navigation.e2e.mjs",
+    "e2e:pwa-update": "node --experimental-strip-types e2e/pwa-update.e2e.mjs",
+    "e2e:recorder": "node --experimental-strip-types e2e/recorder.e2e.mjs"
   },
   "dependencies": {
     "hls.js": "^1.6.16",

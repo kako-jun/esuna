@@ -13,6 +13,7 @@ import {
   reportShot,
   runChecks,
   startServer,
+  stopServer,
   waitForCell,
 } from './lib.mjs'
 
@@ -32,18 +33,20 @@ const micStates = (page) =>
     window.__streams.flatMap((s) => s.getTracks().map((t) => t.readyState)),
   )
 
-async function withRecorderPage(chromium, port, { initScript, fn }) {
-  const server = await startServer(port)
-  const browser = await launchBrowser(chromium)
+async function withRecorderPage(chromium, { initScript, fn }) {
   const failures = []
+  let server
+  let browser
   let page
   try {
+    server = await startServer()
+    browser = await launchBrowser(chromium)
     const context = await browser.newContext({ viewport: { width: 1024, height: 768 } })
     page = await context.newPage()
     await page.addInitScript(TRACK_SPY)
     if (initScript) await page.addInitScript(initScript)
     page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
-    await openApp(page, port)
+    await openApp(page, server.port)
     await activateCell(page, 6) // 保存 / 補助
     await activateCell(page, 6) // メモ
     await waitForCell(page, '録音開始')
@@ -51,15 +54,15 @@ async function withRecorderPage(chromium, port, { initScript, fn }) {
   } catch (error) {
     failures.push(`例外: ${error.message}`)
   } finally {
-    if (failures.length > 0) await reportShot(page, `recorder-${port}`)
-    await browser.close()
-    server.close()
+    if (failures.length > 0) await reportShot(page, `recorder-${server?.port ?? 'nostart'}`)
+    await browser?.close()
+    await stopServer(server)
   }
   return failures
 }
 
-async function checkRecordSave(chromium, port) {
-  return withRecorderPage(chromium, port, {
+async function checkRecordSave(chromium) {
+  return withRecorderPage(chromium, {
     fn: async ({ page, failures }) => {
       await waitForCell(page, 'メモなし')
       await activateCell(page, 6) // 録音開始
@@ -84,8 +87,8 @@ async function checkRecordSave(chromium, port) {
   })
 }
 
-async function checkStopFailure(chromium, port) {
-  return withRecorderPage(chromium, port, {
+async function checkStopFailure(chromium) {
+  return withRecorderPage(chromium, {
     initScript: () => {
       MediaRecorder.prototype.stop = function () {
         throw new Error('e2e: stop failed')
@@ -109,5 +112,4 @@ await runChecks(
     { name: 'record-save', run: checkRecordSave },
     { name: 'stop-failure', run: checkStopFailure },
   ],
-  { basePort: 4330 },
 )

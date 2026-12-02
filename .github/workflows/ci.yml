@@ -32,6 +32,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
+        # suite 名の正本は frontend/e2e/suites.mjs(test/e2e-suites.test.mjs が一致を検査する)
         suite: [navigation, pwa-update, recorder]
     defaults:
       run:
@@ -48,7 +49,18 @@ jobs:
       - run: npm ci
       # 本番ビルド(sw.js の日付差し込みを含む)を静的配信して検査する
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
+      # Playwright のブラウザはバージョンごとにキャッシュする(ヒット時は OS 依存パッケージだけ入れる)
+      - id: playwright-version
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - id: playwright-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+      - if: steps.playwright-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - if: steps.playwright-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - run: npm run e2e:${{ matrix.suite }}
         env:
           E2E_REPORT_DIR: ${{ runner.temp }}/e2e-report/${{ matrix.suite }}

@@ -4,12 +4,12 @@
 import { spawnSync } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
-const SUITES = ['navigation', 'pwa-update', 'recorder']
+import { SUITES } from './suites.mjs'
 const failed = []
 for (const suite of SUITES) {
   console.log(`\n===== e2e: ${suite} =====`)
   const file = fileURLToPath(new URL(`./${suite}.e2e.mjs`, import.meta.url))
-  if (spawnSync(process.execPath, [file], { stdio: 'inherit' }).status !== 0) failed.push(suite)
+  if (spawnSync(process.execPath, ['--experimental-strip-types', file], { stdio: 'inherit' }).status !== 0) failed.push(suite)
 }
 if (failed.length > 0) {
   console.error(`\n失敗した e2e: ${failed.join(', ')}`)
