@@ -141,7 +141,7 @@ frontend/src/
 
 **責務**:
 - 9つのボタンを3x3グリッドで配置
-- キーボード入力（1-9、矢印キー、Enter、Escape）
+- キーボード・ゲームパッド入力（1-9・テンキー、矢印キー、Enter、Escape、十字キー・A・B）。document の keydown と requestAnimationFrame の polling で受け、入力欄・介助者メニュー・ダイアログの中では奪わない。判定は `lib/grid-input.ts`（キー・ボタンを共通のコマンドへ変換する純粋関数）、実行は GridSystem の共通関数 `runCommand`
 - 音声ガイダンス
 - フォーカス管理
 - ドラッグ中の区切りの振動（ポインター・タッチのイベントを受け、判定は `lib/grid-drag.ts` と `lib/grid-boundary.ts`、振動は `lib/vibration.ts`。仕様は [grid-layout.md](grid-layout.md)）

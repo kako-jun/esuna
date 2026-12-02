@@ -143,7 +143,7 @@ export default function App() {
       message +=
         `Esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
-        'キーボードの任意のキーを押してキーボードモードに切り替えるか、画面をタップして操作してください。'
+        'キーボードの矢印キーや数字キー、ゲームパッドの十字キー、または画面のタップで操作してください。'
       manager.speak(message)
     }, 1000)
 
@@ -584,7 +584,7 @@ export default function App() {
         ...wrappedLabel('キーボード|操作の説明'),
         action: () => {
           speechManager()?.speak(
-            'キーボード操作を説明します。1から9キー：各エリアを直接選択。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。',
+            'キーボード操作を説明します。1から9キー（テンキーも使えます）：そのエリアをタップしたのと同じ動きで、1回目は読み上げ、同じキーをもう一度押すと実行。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。ゲームパッドの十字キーとAボタン、Bボタンも、矢印、Enter、Escapeと同じように使えます。',
           )
         },
       },
