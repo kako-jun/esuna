@@ -18,6 +18,7 @@ import {
   OVERLAY_DELAY_MS,
 } from '../src/lib/pwa-update.ts'
 import {
+  pressCellKey,
   pressLabel,
   launchBrowser,
   openApp,
@@ -161,7 +162,7 @@ async function checkDeferRecording(chromium) {
     await page.waitForTimeout(SETTLE_MS)
     if (!(await markerAlive(page))) failures.push('録音中に reload された')
     if (await page.locator(OVERLAY).count()) failures.push('録音中に更新の案内が出た')
-    await page.keyboard.press('6') // 録音停止(同じマスが選択済みなので1回で実行される)
+    await pressCellKey(page, LABELS.recStop) // 録音停止(選択済みなので1回)
     await expectUpdateApplied(page, failures, '録音停止後')
   })
 }

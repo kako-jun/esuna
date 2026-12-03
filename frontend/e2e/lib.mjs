@@ -195,6 +195,13 @@ export async function pressLabel(page, needle) {
   await activateCell(page, n)
 }
 
+/** ラベルに needle を含むマスのキーを 1 回だけ押す(すでに選ばれているマスを実行するとき)。無ければ例外。 */
+export async function pressCellKey(page, needle) {
+  const n = await cellNumber(page, needle)
+  if (n === 0) throw new Error(`マス「${needle}」が見つからない: ${JSON.stringify(await cellTexts(page))}`)
+  await page.keyboard.press(String(n))
+}
+
 /** 押す前に needle のマスが出るのを待ってから押す。 */
 export async function waitAndPressLabel(page, needle, timeout = 5000) {
   await waitForCell(page, needle, timeout)

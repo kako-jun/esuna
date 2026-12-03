@@ -13,10 +13,12 @@
 検査項目:
   1. 規則に反するマス（1・8・9 の固定、種別ごとの 2〜7 の役割、5 の必須、7 のおやすみタイマー、メニューの役割）
   2. 同じ役割が複数の位置にある（役割の位置は全画面で固定）
+  4. implemented_stage と docs の段階表の「完了」の一致（実装 PR で上げ忘れ防止）
   3. 同じ種別の同じ位置に、空き以外の別の役割が混ざる（位置の意味は種別内で不変）
 """
 import copy
 import json
+import re
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -81,7 +83,33 @@ def check(screens):
     return viol, split, mix
 
 
+def stage_check():
+    """implemented_stage と docs の段階表の「完了」が一致するか（実装 PR で上げ忘れたら落ちる）。"""
+    msgs = []
+    st = D.get("implemented_stage")
+    if not isinstance(st, int) or isinstance(st, bool) or st < 0:
+        return [f"implemented_stage が非負の整数でない: {st!r}"]
+    text = GRID_DOC.read_text(encoding="utf-8")
+    sec = text.split("### 実装の段階", 1)[1].split("\n## ", 1)[0]
+    done = set()
+    seen = set()
+    for line in sec.splitlines():
+        m = re.match(r"\|\s*(\d)", line)
+        if m:
+            seen.add(int(m.group(1)))
+            if "**完了**" in line:
+                done.add(int(m.group(1)))
+    if st not in seen:
+        msgs.append(f"段階表に段 {st} の行が無い")
+    want = set(range(0, st + 1))
+    if done != want:
+        msgs.append(f"段階表の「完了」の段 {sorted(done)} が implemented_stage={st}（0〜{st}）と一致しない")
+    return msgs
+
+
 def report():
+    for m in stage_check():
+        print("  - [stage]", m)
     viol, split, mix = check(SCREENS)
     cells = sum(len(s["cells"]) for s in SCREENS)
     print(f"画面 {len(SCREENS)}、マス {cells}")
@@ -94,7 +122,7 @@ def report():
     print(f"- 同じ種別・同じ位置に空き以外の別役割が混在: {len(mix)}")
     for m in mix:
         print("  -", m)
-    ok = not (viol or split or mix)
+    ok = not (viol or split or mix or stage_check())
     print("違反ゼロ:", ok)
     return 0 if ok else 1
 

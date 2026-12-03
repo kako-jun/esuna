@@ -4,8 +4,8 @@
 //
 // 段階ごとの有効化:
 //  - 規則・画面には since_stage を付ける。有効段階 STAGE 以上ではじめて検査する。
-//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = DEFAULT_STAGE。現行コードで成り立つ段階=1)。
-//  - 段階 N の実装 PR で DEFAULT_STAGE を N に上げる(必要なら labels.mjs のラベルも差し替える)。
+//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = layout.json の implemented_stage。現行は 1)。非整数は例外。
+//  - 段階 N の実装 PR で layout.json の implemented_stage を N に上げ、docs の段階表に「完了」を付ける(layout_check.py が一致を検査)。必要なら labels.mjs のラベルも差し替える。
 //    まだ実装されていない規則を有効にしてはならない。
 // 画面への道は、メインから「ラベルで探して押す」手順(位置の番号を直書きしない)。{ cell: n } は
 // 一覧の中央 5 = 開く、のように位置自体が規約の操作だけに使う。
@@ -13,48 +13,56 @@
 import fs from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
-import { LABELS as L } from './labels.mjs'
+import { LABELS as L, SCREEN_MARKERS } from './labels.mjs'
 import { activateCell, cellTexts, openApp, pressLabel, waitForCell } from './lib.mjs'
-
-export const DEFAULT_STAGE = 1
-export const STAGE = Number(process.env.E2E_LAYOUT_STAGE ?? DEFAULT_STAGE)
 
 const LAYOUT = JSON.parse(
   fs.readFileSync(fileURLToPath(new URL('../../docs/layout/layout.json', import.meta.url)), 'utf8'),
 )
+// 既定の有効段階は layout.json の implemented_stage(実装済みの段階。docs の段階表の「完了」と
+// layout_check.py が一致を検査する)。実装 PR で implemented_stage を上げる
+export const DEFAULT_STAGE = LAYOUT.implemented_stage
+export const STAGE = Number(process.env.E2E_LAYOUT_STAGE ?? DEFAULT_STAGE)
+if (!Number.isInteger(STAGE) || STAGE < 0) {
+  throw new Error(`E2E_LAYOUT_STAGE / implemented_stage が非負の整数でない: ${process.env.E2E_LAYOUT_STAGE ?? DEFAULT_STAGE}`)
+}
 const squash = (s) => (s ?? '').replace(/[\s​]+/g, '')
 
 const OPEN = { cell: 5 }
-// 画面 ID(layout.json) → メインからの道。since_stage 省略は 0(現行で到達できる)。
+// 画面 ID(layout.json) → メインからの道と、到達の確認に使う識別ラベル(MARKERS。その画面にだけ出る文字)。
+// since_stage 省略は 0(現行で到達できる)。
 const T = L.tools
 const ROUTES = {
-  main: [],
-  'hatena-entry': [L.main.hatena],
-  sns: [L.main.sns],
-  'rss-feeds': [L.main.rss],
-  'novel-list': [L.main.novel],
-  audio: [L.main.audio],
-  'podcast-list': [L.main.audio, L.audio.podcast],
-  'podcast-ep': [L.main.audio, L.audio.podcast, OPEN],
-  'radio-list': [L.main.audio, L.audio.radio],
-  'radio-player': [L.main.audio, L.audio.radio, OPEN],
-  tools: [L.main.tools],
-  continue: [L.main.tools, T.continue],
-  favorites: [L.main.tools, T.favorites],
-  'timer-list': [L.main.tools, T.timer],
-  'timer-preset': [L.main.tools, T.timer, L.timerCreate],
-  memo: [L.main.tools, T.memo],
-  help: [L.main.tools, T.help],
-  // 現行は、おまかせの再生画面の「戻る」は再生時間の画面を飛ばして 1 つ前の設定画面へ戻る(back_steps: 2)
+  main: { route: [] },
+  'hatena-entry': { route: [L.main.hatena] },
+  sns: { route: [L.main.sns] },
+  'rss-feeds': { route: [L.main.rss] },
+  'novel-list': { route: [L.main.novel] },
+  audio: { route: [L.main.audio] },
+  'podcast-list': { route: [L.main.audio, L.audio.podcast] },
+  'podcast-ep': { route: [L.main.audio, L.audio.podcast, OPEN] },
+  'radio-list': { route: [L.main.audio, L.audio.radio] },
+  'radio-player': { route: [L.main.audio, L.audio.radio, OPEN] },
+  tools: { route: [L.main.tools] },
+  continue: { route: [L.main.tools, T.continue] },
+  favorites: { route: [L.main.tools, T.favorites] },
+  'timer-list': { route: [L.main.tools, T.timer] },
+  'timer-preset': { route: [L.main.tools, T.timer, L.timerCreate] },
+  memo: { route: [L.main.tools, T.memo] },
+  help: { route: [L.main.tools, T.help] },
+  // 現行は、おまかせの再生画面の「戻る」は再生時間の画面を飛ばして 1 つ前の設定画面へ戻る(back_steps: 2)。
+  // 段階 4 の再編で戻り先が変わるときに back_steps を外す
   'autoplay-player': { back_steps: 2, route: [L.main.tools, T.autoplay, L.autoplayTime, OPEN] },
-  settings: [L.main.settings],
-  'audio-settings': [L.main.settings, L.settings.audio],
-  speed: [L.main.settings, L.settings.audio, L.audioSettings.speed],
-  'caregiver-confirm': [L.main.settings, L.settings.caregiver],
+  settings: { route: [L.main.settings] },
+  'audio-settings': { route: [L.main.settings, L.settings.audio] },
+  speed: { route: [L.main.settings, L.settings.audio, L.audioSettings.speed] },
+  'caregiver-confirm': { route: [L.main.settings, L.settings.caregiver] },
   // 段階 4 で追加される画面(メイン再編後のラベルは labels.mjs を差し替えてから有効にする)
   news: { since_stage: 4, route: ['ニュース'] },
   'sns-hub': { since_stage: 4, route: ['SNS'] },
 }
+// 段階ごとに巡る画面数(固定。ROUTES の行が消えたら落ちる)。段階 N の値は since_stage <= N の画面の数
+const EXPECTED_VISITED = [[0, 22], [4, 24]]
 // 現行では巡れない画面(データ取得・段階の追加が要る)。理由を残す。
 export const UNREACHABLE = {
   'hatena-comment': 'はてな記事のデータ取得(モック)が要る',
@@ -64,8 +72,8 @@ export const UNREACHABLE = {
   '5ch-boards': '到達不可・保留',
 }
 
-const routeOf = (e) => (Array.isArray(e) ? e : e.route)
-const sinceOf = (e) => (Array.isArray(e) ? 0 : (e.since_stage ?? 0))
+const sinceOf = (e) => e.since_stage ?? 0
+const expectedVisited = () => EXPECTED_VISITED.filter(([since]) => since <= STAGE).at(-1)[1]
 
 // 規則。check(screen, texts) は違反メッセージの配列を返す。texts は空白除去済みの 9 要素。
 export const RULES = [
@@ -101,8 +109,8 @@ export const RULES = [
   },
 ]
 
-// 構造の規則(画面を巡って 1 を押す)。「1 を押すと 1 つ前の画面に戻る」
-const BACK_BEHAVIOR_SINCE = 0
+// 構造の規則 back-returns(画面を巡って 1 番を押す)。「1 を押すと 1 つ前の画面に戻る」
+const BACK_RETURNS_SINCE = 0
 
 const compare = (t) => t.filter((_, i) => i !== 4) // 中央(内容・状態で変わる)は除く
 
@@ -145,26 +153,32 @@ export async function checkLayoutRules(page, port) {
     const screen = byId.get(id)
     if (!screen) continue
     try {
-      const trail = await walk(page, routeOf(entry), port)
+      const trail = await walk(page, entry.route, port)
       const texts = trail[trail.length - 1]
+      // 着いた画面が正しいか(その画面にだけ出る識別ラベル)
+      const markers = SCREEN_MARKERS[id]
+      if (!markers) failures.push(`[${id}] 識別ラベルが labels.mjs の SCREEN_MARKERS に無い`)
+      else if (!markers.every((m) => texts.some((t) => t.includes(squash(m))))) {
+        failures.push(`[${id}] 識別ラベル ${JSON.stringify(markers)} が出ていない(別の画面に着いた?): ${JSON.stringify(texts)}`)
+      }
       visited++
       for (const rule of active) {
         for (const m of rule.check(screen, texts)) failures.push(`[${id}] ${rule.id}: ${m}`)
       }
-      if (BACK_BEHAVIOR_SINCE <= STAGE && screen.type !== 'MAIN') {
-        await pressLabel(page, L.back)
+      if (BACK_RETURNS_SINCE <= STAGE && screen.type !== 'MAIN') {
+        await activateCell(page, 1) // 規約: 1 番(固定セル)を直接押す
         await page.waitForTimeout(200)
         const after = compare(await snapshot(page))
         const prev = compare(trail[trail.length - 1 - (entry.back_steps ?? 1)])
         if (JSON.stringify(after) !== JSON.stringify(prev)) {
-          failures.push(`[${id}] back-is-1: 1 を押しても 1 つ前の画面に戻らない: ${JSON.stringify(after)}`)
+          failures.push(`[${id}] back-returns: 1 を押しても 1 つ前の画面に戻らない: ${JSON.stringify(after)}`)
         }
       }
     } catch (error) {
       failures.push(`[${id}] 画面へ行けない: ${error.message}`)
     }
   }
-  if (visited === 0) failures.push('[layout] 1 画面も巡れていない')
+  if (visited !== expectedVisited()) failures.push(`[layout] 巡った画面数が期待と違う: ${visited} (期待 ${expectedVisited()})`)
   console.log(`layout-rules: stage=${STAGE} 巡った画面=${visited} 有効な規則=${active.map((r) => r.id).join(',')} 無効な規則=${RULES.filter((r) => r.since_stage > STAGE).map((r) => r.id).join(',') || '(なし)'}`)
   return failures
 }

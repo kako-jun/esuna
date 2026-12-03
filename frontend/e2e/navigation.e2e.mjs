@@ -675,13 +675,15 @@ async function checkFavoritesAndProgress(chromium) {
     }
     // 6 番を、ラベルが目的の文字に変わるまで 1 回ずつ押す
     const flipFavorite = async (needle) => {
+      const favCell = (await cellNumber(page, LABELS.favAdd)) || (await cellNumber(page, LABELS.favRemove))
+      if (favCell === 0) throw new Error('お気に入りのマスが見つからない')
       for (let i = 0; i < 4; i++) {
-        await page.keyboard.press('6')
+        await page.keyboard.press(String(favCell))
         await page.waitForTimeout(400)
         const label = ((await cellTexts(page))[5] ?? '').replace(/[\s\u200b]+/g, '')
         if (label.includes(needle)) return
       }
-      throw new Error(`6 番が「${needle}」にならない`)
+      throw new Error(`お気に入りのマスが「${needle}」にならない`)
     }
     const toNovelList = async () => {
       await press(LABELS.main.novel)
@@ -823,6 +825,7 @@ async function checkFavoritesEdgeCases(chromium) {
     }
     // 5 番で開き(選ぶ→実行)、中央に本文・エピソードの題名(needle)が出た直後に 1 番で戻る。
     // 開いたあとの待ちは 150ms だけ。案内の読み上げタイマー(500ms)が動く前に離れる
+    // 1 = 戻る は固定セル(規約)なので番号で押す。5 = 開く も同様
     const openAndLeaveQuickly = async (needle) => {
       await page.keyboard.press('5')
       await page.waitForTimeout(150)
@@ -859,9 +862,7 @@ async function checkFavoritesEdgeCases(chromium) {
           throw new DOMException('quota', 'QuotaExceededError')
         }
       })
-      await page.keyboard.press('6')
-      await page.waitForTimeout(400)
-      await page.keyboard.press('6')
+      await pressLabel(page, LABELS.favAdd)
       await page.waitForTimeout(500)
       if (!(await label6()).includes('お気に入りに追加')) failures.push(`保存失敗なのにラベルが変わった: ${await label6()}`)
       await page.evaluate(() => {
@@ -1032,8 +1033,10 @@ async function checkFavoritesEdgeCases(chromium) {
         await page.waitForTimeout(400)
       }
       if (!(await center()).includes('戊二')) failures.push('戊二まで戻れない')
+      const refetchCell = await cellNumber(page, LABELS.refetch)
+      if (refetchCell === 0) throw new Error('再取得のマスが見つからない')
       for (let i = 0; i < 4 && !(await center()).includes('取得中'); i++) {
-        await page.keyboard.press('6')
+        await page.keyboard.press(String(refetchCell))
         await page.waitForTimeout(250)
       }
       await waitForCell(page, '取得中', 3000)

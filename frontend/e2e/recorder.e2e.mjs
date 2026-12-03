@@ -7,6 +7,7 @@
 
 import { LABELS } from './labels.mjs'
 import {
+  pressCellKey,
   pressLabel,
   cellTexts,
   launchBrowser,
@@ -70,7 +71,7 @@ async function checkRecordSave(chromium) {
       await page.waitForSelector('.ff-status-bar--recording', { timeout: 5000 })
       await waitForCell(page, LABELS.recStop)
       await page.waitForTimeout(2200) // 2秒ぶんは録る
-      await page.keyboard.press('6') // 録音停止(選択済みなので1回)
+      await pressCellKey(page, LABELS.recStop) // 録音停止(選択済みなので1回)
       await page.waitForSelector('.ff-status-bar--recording', { state: 'detached', timeout: 5000 })
       // 保存と一覧の再読込のあと、現在のメモのマスが「音声メモ …」に変わる
       try {
@@ -99,7 +100,7 @@ async function checkStopFailure(chromium) {
       await pressLabel(page, LABELS.recStart)
       await page.waitForSelector('.ff-status-bar--recording', { timeout: 5000 })
       await waitForCell(page, LABELS.recStop)
-      await page.keyboard.press('6') // 録音停止 → stop() が throw
+      await pressCellKey(page, LABELS.recStop) // 録音停止(選択済みなので1回)
       await page.waitForTimeout(500)
       const states = await micStates(page)
       if (states.length === 0) failures.push('getUserMedia が呼ばれていない')
