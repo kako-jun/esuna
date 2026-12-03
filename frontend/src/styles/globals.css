@@ -666,3 +666,8 @@ body {
 .voice-section .voice-delete {
   align-self: flex-end;
 }
+
+/* 折り返さず横に並ぶ複数ボタンは、中央寄せ(align-self:center)に負けず同じ高さにそろえる */
+.voice-actions .caregiver-button {
+  align-self: stretch;
+}

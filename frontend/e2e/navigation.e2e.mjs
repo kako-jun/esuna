@@ -269,6 +269,65 @@ async function checkVoiceTabCopy(chromium) {
   })
 }
 
+// 折り返さず横に並ぶ複数ボタン(有効状態の「使わない」と「更新」など)は、同じ高さで中央に並ぶ。
+// 有効状態は端末内に声のデータが要るので、1 つ複製して並べた状態で配置だけを見る
+async function checkVoiceActionsRow(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await activateCell(page, 7) // 設定
+    await waitForCell(page, '介助者')
+    await activateCell(page, await cellNumber(page, '介助者メニュー'))
+    await waitForCell(page, 'を開く')
+    await activateCell(page, await cellNumber(page, 'を開く'))
+    await page.waitForSelector('[role="tablist"]')
+    await page.getByRole('tab', { name: '音声' }).click()
+    await page.evaluate(() => {
+      const first = document.querySelector('.voice-actions .caregiver-button')
+      const clone = first.cloneNode(true)
+      clone.classList.add('voice-update')
+      // 同じ行に収まる固定幅にし、片方の文字を長くして行数(=自然な高さ)を変える
+      clone.textContent = '更新をダウンロードし直してください、長い文言で折り返します'
+      first.textContent = '使わない'
+      for (const el of [first, clone]) el.style.flex = '0 0 150px'
+      first.parentElement.append(clone)
+    })
+    const m = await page.evaluate(() => {
+      const [a, b] = [...document.querySelectorAll('.voice-actions .caregiver-button')].map((e) => e.getBoundingClientRect())
+      const p = document.querySelector('.voice-actions').getBoundingClientRect()
+      return { sameRow: Math.abs(a.top - b.top) < 2, dh: Math.abs(a.height - b.height), dc: Math.abs((Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2 - (p.left + p.right) / 2) }
+    })
+    if (!m.sameRow) failures.push('1024px: 2 つのボタンが同じ行に並んでいない')
+    if (m.dh > 1) failures.push(`横に並ぶボタンの高さがそろっていない(差 ${m.dh}px)`)
+    if (m.dc > 1.5) failures.push(`横に並ぶボタンの組が親の中央にない(${m.dc}px)`)
+  })
+}
+
+// 使用準備タブの「アプリをインストール」は左右中央。beforeinstallprompt を発火して出す
+async function checkInstallButtonAlign(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await activateCell(page, 7) // 設定
+    await waitForCell(page, '介助者')
+    await activateCell(page, await cellNumber(page, '介助者メニュー'))
+    await waitForCell(page, 'を開く')
+    await activateCell(page, await cellNumber(page, 'を開く'))
+    await page.waitForSelector('[role="tablist"]')
+    await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })))
+    const button = page.getByRole('button', { name: 'アプリをインストール' })
+    await button.waitFor({ timeout: 5000 })
+    for (const [width, fontSize] of [[1024, '16px'], [320, '32px']]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, fontSize)
+      const diff = await button.evaluate((el) => {
+        const b = el.getBoundingClientRect()
+        const p = el.parentElement.getBoundingClientRect()
+        return Math.abs((b.left + b.right) / 2 - (p.left + p.right) / 2)
+      })
+      if (diff > 1.5) failures.push(`${width}px/${fontSize}: 「アプリをインストール」の中心が親の中心からずれている(${diff}px)`)
+    }
+  })
+}
+
 // 音声タブの操作ボタンは親の左右中央、「端末内のデータを削除」は親の右端。
 // 折り返す条件(320px・ルート 32px)と通常(1024px・16px)の両方で確かめる
 async function checkVoiceButtonAlign(chromium) {
@@ -296,7 +355,14 @@ async function checkVoiceButtonAlign(chromium) {
         }
         const del = document.querySelector('.voice-delete')
         return {
-          centers: ['.voice-credits-link', '.voice-actions .voice-toggle'].map(center),
+          // 幅が狭いまま置かれるボタンだけを中央の検査に使う(幅いっぱいのボタンは常に中央に見える)
+          centers: ['.voice-credits-link'].map(center),
+          // 幅いっぱいのボタンは親からはみ出さない
+          toggleOverflow: Math.max(
+            0,
+            rect(document.querySelector('.voice-toggle').parentElement).left - rect(document.querySelector('.voice-toggle')).left,
+            rect(document.querySelector('.voice-toggle')).right - rect(document.querySelector('.voice-toggle').parentElement).right,
+          ),
           deleteGap: rect(del.parentElement).right - rect(del).right,
         }
       })
@@ -304,6 +370,7 @@ async function checkVoiceButtonAlign(chromium) {
       for (const c of m.centers) {
         if (c.diff > 1.5) failures.push(`${label}: ${c.selector} の中心が親の中心からずれている(${c.diff}px)`)
       }
+      if (m.toggleOverflow > 1) failures.push(`${label}: .voice-toggle が親からはみ出している(${m.toggleOverflow}px)`)
       if (Math.abs(m.deleteGap) > 1.5) failures.push(`${label}: 「端末内のデータを削除」の右端が親の右端に揃っていない(${m.deleteGap}px)`)
     }
   })
@@ -316,5 +383,7 @@ await runChecks(
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
+    { name: 'voice-actions-row', run: checkVoiceActionsRow },
+    { name: 'install-button-align', run: checkInstallButtonAlign },
   ],
 )
