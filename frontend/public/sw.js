@@ -21,7 +21,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) =>
-        // 古い版のアプリのキャッシュだけ消す。内蔵の声のキャッシュ(esuna-voice-v<N>)は別物なので残す
+        // 古い版のアプリのキャッシュだけ消す。ダウンロードした声のキャッシュ(esuna-voice-v<N>)は別物なので残す
         Promise.all(
           names
             .filter((name) => /^esuna-\d{4}-\d{2}-\d{2}$/.test(name) && name !== CACHE_NAME)

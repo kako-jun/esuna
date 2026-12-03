@@ -1,5 +1,5 @@
 // ビルド後に、dist の各ファイルが Cloudflare Pages の 1 ファイル上限(25MiB)を超えていないことを確認する。
-// 内蔵の声の WASM・モデルが、ビルドに紛れ込んだときに気づくための検査。
+// ダウンロードした声の WASM・モデルが、ビルドに紛れ込んだときに気づくための検査。
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'

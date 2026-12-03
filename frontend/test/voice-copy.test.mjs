@@ -11,6 +11,12 @@ describe('音声タブの文言(#95)', () => {
     assert.equal(copy.startButtonName(size), `声をダウンロードして使う（${size}）`);
   });
 
+  test('unbreakable: 通常の文字サイズは丸ごと割れない空白、16px 超は「111.0」と「MB」の間だけ(「約」の後ろは通常の空白)', () => {
+    assert.equal(copy.unbreakable('約 111.0 MB'), '約\u00A0111.0\u00A0MB');
+    assert.equal(copy.unbreakable('約 111.0 MB', 32), '約 111.0\u00A0MB');
+    assert.equal(copy.unbreakable('約 512 KB', 32), '約 512\u00A0KB');
+  });
+
   test('ボタンの文字には折り返し位置が入っている', () => {
     assert.ok(copy.startButtonLabel('約 111.0 MB').includes('\u200b'));
   });

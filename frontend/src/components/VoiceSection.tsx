@@ -65,6 +65,8 @@ export default function VoiceSection(props: VoiceSectionProps) {
     return s.kind === 'ready' && s.outdated
   }
 
+  // 文字サイズの出し分けは CaregiverMenu と同じ(開いた時点のルートの文字サイズ)
+  const rootFontSize = parseFloat(getComputedStyle(document.documentElement).fontSize)
   const sizeOf = (voiceId: string) => formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, voiceId)))
 
   // 折り返し位置の指定(「|」)は voice-copy.ts。ZWSP がアクセシブル名に混ざらないよう、
@@ -73,12 +75,12 @@ export default function VoiceSection(props: VoiceSectionProps) {
     <div class="caregiver-item voice-section">
       <h2>{voiceHeading}</h2>
       {/* 説明は声を選ぶ前の共通文。声は今 1 つだけなので先頭の声の容量を出す(声が増えたら選択式にする) */}
-      <p>{voiceDescription(sizeOf(VOICE_MANIFEST.voices[0].id))}</p>
+      <p>{voiceDescription(sizeOf(VOICE_MANIFEST.voices[0].id), rootFontSize)}</p>
       <For each={VOICE_MANIFEST.voices}>
         {(entry) => (
           <div class="voice-card">
             <p class="voice-name">{entry.name}</p>
-            <p class="voice-size">{sizeLine(sizeOf(entry.id))}</p>
+            <p class="voice-size">{sizeLine(sizeOf(entry.id), rootFontSize)}</p>
             <p class="voice-credit">{entry.creditLine}</p>
             <p class="voice-credit-note">
               クレジットと禁止事項の全文は「クレジット」タブにあります。
@@ -116,7 +118,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
                     else void voice.enable(entry.id)
                   }}
                 >
-                  {enabled() ? stopButtonLabel : startButtonLabel(sizeOf(entry.id))}
+                  {enabled() ? stopButtonLabel : startButtonLabel(sizeOf(entry.id), rootFontSize)}
                 </button>
               </Show>
               <Show when={kind() === 'failed'}>
@@ -147,7 +149,12 @@ export default function VoiceSection(props: VoiceSectionProps) {
         )}
       </For>
       <p class="voice-status" role="status" aria-live="polite">
-        状態: <span class="voice-status-text">{statusDisplay(statusText(state()))}</span>
+        状態:{' '}
+        {/* 折り返し位置の ZWSP が読み上げ(aria-live)に混ざらないよう、表示用と読み上げ用を分ける */}
+        <span class="voice-status-text" aria-hidden="true">
+          {statusDisplay(statusText(state()))}
+        </span>
+        <span class="sr-only">{statusText(state())}</span>
       </p>
       <Show when={outdated()}>
         <p class="voice-outdated">{outdatedNote}</p>

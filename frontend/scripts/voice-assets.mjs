@@ -1,4 +1,4 @@
-// 内蔵の声の資産を、配信用の配置(voice.llll-ll.com と同じ構成)に組み立てる。
+// ダウンロードした声の資産を、配信用の配置(voice.llll-ll.com と同じ構成)に組み立てる。
 //   node scripts/voice-assets.mjs --out <出力先ディレクトリ> [--model <onnx>] [--config <config.json>]
 //   node scripts/voice-assets.mjs --check <配置済みディレクトリ>   (マニフェストのサイズ・SHA-256 と照合)
 //   node scripts/voice-assets.mjs --serve <配置済みディレクトリ> [--port 5790]   (CORS つきの静的サーバー。開発・検証用)

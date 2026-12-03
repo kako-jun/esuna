@@ -199,10 +199,47 @@ async function checkVoiceTabCopy(chromium) {
     const panel = await text('#caregiver-tabpanel')
     if (!panel.includes('ダウンロードして使う声')) failures.push('音声タブに見出し「ダウンロードして使う声」が無い')
     if (panel.includes('内蔵')) failures.push('音声タブに「内蔵」が出ている')
+    if (panel.includes('取得')) failures.push('音声タブに「取得」が出ている')
     const button = await text('.voice-toggle')
     if (!/^声をダウンロードして使う（約 [\d.]+ MB）$/.test(button)) failures.push(`ボタンの文言が違う: ${button}`)
     const name = await page.locator('.voice-toggle').first().getAttribute('aria-label')
     if (!name?.includes('MB')) failures.push(`ボタンのアクセシブル名にサイズが無い: ${name}`)
+
+    // 幅 320px・ルート 32px(最も狭く大きい)で、説明文の各行の先頭が行頭禁則の文字(、。）」など)でない
+    await page.setViewportSize({ width: 320, height: 1200 })
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = '32px'
+    })
+    // 文字サイズは開いた時点の値で文言を決めるので、タブを切り替えて作り直す
+    await page.getByRole('tab', { name: 'クレジット' }).click()
+    await page.getByRole('tab', { name: '音声' }).click()
+    const lineHeads = await page.evaluate(() => {
+      const heads = []
+      for (const p of document.querySelectorAll('.voice-section > p')) {
+        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
+        let lastTop = null
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+          const text = node.textContent ?? ''
+          for (let i = 0; i < text.length; i++) {
+            if (/[\u200b\s]/.test(text[i])) continue
+            const range = document.createRange()
+            range.setStart(node, i)
+            range.setEnd(node, i + 1)
+            const rect = range.getClientRects()[0]
+            if (!rect) continue
+            if (lastTop === null || rect.top > lastTop + 2) heads.push(text[i])
+            lastTop = rect.top
+          }
+        }
+      }
+      return heads
+    })
+    if (lineHeads.length < 5) failures.push(`行頭の文字を取れていない: ${lineHeads.join('')}`)
+    const bad = lineHeads.filter((c) => /[、。，．,.：；:;！？!?）)」』】〉》〕］}…‥ー〜～々]/.test(c))
+    if (bad.length > 0) failures.push(`行頭禁則の文字が行頭に出ている: ${bad.join('')}`)
+    await page.evaluate(() => {
+      document.documentElement.style.fontSize = ''
+    })
 
     await page.getByRole('tab', { name: 'クレジット' }).click()
     const heading = await text('.caregiver-credits h2')
