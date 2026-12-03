@@ -7,6 +7,7 @@
 // - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは4つ(クレジットが「このアプリ」の左)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
+// - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
 import {
   activateCell,
@@ -255,11 +256,52 @@ async function checkVoiceTabCopy(chromium) {
   })
 }
 
+// 音声タブの操作ボタンは親の左右中央、「端末内のデータを削除」は親の右端。
+// 折り返す条件(320px・ルート 32px)と通常(1024px・16px)の両方で確かめる
+async function checkVoiceButtonAlign(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await activateCell(page, 7) // 設定
+    await waitForCell(page, '介助者')
+    await activateCell(page, await cellNumber(page, '介助者メニュー'))
+    await waitForCell(page, 'を開く')
+    await activateCell(page, await cellNumber(page, 'を開く'))
+    await page.waitForSelector('[role="tablist"]')
+    for (const [width, fontSize] of [[1024, '16px'], [390, '32px'], [320, '32px']]) {
+      await page.setViewportSize({ width, height: 800 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, fontSize)
+      await page.getByRole('tab', { name: 'クレジット' }).click()
+      await page.getByRole('tab', { name: '音声' }).click()
+      const m = await page.evaluate(() => {
+        const rect = (el) => el.getBoundingClientRect()
+        const center = (selector) => {
+          const el = document.querySelector(selector)
+          const p = rect(el.parentElement)
+          const b = rect(el)
+          return { selector, diff: Math.abs((b.left + b.right) / 2 - (p.left + p.right) / 2) }
+        }
+        const del = document.querySelector('.voice-delete')
+        return {
+          centers: ['.voice-credits-link', '.voice-actions .voice-toggle'].map(center),
+          deleteGap: rect(del.parentElement).right - rect(del).right,
+        }
+      })
+      const label = `${width}px/${fontSize}`
+      for (const c of m.centers) {
+        if (c.diff > 1.5) failures.push(`${label}: ${c.selector} の中心が親の中心からずれている(${c.diff}px)`)
+      }
+      if (Math.abs(m.deleteGap) > 1.5) failures.push(`${label}: 「端末内のデータを削除」の右端が親の右端に揃っていない(${m.deleteGap}px)`)
+    }
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
     { name: 'settings-and-help', run: checkSettingsAndHelp },
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
+    { name: 'voice-button-align', run: checkVoiceButtonAlign },
   ],
 )
