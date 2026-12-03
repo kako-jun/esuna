@@ -37,18 +37,23 @@ export function rateName(rate: number): string {
   return `${formatMultiplier(rate)}倍`
 }
 
-/** 音声の設定の「速度設定」マス。いまの倍率を出す */
+/**
+ * 音声の設定の「速度設定」マス。「項目名：いまの値」を出す。
+ * セルの文字は、左右の列でも切れないよう「項目名：」と値の最大 2 行に収める(押すと変わる次の値は nextValuesCell に出す)
+ */
 export function speedCell(rate: number): CellText {
   return {
-    label: `速度設定\n${rateName(rate)}`,
+    label: `速度設定：|${rateName(rate)}`,
     spoken: `速度設定、いまは${rateName(rate)}`,
   }
 }
 
-export function volumeName(volume: number): string {
+/** 画面に出す名前(80%)。声では「80パーセント」と読む */
+export function volumeName(volume: number, spoken = false): string {
   if (same(volume, 1)) return '標準'
   if (same(volume, 0.5)) return '小'
-  return `${Math.round(volume * 100)}パーセント`
+  const percent = Math.round(volume * 100)
+  return spoken ? `${percent}パーセント` : `${percent}%`
 }
 
 /** 音量の次の値(小以下なら標準へ、それ以外は小へ) */
@@ -57,11 +62,10 @@ export function nextVolume(volume: number): number {
 }
 
 export function volumeCell(volume: number): CellText {
-  const now = volumeName(volume)
-  const next = volumeName(nextVolume(volume))
+  const next = volumeName(nextVolume(volume), true)
   return {
-    label: `音量：|${now}\n（押すと|${next}）`,
-    spoken: `音量、いまは${now}。押すと${next}になります`,
+    label: `音量：\n${volumeName(volume)}`,
+    spoken: `音量、いまは${volumeName(volume, true)}。押すと${next}になります`,
   }
 }
 
@@ -80,7 +84,7 @@ export function pitchCell(pitch: number): CellText {
   const now = pitchName(pitch)
   const next = nextPitch(pitch).name
   return {
-    label: `ピッチ：|${now}\n（押すと|${next}）`,
+    label: `ピッチ：\n${now}`,
     spoken: `ピッチ、いまは${now}。押すと${next}になります`,
   }
 }
@@ -88,31 +92,50 @@ export function pitchCell(pitch: number): CellText {
 /** ダウンロードした声が有効なときの、ピッチのマス(設定は出さず、標準に固定) */
 export function pitchFixedCell(): CellText {
   return {
-    label: 'ピッチ：\n標準に\n固定',
+    label: 'ピッチ：\n標準固定',
     spoken: 'ピッチは標準に固定されています',
   }
 }
 
-/** ダウンロードした声が有効なときに、中央のマスへ出す案内 */
-export function pitchFixedNoteCell(): CellText {
-  return {
-    label: 'ダウンロードした|声では、|ピッチは|標準に|固定されます',
-    spoken: PITCH_FIXED_NOTICE,
+/**
+ * 中央のマスに常に出す案内。押すと変わる次の値(音量・ピッチ)を文字で出す。
+ * ダウンロードした声が有効なときは、ピッチの代わりに標準に固定の案内を出す(声では PITCH_FIXED_NOTICE の全文で読む)
+ */
+export function nextValuesCell(volume: number, pitch: number, fixed: boolean): CellText {
+  const nextVol = volumeName(nextVolume(volume))
+  const nextVolSpoken = volumeName(nextVolume(volume), true)
+  const volLine = `音量を|押すと${nextVol}`
+  const volSpoken = `音量を押すと${nextVolSpoken}になります`
+  if (fixed) {
+    return {
+      label: `ダウンロードした声\nピッチ：|標準で固定\n${volLine}`,
+      spoken: `${PITCH_FIXED_NOTICE}。${volSpoken}`,
+    }
   }
+  const nextP = nextPitch(pitch).name
+  return {
+    label: `${volLine}\nピッチを|押すと${nextP}`,
+    spoken: `${volSpoken}。ピッチを押すと${nextP}になります`,
+  }
+}
+
+/** 文字を足す側が使う: 声で伝える、ダウンロードした声が有効になったときの案内を鳴らすか。起動時の復元では鳴らさず、有効化の操作のとき、保存ピッチが標準以外のときだけ */
+export function shouldAnnouncePitchFixed(restoring: boolean, wasEnabled: boolean, nowEnabled: boolean, pitch: number): boolean {
+  return !restoring && !wasEnabled && nowEnabled && !same(pitch, 1)
 }
 
 /** 速度設定の画面のマス。いま選ばれている倍速には、色でなく文字で「いま」と出す */
 export function speedPresetCell(rate: number, current: number): CellText {
   const base = `${rate}倍速`
   if (!same(rate, current)) return { label: base, spoken: base }
-  return { label: `${base}\n（いま）`, spoken: `${base}、いま選ばれています` }
+  return { label: `${base}\nいま`, spoken: `${base}、いま選ばれています` }
 }
 
 /** 画面に入ったときの案内に添える、いまの値 */
 export function audioSettingsSummary(rate: number, volume: number, pitch: number, pitchFixed: boolean): string {
   const parts = [
     `速さは${rateName(rate)}`,
-    `音量は${volumeName(volume)}`,
+    `音量は${volumeName(volume, true)}`,
     pitchFixed ? PITCH_FIXED_NOTICE : `ピッチは${pitchName(pitch)}`,
   ]
   return `いまの設定は、${parts.join('、')}です`

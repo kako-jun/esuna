@@ -15,7 +15,7 @@
 // - favorites-and-progress: 青空文庫・Podcast の一覧の6番でお気に入りの追加・解除 → 再読み込み後も一覧から開ける / 読み進めた位置が自動記録され「続きから」で再開 / 書き出し→全消去→取り込みで戻る(外部 API はモック。E2E_SHOT_DIR で画面を保存)
 // - favorites-edge-cases: 保存に失敗したときラベルを変えない / 保存位置があるのに開き直しても上書きしない / 取得中に戻って別の作品を開いても古い結果が入らない
 // - layout-rules: docs/layout/layout.json を読み、全画面を巡って位置の規則(1=戻る・9=画面案内。段階ごとに有効化)を確かめる
-// - audio-settings-values: 音声の設定の速さ・音量・ピッチと、速度設定の「いま」が、保存した設定と一致して画面に出る(低・標準・高、0.5〜2.0 倍)/押すと次の値が分かり回る/ダウンロードした声が有効な間はピッチを出さず標準に固定の案内を出し、保存値は書き換えない/320px・390px で切れない
+// - audio-settings-values: 音声の設定の速さ・音量・ピッチと、速度設定の「いま」が、保存した設定と一致して画面に出る(低・標準・高、0.5〜2.0 倍)/次の値は中央に常に出て、押すと回る/ダウンロードした声が有効な間はピッチを出さず標準に固定の案内を出し、保存値は書き換えない/320px・390px で切れない
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
 import { LABELS } from './labels.mjs'
@@ -530,6 +530,10 @@ async function checkWeatherSpeech(chromium) {
 
 const squashText = (s) => (s ?? '').replace(/[\s\u200b]+/g, '')
 
+// 音声の設定の画面で、切れてよいセルの数の上限(main の測定値。決まったら埋める)
+// 文字 16px は縦長・横向きとも 0、24px は main と同じ(320px 幅 2、390px 幅 1、横向き 568 は 0)
+const CLIP_LIMIT = (width, fontPx) => (fontPx === 24 ? { 320: 2, 390: 1, 568: 0 }[width] : 0)
+
 async function checkAudioSettingsValues(chromium) {
   const failures = []
   let server
@@ -563,7 +567,8 @@ async function checkAudioSettingsValues(chromium) {
     // 1) ピッチ: 低・標準・高が、保存した値のとおり出る。押すと次の値が分かり、押すと回って保存される
     for (const [pitch, now, next, nextPitchValue] of [[0.7, '低', '標準', 1], [1, '標準', '高', 1.5], [1.5, '高', '低', 0.7]]) {
       await openAudio({ pitch })
-      await has(`ピッチ：${now}（押すと${next}）`, `ピッチ ${pitch}`)
+      await has(`ピッチ：${now}`, `ピッチ ${pitch}`)
+      await has(`ピッチを押すと${next}`, `ピッチ ${pitch} の次の値の案内`)
       await pressLabel(page, LABELS.audioSettings.pitch)
       await page.waitForTimeout(200)
       await has(`ピッチ：${next}`, `ピッチ ${pitch} を押した後`)
@@ -573,17 +578,19 @@ async function checkAudioSettingsValues(chromium) {
     // 2) 音量: 標準・小
     for (const [volume, now, next, nextVolumeValue] of [[1, '標準', '小', 0.5], [0.5, '小', '標準', 1]]) {
       await openAudio({ volume })
-      await has(`音量：${now}（押すと${next}）`, `音量 ${volume}`)
+      await has(`音量：${now}`, `音量 ${volume}`)
+      await has(`音量を押すと${next}`, `音量 ${volume} の次の値の案内`)
       await pressLabel(page, LABELS.audioSettings.volume)
       await page.waitForTimeout(200)
-      await has(`音量：${next}（押すと${now}）`, `音量 ${volume} を押した後`)
+      await has(`音量：${next}`, `音量 ${volume} を押した後`)
+      await has(`音量を押すと${now}`, `音量 ${volume} を押した後の次の値の案内`)
       if ((await saved()).volume !== nextVolumeValue) failures.push(`音量 ${volume} を押した後の保存値が違う: ${(await saved()).volume}`)
     }
 
     // 3) 速さ: 0.5〜2.0 倍の表示が設定と一致し、速度設定の画面でいまの倍速にだけ「いま」が出る
     for (const rate of [0.5, 0.7, 1, 1.5, 2]) {
       await openAudio({ rate })
-      await has(`速度設定${rate}倍`, `速さ ${rate}`)
+      await has(`速度設定：${rate}倍`, `速さ ${rate}`)
       await pressLabel(page, LABELS.audioSettings.speed)
       await waitForCell(page, '0.5倍速')
       const t = await texts()
@@ -599,32 +606,43 @@ async function checkAudioSettingsValues(chromium) {
       if (marked.length !== 1 || !marked[0].startsWith('1.5倍速')) failures.push(`1.5倍速を選んだ後の「いま」が移っていない: ${JSON.stringify(t)}`)
       if ((await saved()).rate !== 1.5) failures.push(`選んだ倍速が保存されていない: ${(await saved()).rate}`)
       await activateCell(page, 1)
-      await has('速度設定1.5倍', '戻った後の速さ')
+      await has('速度設定：1.5倍', '戻った後の速さ')
     }
 
     // 4) ダウンロードした声が有効(この dist では端末内に無く、準備に失敗した状態。使っていない以外)の間は、ピッチを出さず標準に固定
     await openAudio({ pitch: 0.7, builtinVoice: 'tsukuyomi-chan' })
-    await has('ダウンロードした声では、ピッチは標準に固定されます', '内蔵の声の案内')
-    await has('ピッチ：標準に固定', '内蔵の声のピッチのマス')
+    await has('ダウンロードした声ピッチ：標準で固定', '内蔵の声の案内')
+    await has('ピッチ：標準固定', '内蔵の声のピッチのマス')
     await lacks('ピッチ：低', '内蔵の声')
-    if ((await texts()).filter((x) => x.includes('押すと')).length !== 1) failures.push('内蔵の声が有効でも、音量の「押すと」だけは出るはず')
+    await lacks('ピッチを押すと', '内蔵の声')
+    await has('音量を押すと小', '内蔵の声でも音量の次の値')
     if ((await saved()).pitch !== 0.7) failures.push(`内蔵の声を有効にしても保存したピッチは書き換えない: ${(await saved()).pitch}`)
     // 使うのをやめると、元のピッチ(低)に戻る
     await openAudio({ pitch: 0.7, builtinVoice: null })
-    await has('ピッチ：低（押すと標準）', '内蔵の声をやめた後')
-    await lacks('標準に固定', '内蔵の声をやめた後')
+    await has('ピッチ：低', '内蔵の声をやめた後')
+    await has('ピッチを押すと標準', '内蔵の声をやめた後')
+    await lacks('標準固定', '内蔵の声をやめた後')
 
-    // 5) 狭い幅でも、文字がマスから切れない(文字拡大は、左右の列が元々はみ出す設計なので対象外)
-    for (const [width, fontPx] of [[320, 16], [390, 16]]) {
-      await page.setViewportSize({ width, height: 640 })
-      for (const speech of [{ pitch: 0.7, rate: 1.5 }, { pitch: 0.7, builtinVoice: 'tsukuyomi-chan' }]) {
-        await openAudio(speech)
-        await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px` }, fontPx)
-        await page.waitForTimeout(300)
-        const clipped = await page.evaluate(() =>
-          [...document.querySelectorAll('[role="gridcell"]')].filter((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
-        )
-        if (clipped.length > 0) failures.push(`${width}px・${fontPx}px: マスから文字があふれた: ${JSON.stringify(clipped)}`)
+    // 5) 取り込み値(音量 0.8・ピッチ 1.2・速さ 1.25)でも、実際の値を出す
+    await openAudio({ volume: 0.8, pitch: 1.2, rate: 1.25 })
+    await has('音量：80%', '取り込みの音量')
+    await has('ピッチ：1.2', '取り込みのピッチ')
+    await has('速度設定：1.25倍', '取り込みの速さ')
+
+    // 6) 切れ(セルの scrollWidth/scrollHeight とセルの大きさの比較)。縦長 320・390、横向き 568x320 × 文字 16・24px。
+    //    切れるセルは、基準(この変更の前の main)以下。main の測定は Issue #119 に表で残してある。
+        for (const [width, height] of [[320, 640], [390, 780], [568, 320]]) {
+      for (const fontPx of [16, 24]) {
+        await page.setViewportSize({ width, height })
+        for (const speech of [{ pitch: 0.7, rate: 1.5, volume: 0.5 }, { volume: 0.8, pitch: 1.2, rate: 1.25 }, { pitch: 0.7, builtinVoice: 'tsukuyomi-chan' }]) {
+          await openAudio(speech)
+          await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px` }, fontPx)
+          await page.waitForTimeout(300)
+          const clipped = await page.evaluate(() =>
+            [...document.querySelectorAll('[role="gridcell"]')].filter((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
+          )
+          if (clipped.length > CLIP_LIMIT(width, fontPx)) failures.push(`${width}x${height}・${fontPx}px ${JSON.stringify(speech)}: マスから文字があふれた: ${JSON.stringify(clipped)}`)
+        }
       }
     }
   } catch (error) {
