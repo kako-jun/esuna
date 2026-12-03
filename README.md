@@ -56,11 +56,14 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 │  Read │  Main item    │Action │
 ├───────┼───────────────┼───────┤
 │   7   │       8       │   9   │
-│  Sub  │     Stop      │Guide  │
+│ Sleep │ Pause/Resume  │Guide  │
+│ timer │               │       │
 └───────┴───────────────┴───────┘
 ```
 
 Every screen follows this grid. Once you learn it, navigating any page feels the same.
+
+The layout above is the new rule set decided in [#104](https://github.com/kako-jun/esuna/issues/104) (1 = Back, 8 = Pause/Resume, 9 = Guide on every screen; 2 to 7 are fixed per screen kind, with 7 = Sleep timer on listening screens). It will be implemented in stages, so until then the app still shows 7 = "which item" and 8 = "Stop". The rules and the full screen-by-screen table: [docs/grid-layout.md](./docs/grid-layout.md) (Japanese).
 
 Per-screen labels and their purposes: [docs/menu-tree.md](./docs/menu-tree.md) (Japanese).
 

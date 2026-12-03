@@ -28,6 +28,9 @@ Issue 一覧: https://github.com/kako-jun/esuna/issues
 | #22 | allorigins.win 依存を解消しバックエンド経由に統一 | feature |
 | #23 | Safari 以外で HLS 再生に対応（hls.js 導入） | bug |
 | #25 | AI 視覚アシスタント機能 | feature |
+| #104 | ツリーの練り直し（位置の規則・全サービスの階層化・おやすみタイマー・一時停止と再開）。docs は確定、実装は段階 1〜4 | feature |
+| #111 | おまかせを実際に再生につなぎ、エンドレス化する（設定は介助者メニューへ） | feature |
+| #113 | 頻繁に変えない設定を介助者メニューへ移す | feature |
 
 ---
 

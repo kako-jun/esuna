@@ -1,0 +1,48 @@
+{
+"_note": "esuna 9マスの割り付けの正本（#104 案B 確定版）。docs の全画面×9マスの表と、種別ごとの 2〜7 の表は、このデータから layout_check.py が生成する。直接 docs の表を編集しない。cells は [役割, 表示ラベル] を 1〜9 番の順に 9 個。",
+"types": {"MAIN": "メイン", "M": "メニュー", "L": "一覧", "R": "本文", "P": "再生", "P2": "再生の操作", "O": "自分の物の一覧"},
+"rules": {
+ "fixed": {"1": "BACK", "8": "PAUSE", "9": "GUIDE"},
+ "menuRoles": ["DEST", "ACT", "VALUE", "TOGGLE", "EMPTY"],
+ "needs5": ["L", "R", "P", "P2", "O"],
+ "needs7": ["L", "R", "P", "P2"],
+ "canon": {
+  "L": {"2": ["BACKWARD", "前の○○"], "3": ["FORWARD", "次の○○"], "4": ["READ", "内容・紹介を読む"], "5": ["OPEN", "開く・決める（1回目は題名と何件目を読む）"], "6": ["FAV", "お気に入りに追加・外す"], "7": ["SLEEP", "おやすみタイマー"]},
+  "R": {"2": ["BACKWARD", "前の○○"], "3": ["FORWARD", "次の○○"], "4": ["READ", "本文を読む"], "5": ["TITLE", "題名と何件目を読む"], "6": ["REFETCH", "取り直す（再取得）"], "7": ["SLEEP", "おやすみタイマー"]},
+  "P": {"2": ["BACKWARD", "前の回・コンテンツ"], "3": ["FORWARD", "次の回・コンテンツ"], "4": ["READ", "いまの内容と状態を読む（何番目も含む）"], "5": ["PLAYPAUSE", "再生・一時停止"], "6": ["MORE", "再生の操作の画面へ（当面は空き）"], "7": ["SLEEP", "おやすみタイマー"]},
+  "P2": {"2": ["BACKWARD", "30秒戻る"], "3": ["FORWARD", "30秒進む"], "4": ["READ", "再生位置と速さを読む"], "5": ["PLAYPAUSE", "再生・一時停止"], "6": ["SPEED", "再生の速さ"], "7": ["SLEEP", "おやすみタイマー"]},
+  "O": {"2": ["BACKWARD", "前の○○"], "3": ["FORWARD", "次の○○"], "4": ["READ", "内容を読む"], "5": ["PLAYPAUSE", "開始・再生・一時停止"], "6": ["CREATE", "作る（タイマーを作る・録音）"], "7": ["DELETE", "消す（音声メモのみ。タイマー一覧は空き）"]}
+ }
+},
+"screens": [
+ {"id": "main", "name": "メインメニュー", "type": "MAIN", "cells": [["DEST", "ニュース"], ["DEST", "SNS"], ["DEST", "青空文庫"], ["DEST", "Podcast / ラジオ"], ["ACT", "前回の続きから(直近の1件を再開)"], ["DEST", "お気に入りと道具"], ["DEST", "設定・ヘルプ"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "news", "name": "ニュース(どのサイト？)", "type": "M", "cells": [["BACK", "戻る"], ["DEST", "はてなブックマーク 人気"], ["DEST", "はてなブックマーク 新着"], ["DEST", "RSSニュース(→フィード一覧)"], ["ACT", "今日の天気を読む"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "sns-hub", "name": "SNS(どのサイト？)", "type": "M", "cells": [["BACK", "戻る"], ["DEST", "Mastodon"], ["DEST", "Bluesky"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "audio", "name": "音声番組", "type": "M", "cells": [["BACK", "戻る"], ["DEST", "Podcast"], ["DEST", "ラジオ"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "tools", "name": "お気に入りと道具", "type": "M", "cells": [["BACK", "戻る"], ["ACT", "今の時刻を読む"], ["DEST", "お気に入り"], ["ACT", "おまかせを始める"], ["DEST", "タイマー"], ["DEST", "音声メモ"], ["DEST", "前回の続きの一覧"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "settings", "name": "設定・ヘルプ", "type": "M", "cells": [["BACK", "戻る"], ["DEST", "音声の設定"], ["DEST", "ヘルプ"], ["DEST", "介助者メニュー"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "audio-settings", "name": "音声の設定", "type": "M", "cells": [["BACK", "戻る"], ["DEST", "速度設定"], ["TOGGLE", "音量"], ["TOGGLE", "ピッチ(#113で確認。効かなければ空き)"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "speed", "name": "速度設定", "type": "M", "cells": [["BACK", "戻る"], ["VALUE", "0.5倍"], ["VALUE", "0.7倍"], ["VALUE", "1倍"], ["VALUE", "1.5倍"], ["VALUE", "2倍"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "caregiver-confirm", "name": "介助者メニューの確認", "type": "M", "cells": [["BACK", "戻る"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["DEST", "介助者メニューを開く"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "help", "name": "ヘルプ", "type": "M", "cells": [["BACK", "戻る"], ["ACT", "最初の案内(1・8・9・7の約束を含む)"], ["ACT", "機能説明"], ["ACT", "タッチ操作の説明"], ["ACT", "キーボード操作の説明"], ["ACT", "音声機能の説明"], ["ACT", "自動ナビゲーションの説明"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "hatena-entry", "name": "はてな記事", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前の記事"], ["FORWARD", "次の記事"], ["READ", "記事の概要"], ["OPEN", "コメント一覧を開く"], ["EMPTY", "空き"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "hatena-comment", "name": "はてなコメント", "type": "R", "cells": [["BACK", "戻る"], ["BACKWARD", "前のコメント"], ["FORWARD", "次のコメント"], ["READ", "コメントを読む"], ["TITLE", "題名と何件目"], ["REFETCH", "再取得"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "sns", "name": "SNS 投稿(Mastodon / Bluesky)", "type": "R", "cells": [["BACK", "戻る"], ["BACKWARD", "前の投稿"], ["FORWARD", "次の投稿"], ["READ", "投稿を読む"], ["TITLE", "題名と何件目"], ["REFETCH", "再取得"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "rss-feeds", "name": "RSS フィード一覧", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前のフィード"], ["FORWARD", "次のフィード"], ["READ", "紹介を読む"], ["OPEN", "記事一覧を開く"], ["FAV", "お気に入りに追加 / 外す"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "rss-article", "name": "RSS 記事", "type": "R", "cells": [["BACK", "戻る"], ["BACKWARD", "前の記事"], ["FORWARD", "次の記事"], ["READ", "記事の本文"], ["TITLE", "題名と何件目"], ["REFETCH", "再取得"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "novel-list", "name": "青空文庫 作品一覧", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前の作品"], ["FORWARD", "次の作品"], ["READ", "紹介を読む"], ["OPEN", "本文を開く"], ["FAV", "お気に入りに追加 / 外す"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "novel-reader", "name": "青空文庫 本文", "type": "R", "cells": [["BACK", "戻る"], ["BACKWARD", "前の区切り"], ["FORWARD", "次の区切り"], ["READ", "本文を読む"], ["TITLE", "題名と何件目"], ["REFETCH", "再取得"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "podcast-list", "name": "Podcast 番組一覧", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前の番組"], ["FORWARD", "次の番組"], ["READ", "紹介を読む"], ["OPEN", "エピソードを開く"], ["FAV", "お気に入りに追加 / 外す"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "podcast-ep", "name": "Podcast エピソード", "type": "P", "cells": [["BACK", "戻る"], ["BACKWARD", "前の回"], ["FORWARD", "次の回"], ["READ", "番組名・題名・状態・何番目、続けて回の説明（長いときは2回押しで要約→全文）"], ["PLAYPAUSE", "再生 / 一時停止(中央は題名と再生状態)"], ["MORE", "再生の操作(段階5。実装までは空き)"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "podcast-ctl", "name": "Podcast 再生の操作(段階5)", "type": "P2", "cells": [["BACK", "戻る"], ["BACKWARD", "30秒戻る"], ["FORWARD", "30秒進む"], ["READ", "再生位置と速さ"], ["PLAYPAUSE", "再生 / 一時停止"], ["SPEED", "再生の速さ"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "radio-list", "name": "ラジオ局一覧", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前の局"], ["FORWARD", "次の局"], ["READ", "紹介を読む"], ["OPEN", "再生画面を開く"], ["FAV", "お気に入りに追加 / 外す"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "radio-player", "name": "ラジオ再生", "type": "P", "cells": [["BACK", "戻る"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["READ", "局と再生状態"], ["PLAYPAUSE", "再生 / 一時停止"], ["EMPTY", "空き"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "favorites", "name": "お気に入り", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前のお気に入り"], ["FORWARD", "次のお気に入り"], ["READ", "項目の内容"], ["OPEN", "元の画面を開く"], ["FAV", "お気に入りから外す"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "continue", "name": "前回の続きの一覧", "type": "L", "cells": [["BACK", "戻る"], ["BACKWARD", "前の項目"], ["FORWARD", "次の項目"], ["READ", "進み具合"], ["OPEN", "前回の続きから開く"], ["EMPTY", "空き"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "timer-list", "name": "タイマー一覧", "type": "O", "cells": [["BACK", "戻る"], ["BACKWARD", "前のタイマー"], ["FORWARD", "次のタイマー"], ["READ", "残り時間と状態"], ["PLAYPAUSE", "開始 / 一時停止"], ["CREATE", "タイマーを作る"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "timer-preset", "name": "タイマー プリセット", "type": "L", "no_sleep": true, "cells": [["BACK", "戻る"], ["BACKWARD", "前のプリセット"], ["FORWARD", "次のプリセット"], ["READ", "プリセット名"], ["OPEN", "このタイマーを作る"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "memo", "name": "音声メモ", "type": "O", "cells": [["BACK", "戻る"], ["BACKWARD", "前のメモ"], ["FORWARD", "次のメモ"], ["READ", "メモの長さと日時"], ["PLAYPAUSE", "再生 / 一時停止"], ["CREATE", "録音開始 / 録音停止"], ["DELETE", "このメモを削除"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "autoplay-player", "name": "おまかせ", "type": "P", "cells": [["BACK", "戻る"], ["BACKWARD", "前のコンテンツ"], ["FORWARD", "次のコンテンツ"], ["READ", "今の内容と残り時間"], ["PLAYPAUSE", "一時停止 / 再生"], ["EMPTY", "空き"], ["SLEEP", "おやすみタイマー"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]},
+ {"id": "5ch-boards", "name": "5ch 板一覧(到達不可・保留)", "type": "L", "no_sleep": true, "cells": [["BACK", "戻る"], ["BACKWARD", "前の板"], ["FORWARD", "次の板"], ["READ", "板の名前"], ["OPEN", "スレッド一覧(未対応を伝える)"], ["EMPTY", "空き"], ["EMPTY", "空き"], ["PAUSE", "一時停止 / 再開"], ["GUIDE", "画面案内"]]}
+]
+}
