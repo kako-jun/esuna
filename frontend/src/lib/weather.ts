@@ -12,44 +12,86 @@ export interface WeatherData {
   windSpeed: number;
 }
 
-export async function fetchWeather(city: string): Promise<WeatherData> {
-  const apiKey = import.meta.env.VITE_OPENWEATHER_API_KEY;
+/** 取得を待つ上限。これを過ぎたら、天気なしで挨拶と時刻だけを読む */
+export const WEATHER_TIMEOUT_MS = 3000
 
+const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+
+/**
+ * 天気を取得する。API キーが無い・地域が未設定のときは null（天気は読み上げない）。
+ * 取得に失敗した・応答の形が違う・timeoutMs を過ぎたときは例外を投げる。
+ * 呼び出し側は、失敗の理由を読み上げに混ぜない。
+ * 時間切れは AbortController + setTimeout で行う（AbortSignal.timeout が無い古いブラウザでも動く）
+ */
+export async function fetchWeather(
+  city: string,
+  apiKey: string | undefined = import.meta.env?.VITE_OPENWEATHER_API_KEY,
+  timeoutMs: number = WEATHER_TIMEOUT_MS,
+): Promise<WeatherData | null> {
   if (!apiKey) {
-    console.warn('OpenWeather API key not found, returning dummy data');
-    return {
-      city,
-      temperature: 22,
-      tempMax: 25,
-      tempMin: 18,
-      description: '晴れ',
-      humidity: 60,
-      windSpeed: 3,
-    };
+    console.warn('OpenWeather API key not found, skipping weather')
+    return null
   }
+  if (!city) return null
 
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=ja`;
-    const response = await fetch(url);
+    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=ja`
+    const response = await fetch(url, { signal: controller.signal })
 
     if (!response.ok) {
-      throw new Error(`Weather API error: ${response.status}`);
+      throw new Error(`Weather API error: ${response.status}`)
     }
 
-    const data = await response.json();
+    const data = await response.json()
+    const main = data?.main
+    const description = data?.weather?.[0]?.description
+    if (
+      typeof data?.name !== 'string' ||
+      !main ||
+      !isNum(main.temp) ||
+      !isNum(main.temp_max) ||
+      !isNum(main.temp_min) ||
+      !isNum(main.humidity) ||
+      !isNum(data.wind?.speed) ||
+      typeof description !== 'string' ||
+      description === ''
+    ) {
+      throw new Error('Weather API: unexpected response')
+    }
 
     return {
       city: data.name,
-      temperature: Math.round(data.main.temp),
-      tempMax: Math.round(data.main.temp_max),
-      tempMin: Math.round(data.main.temp_min),
-      description: data.weather[0]?.description || '不明',
-      humidity: data.main.humidity,
+      temperature: Math.round(main.temp),
+      tempMax: Math.round(main.temp_max),
+      tempMin: Math.round(main.temp_min),
+      description,
+      humidity: main.humidity,
       windSpeed: Math.round(data.wind.speed * 10) / 10,
-    };
+    }
   } catch (error) {
-    console.error('Failed to fetch weather:', error);
-    throw error;
+    console.error('Failed to fetch weather:', error)
+    throw error
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
+/**
+ * 起動時の読み上げに足す天気の文。足さないとき（キー無し・未設定・取得失敗・時間切れ）は null。
+ * 失敗の理由は文に混ぜない
+ */
+export async function getWeatherSentence(
+  city: string,
+  apiKey?: string,
+  timeoutMs?: number,
+): Promise<string | null> {
+  try {
+    const weather = await fetchWeather(city, apiKey, timeoutMs)
+    return weather ? getWeatherText(weather) : null
+  } catch {
+    return null
   }
 }
 

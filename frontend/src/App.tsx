@@ -25,7 +25,7 @@ import { SpeechManager } from './lib/speech'
 import { getBuiltinVoice } from './lib/voice/builtin-voice'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
-import { fetchWeather, getCurrentTimeText, getWeatherText, getGreeting } from './lib/weather'
+import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
@@ -135,12 +135,8 @@ export default function App() {
       }
 
       if (settings.ui.speakWeatherOnStart && settings.weather.enabled) {
-        try {
-          const weather = await fetchWeather(settings.weather.city)
-          message += getWeatherText(weather) + '。'
-        } catch (error) {
-          console.error('Weather fetch error:', error)
-        }
+        const weatherText = await getWeatherSentence(settings.weather.city)
+        if (weatherText) message += weatherText + '。'
       }
 
       message +=

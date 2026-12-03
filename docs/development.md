@@ -71,6 +71,9 @@ npm run dev
 
 ブラウザで `http://localhost:5173` を開く
 
+#### 環境変数（天気）
+`VITE_OPENWEATHER_API_KEY`: 起動時の天気の読み上げに使う OpenWeather の API キー。ビルド時に埋め込まれるので、天気を使う本番ビルド（CF Pages のビルド環境）に設定する。無いときは天気を読み上げず、挨拶と時刻だけになる（地域は介助者メニューの「使用準備」で設定する。仕様は `docs/menu-tree.md`）。キーの値はリポジトリに書かない。
+
 #### ビルド
 ```bash
 npm run build
