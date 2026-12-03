@@ -145,8 +145,39 @@ async function checkCaregiverTabs(chromium) {
       if (!/^https:\/\//.test(l.href ?? '')) failures.push(`${l.text}: href が https でない: ${l.href}`)
       if (!l.underline.includes('underline')) failures.push(`${l.text}: 下線が無い`)
       if (!l.desc) failures.push(`${l.text}: 説明文が無い`)
-      if (l.indent < 8) failures.push(`${l.text}: 説明文が見出しよりインデントされていない(${l.indent}px)`)
+      if (l.indent < 16) failures.push(`${l.text}: 説明文が見出しよりインデントされていない(${l.indent}px。16px 以上のはず)`)
       if (l.descSize < 12) failures.push(`${l.text}: 説明文が 12px 未満(${l.descSize}px)`)
+    }
+
+    // 利用回数・バージョン: 見出し(dt)の下に、インデントした値と説明文(dd)が出る
+    const facts = await page.locator('.app-about-facts > div').evaluateAll((divs) =>
+      divs.map((div) => {
+        const dt = div.querySelector('dt')
+        const dtBox = dt.getBoundingClientRect()
+        return {
+          name: dt.textContent.trim(),
+          dds: [...div.querySelectorAll('dd')].map((dd) => {
+            const box = dd.getBoundingClientRect()
+            return {
+              below: box.top >= dtBox.bottom - 1,
+              indent: box.left - dtBox.left,
+              size: parseFloat(getComputedStyle(dd).fontSize),
+              isDesc: dd.classList.contains('app-desc'),
+            }
+          }),
+        }
+      }),
+    )
+    if (facts.map((f) => f.name).join() !== '利用回数,バージョン') {
+      failures.push(`利用回数・バージョンの見出しが違う: ${facts.map((f) => f.name).join()}`)
+    }
+    for (const f of facts) {
+      if (!f.dds.some((d) => d.isDesc)) failures.push(`${f.name}: 説明文(dd.app-desc)が無い`)
+      for (const d of f.dds) {
+        if (!d.below) failures.push(`${f.name}: dd が見出しの下に出ていない`)
+        if (d.indent < 16) failures.push(`${f.name}: dd のインデントが 16px 未満(${d.indent}px)`)
+        if (d.size < 12) failures.push(`${f.name}: dd が 12px 未満(${d.size}px)`)
+      }
     }
   })
 }

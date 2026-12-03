@@ -79,8 +79,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     document.addEventListener('keydown', handleEscape)
     const stopWatching = watchActivity(document, () => idle.reset())
     // ゲームパッドのボタンも、操作している印として数え直す（この画面では何も実行しない）
-    const getGamepads = () =>
-      typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []
+    const getGamepads = () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [])
     const gamepadActivity = createGamepadActivityPoller(getGamepads, () => idle.reset())
     const stopGamepads = watchGamepads(
       window,
@@ -146,7 +145,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           <AboutSection />
         </Show>
         <Show when={tab() === 'about'}>
-          <ul class="app-links">
+          <ul class="app-links" role="list">
             <For each={LINKS}>
               {(link) => (
                 <li>

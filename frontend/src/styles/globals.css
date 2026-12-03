@@ -499,11 +499,11 @@ body {
 
 .app-about-facts dd {
   margin: 0;
+  margin-inline-start: 1.5rem;
 }
 
 /* 見出しより一段インデントした説明文。12px 未満にしない */
-.app-desc,
-.app-about-facts dd {
+.app-desc {
   margin-inline-start: 1.5rem;
   color: var(--ff-text-dim);
   font-size: max(12px, 0.875rem);
@@ -512,9 +512,10 @@ body {
   line-break: strict;
 }
 
-.app-about-facts dd:not(.app-desc) {
+/* 値(利用回数・バージョン)は説明文より濃く・大きく */
+.app-usage-count,
+.app-version {
   color: var(--ff-text);
-  font-size: inherit;
 }
 
 .app-facts > div {
