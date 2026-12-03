@@ -399,18 +399,66 @@ body {
   outline-offset: 2px;
 }
 
-.caregiver-tablist {
+/* タブ列と、その左右の矢印(続きがある側だけ出る)。固定帯なので flex: none */
+.caregiver-tabs {
   display: flex;
   flex: none;
-  flex-wrap: wrap;
+  align-items: stretch;
   gap: 4px;
   border-bottom: 2px solid var(--ff-border);
 }
 
-.caregiver-tab {
-  /* タブが増えたので、1 行に入らない幅では次の行に回す。文字は途中で折らない */
+.caregiver-tab-scroll {
+  display: grid;
+  flex: none;
+  place-items: center;
+  min-width: 44px;
+  min-height: 48px;
+  padding: 0;
+  border: 2px solid var(--ff-border);
+  border-bottom: 0;
+  background: var(--ff-panel);
+  color: var(--ff-text);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.caregiver-tab-scroll:hover {
+  background: var(--ff-selected-bg);
+}
+
+/* display を持つ要素を hidden 属性で消すので、必ず併記する(UA の [hidden] は詳細度で負ける) */
+.caregiver-tab-scroll[hidden] {
+  display: none;
+}
+
+.caregiver-tab-scroll svg {
+  width: 14px;
+  height: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 1 行に入らない幅では横に続ける(折り返さない)。続きは左右の矢印とスクロールで見る */
+.caregiver-tablist {
+  display: flex;
   flex: 1 1 auto;
+  gap: 4px;
   min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.caregiver-tablist::-webkit-scrollbar {
+  display: none;
+}
+
+.caregiver-tab {
+  /* 入る幅では均等に広がり、入らない幅では文字の幅のまま横に続く。文字は途中で折らない */
+  flex: 1 0 auto;
   padding: 8px 8px;
   white-space: nowrap;
   border-color: var(--ff-border-inner);
@@ -643,4 +691,42 @@ body {
   font-size: 1rem;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+/* 「データ」タブ */
+.data-section {
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.data-section h2 {
+  font-size: 1.125rem;
+}
+
+.data-file-input {
+  display: none;
+}
+
+.data-contents {
+  width: 100%;
+}
+
+.data-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 100%;
+  padding: 12px;
+  border: 2px solid var(--ff-border);
+}
+
+/* 状態の文は、空のときも場所を取らない */
+.data-status:empty {
+  display: none;
+}
+
+.data-section button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }

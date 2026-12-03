@@ -111,6 +111,7 @@ frontend/src/
     ├── speech.ts                # 音声合成管理（読み上げ層。標準の声とダウンロードした声を切り替える）
     ├── voice/                   # ダウンロードした声（#82）: manifest・voice-store・player・builtin-voice・engine-client／engine-worker／engine（合成は専用 Worker、遅延 import）・credits
     ├── storage-root.ts          # LocalStorageルート管理
+    ├── data-backup.ts           # データの書き出し・取り込み（検証・適用。「データ」タブ）
     ├── storage.ts               # LocalStorage操作
     ├── store.ts                 # グローバル状態 (SolidJS createSignal)
     ├── novels.ts                # 小説データ
@@ -270,6 +271,8 @@ POST /api/log
 
 すべてのデータは単一キー `"esuna"` に JSON オブジェクトとして格納される。
 管理は `storage-root.ts` が担当し、各モジュールは `getSubKey` / `setSubKey` / `removeSubKey` で読み書きする。
+
+介助者メニューの「データ」タブ（`lib/data-backup.ts`）は、このうち `settings` / `favorites` / `progress` / `timers` / `autoplaySettings` だけを JSON に書き出し・取り込む。`apiBaseUrl`（接続先）・`voiceMemos`（旧形式の一時キー）・IndexedDB の音声メモ・ダウンロードした声の資産は対象外。
 
 **キー**: `esuna`
 ```json

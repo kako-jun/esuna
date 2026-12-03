@@ -90,7 +90,7 @@ cd frontend
 npx playwright install chromium   # 初回のみ
 npm run build                     # dist/ を作る（変更したら毎回）
 npm run e2e                       # 全 suite
-npm run e2e:navigation            # 起動・グリッド操作での画面遷移
+npm run e2e:navigation            # 起動・グリッド操作での画面遷移、介助者メニューのタブ・タブ矢印・データの書き出し/取り込み
 npm run e2e:pwa-update            # PWA 更新（SW を差し替えた版へ更新 → 案内 → reload。初回は再起動しない。録音中・入力中・読み上げ中は待つ）
 npm run e2e:recorder              # フェイクマイクで録音 → 停止 → 保存、停止失敗でもマイクを解放
 ```
