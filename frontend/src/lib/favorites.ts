@@ -2,7 +2,7 @@
  * お気に入り・ブックマーク管理
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | '5ch-board' | '5ch-thread'
 
@@ -37,8 +37,10 @@ export function getFavorites(): Favorite[] {
 export function addFavorite(favorite: Omit<Favorite, 'id' | 'addedAt'>): Favorite {
   const favorites = getFavorites()
 
-  // IDを生成（type + timestamp）
-  const id = `${favorite.type}_${Date.now()}`
+  // IDを生成（type + timestamp）。同じミリ秒でも、既にある ID とは重ならないようにする
+  const base = `${favorite.type}_${Date.now()}`
+  let id = base
+  for (let n = 2; favorites.some((f) => f.id === id); n++) id = `${base}_${n}`
 
   const newFavorite: Favorite = {
     ...favorite,
@@ -92,4 +94,41 @@ export function clearAllFavorites(): void {
  */
 export function getFavoritesByType(type: FavoriteType): Favorite[] {
   return getFavorites().filter((f) => f.type === type)
+}
+
+/**
+ * 同じ種類・題名のお気に入りを探す（なければ null）
+ */
+export function findFavorite(type: FavoriteType, title: string): Favorite | null {
+  return getFavorites().find((f) => f.type === type && f.title === title) ?? null
+}
+
+export type ToggleResult = 'added' | 'removed' | 'failed'
+
+/**
+ * お気に入りの追加と解除を切り替える。
+ * すでに同じ種類・題名があるときは解除し、なければ追加する（二重には入れない）。
+ * 保存の失敗（容量超過など）は保存側が握りつぶすので、切り替えたあとに読み直して確かめる。
+ * 'failed' のときは何も変わっていない
+ */
+export function toggleFavorite(favorite: Omit<Favorite, 'id' | 'addedAt'>): ToggleResult {
+  const existing = findFavorite(favorite.type, favorite.title)
+  if (existing) {
+    removeFavorite(existing.id)
+    return findFavorite(favorite.type, favorite.title) === null ? 'removed' : 'failed'
+  }
+  addFavorite(favorite)
+  return findFavorite(favorite.type, favorite.title) !== null ? 'added' : 'failed'
+}
+
+/** 切り替えの結果を伝える読み上げ。保存できなかったときは、その旨だけを伝える */
+export function toggleSpeech(result: ToggleResult, title: string): string {
+  switch (result) {
+    case 'added':
+      return `「${title}」をお気に入りに追加しました。保存と補助のお気に入りから開けます`
+    case 'removed':
+      return `「${title}」をお気に入りから外しました`
+    default:
+      return `保存できませんでした。端末の空きが足りないかもしれません。「${title}」のお気に入りは変わっていません`
+  }
 }

@@ -48,11 +48,15 @@ interface AppState {
   selectedNovel: Novel | null;
   novelContent: NovelContent | null;
   currentSectionIndex: number;
+  /** 続きから再開する区切り番号。本文の取得が終わったあとに反映する（取得完了で 0 に戻るため） */
+  resumeSectionIndex: number | null;
 
   // Podcast
   selectedPodcast: Podcast | null;
   podcastEpisodes: PodcastEpisode[];
   currentEpisodeIndex: number;
+  /** 続きから再開するエピソード番号。エピソードの取得が終わったあとに反映する */
+  resumeEpisodeIndex: number | null;
 
   // 自動ナビゲーション
   autoNavigationEnabled: boolean;
@@ -85,10 +89,12 @@ const initialState: AppState = {
   selectedNovel: null,
   novelContent: null,
   currentSectionIndex: 0,
+  resumeSectionIndex: null,
 
   selectedPodcast: null,
   podcastEpisodes: [],
   currentEpisodeIndex: 0,
+  resumeEpisodeIndex: null,
 
   autoNavigationEnabled: false,
 
@@ -234,7 +240,10 @@ function createAppStore() {
 
     // 小説
     setSelectedNovel(novel: Novel | null) {
-      setState('selectedNovel', novel);
+      setState({ selectedNovel: novel, resumeSectionIndex: null });
+    },
+    setResumeSectionIndex(index: number | null) {
+      setState('resumeSectionIndex', index);
     },
     setNovelContent(content: NovelContent | null) {
       setState({ novelContent: content, currentSectionIndex: 0 });
@@ -258,7 +267,10 @@ function createAppStore() {
 
     // Podcast
     setSelectedPodcast(podcast: Podcast | null) {
-      setState('selectedPodcast', podcast);
+      setState({ selectedPodcast: podcast, resumeEpisodeIndex: null });
+    },
+    setResumeEpisodeIndex(index: number | null) {
+      setState('resumeEpisodeIndex', index);
     },
     setPodcastEpisodes(episodes: PodcastEpisode[]) {
       setState({ podcastEpisodes: episodes, currentEpisodeIndex: 0 });

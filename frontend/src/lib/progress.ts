@@ -2,7 +2,7 @@
  * 続きから再生（進捗管理）
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type ProgressType = 'novel' | 'podcast' | 'rss-article' | '5ch-thread'
 
@@ -43,7 +43,7 @@ export function getProgress(type: ProgressType, id: string): Progress | null {
 /**
  * 進捗を保存
  */
-export function saveProgress(progress: Omit<Progress, 'lastReadAt'>): void {
+export function saveProgress(progress: Omit<Progress, 'lastReadAt'>): boolean {
   const allProgress = getAllProgress()
 
   // 既存の進捗を削除
@@ -65,7 +65,56 @@ export function saveProgress(progress: Omit<Progress, 'lastReadAt'>): void {
   } catch (error) {
     console.error('Failed to save progress:', error)
   }
+  // 保存側は失敗を握りつぶすので、読み直して確かめる
+  return getProgress(progress.type, progress.id)?.currentIndex === progress.currentIndex
 }
+
+/**
+ * 続きから再開する番号を、実際にある範囲（0 〜 件数-1）に丸める。
+ * 件数が 0・番号が数でない（NaN など）ときは null（再開しない）。小数は切り捨て、負数は 0
+ */
+export function clampResumeIndex(resume: number | null | undefined, count: number): number | null {
+  if (typeof resume !== 'number' || !Number.isFinite(resume)) return null
+  if (!Number.isFinite(count) || count <= 0) return null
+  return Math.min(Math.max(Math.floor(resume), 0), Math.floor(count) - 1)
+}
+
+/**
+ * 今ある保存位置が、再開に使える（件数の範囲内の）ものか。
+ * 範囲外（例: 50 で 4 区切り）は使えない扱いにして、丸めた位置で保存し直す
+ */
+export function hasUsableProgress(existing: Pick<Progress, 'currentIndex'> | null, count: number): boolean {
+  return (
+    existing !== null &&
+    Number.isInteger(existing.currentIndex) &&
+    existing.currentIndex >= 0 &&
+    existing.currentIndex < count
+  )
+}
+
+/**
+ * 開いただけでは、前回の保存位置を上書きしない（利用者が区切り・回を動かしたときに更新する）。
+ * baseline は開いた時点の番号、moved は一度でも動かしたか、hasExisting は保存位置が既にあるか
+ */
+export function decideProgressSave(
+  index: number,
+  baseline: number,
+  moved: boolean,
+  hasExisting: boolean,
+): { save: boolean; moved: boolean } {
+  const nowMoved = moved || index !== baseline
+  return { save: nowMoved || !hasExisting, moved: nowMoved }
+}
+
+/** 位置の自動記録を伝える文。保存できなかったときは、そのとおり伝える */
+export function progressNotice(saved: boolean): string {
+  return saved
+    ? '読んだ位置は自動で記録され、保存と補助の続きからで再開できます'
+    : '読んだ位置を記録できませんでした。端末の空きが足りないかもしれません'
+}
+
+/** 画面案内（9 番）に足す、自動記録の説明 */
+export const PROGRESS_GUIDE_NOTE = '読んだ位置は自動で記録されます。再開は、保存と補助の続きからです。'
 
 /**
  * 進捗を削除

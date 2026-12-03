@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
+import { batch, createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import { useAppStore } from '../lib/store'
 import { fetchPodcastEpisodes } from '../lib/api-client'
@@ -11,6 +11,15 @@ import {
   failureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import {
+  PROGRESS_GUIDE_NOTE,
+  clampResumeIndex,
+  decideProgressSave,
+  getProgress,
+  hasUsableProgress,
+  progressNotice,
+  saveProgress,
+} from '../lib/progress'
 
 interface PodcastPlayerProps {
   speech: SpeechManager
@@ -25,6 +34,53 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   createEffect(() => setUpdateBusy('podcast', isPlaying()))
   onCleanup(() => { setUpdateBusy('podcast', false) })
   let audioRef: HTMLAudioElement | null = null
+
+  // 開いた時点の回・動かしたか・直近の記録が成功したか。開いただけでは前回の保存位置を上書きしない
+  let baseline = 0
+  let moved = false
+  let lastSaved = true
+
+  // 取得を始めた番組が、取得が終わった今も選ばれているか（別の番組を開いたあとに古い結果が入らないように）。
+  // この画面を離れたあとに届いた結果も入れない
+  let disposed = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  onCleanup(() => {
+    disposed = true
+    timers.forEach(clearTimeout)
+    timers.clear()
+  })
+  // 画面を離れたあとに、案内や本文の読み上げが動かないように、タイマーは離れたら止める
+  const later = (fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timers.delete(t)
+      if (!disposed) fn()
+    }, ms)
+    timers.add(t)
+  }
+  const stillSelected = (podcastId: string) => !disposed && store.state.selectedPodcast?.id === podcastId
+
+  // 回を移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）。
+  // 保存位置がまだ無いときは、開いた時点で 1 回記録する
+  createEffect(() => {
+    const podcast = store.state.selectedPodcast
+    const episodes = store.state.podcastEpisodes
+    const index = store.state.currentEpisodeIndex
+    if (!podcast || episodes.length === 0) return
+    const decision = decideProgressSave(index, baseline, moved, hasUsableProgress(getProgress('podcast', podcast.id), episodes.length))
+    moved = decision.moved
+    if (!decision.save) {
+      lastSaved = true
+      return
+    }
+    lastSaved = saveProgress({
+      id: podcast.id,
+      type: 'podcast',
+      title: podcast.title,
+      currentIndex: index,
+      totalCount: episodes.length,
+      data: podcast,
+    })
+  })
 
   onMount(() => {
     if (store.state.podcastEpisodes.length === 0 && store.state.selectedPodcast) {
@@ -49,15 +105,25 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     setError(null)
     try {
       const episodes = await fetchPodcastEpisodes(selectedPodcast.feedUrl, 10)
-      store.setPodcastEpisodes(episodes)
-      setTimeout(() => {
+      if (!stillSelected(selectedPodcast.id)) return
+      let resumed: number | null = null
+      batch(() => {
+        resumed = clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
+        baseline = resumed ?? 0
+        moved = false
+        store.setPodcastEpisodes(episodes)
+        if (resumed !== null) store.setCurrentEpisodeIndex(resumed)
+        store.setResumeEpisodeIndex(null)
+      })
+      later(() => {
         props.speech.speak(
-          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。最新のエピソードから説明します`,
+          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから説明します` : '最新のエピソードから説明します'}。${progressNotice(lastSaved)}`,
         )
-        setTimeout(() => speakEpisode(), 2000)
+        later(() => speakEpisode(), 2000)
       }, 500)
     } catch (err) {
       console.error('Failed to load episodes:', err)
+      if (!stillSelected(selectedPodcast.id)) return
       const msg = failureSpeech(
         `${selectedPodcast.title}`,
         '番組によっては外部フィードの取得に失敗します。',
@@ -183,7 +249,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
           if (store.state.currentEpisodeIndex > 0) {
             releaseAudio()
             store.prevEpisode()
-            setTimeout(speakEpisode, 100)
+            later(speakEpisode, 100)
           } else {
             props.speech.speak('最初のエピソードです')
           }
@@ -195,7 +261,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
             releaseAudio()
             store.nextEpisode()
-            setTimeout(speakEpisode, 100)
+            later(speakEpisode, 100)
           } else {
             props.speech.speak('最後のエピソードです')
           }
@@ -231,7 +297,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
           props.speech.stop()
         },
       },
-      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList),
+      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList

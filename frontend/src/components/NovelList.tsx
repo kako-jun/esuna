@@ -5,6 +5,7 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites'
 
 interface NovelListProps {
   speech: SpeechManager
@@ -15,6 +16,13 @@ interface NovelListProps {
 export default function NovelList(props: NovelListProps) {
   const store = useAppStore()
   const [currentIndex, setCurrentIndex] = createSignal(0)
+  // 追加・解除のたびに、ラベルを今の状態へ合わせる
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
+  const isFavoriteNow = () => {
+    favoriteVersion()
+    const novel = POPULAR_NOVELS[currentIndex()]
+    return novel ? findFavorite('novel', novel.title) !== null : false
+  }
 
   onMount(() => {
     setTimeout(() => {
@@ -91,7 +99,23 @@ export default function NovelList(props: NovelListProps) {
           props.onSelectNovel()
         },
       },
-      { label: '', action: () => {} },
+      {
+        ...(isFavoriteNow()
+          ? wrappedLabel('お気に|入りから\n外す')
+          : wrappedLabel('お気に|入りに\n追加')),
+        action: () => {
+          const novel = POPULAR_NOVELS[currentIndex()]
+          if (!novel) return
+          const result = toggleFavorite({
+            type: 'novel',
+            title: novel.title,
+            description: `${novel.author} 作`,
+            data: novel,
+          })
+          setFavoriteVersion(favoriteVersion() + 1)
+          props.speech.speak(toggleSpeech(result, novel.title), { interrupt: true })
+        },
+      },
       {
         ...wrappedLabel('何番目の\n作品'),
         action: () => {
