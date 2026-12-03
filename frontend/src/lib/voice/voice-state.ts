@@ -47,6 +47,10 @@ export function announcementFor(prev: VoiceState, next: VoiceState): string | nu
   }
 }
 
+/** 進み具合「55 / 111 MB」。狭い幅でも途中で割れないよう、間は割れない空白(U+00A0) */
+const progress = (done: number, total: number): string =>
+  `（${mb(done)}\u00A0/\u00A0${mb(total)}\u00A0MB）`
+
 const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)}`
 
 /** 画面に出す最小の状態表示 */
@@ -56,14 +60,14 @@ export function statusText(state: VoiceState): string {
       return '使っていません'
     case 'fetching': {
       const percent = state.totalBytes > 0 ? Math.floor((state.doneBytes / state.totalBytes) * 100) : 0
-      return `ダウンロード中 ${percent}%（${mb(state.doneBytes)} / ${mb(state.totalBytes)} MB）`
+      return `ダウンロード中 ${percent}%${progress(state.doneBytes, state.totalBytes)}`
     }
     case 'loading':
       return '準備中'
     case 'ready':
       if (state.updating) {
         const percent = state.updating.totalBytes > 0 ? Math.floor((state.updating.doneBytes / state.updating.totalBytes) * 100) : 0
-        return `更新をダウンロード中 ${percent}%（${mb(state.updating.doneBytes)} / ${mb(state.updating.totalBytes)} MB）`
+        return `更新をダウンロード中 ${percent}%${progress(state.updating.doneBytes, state.updating.totalBytes)}`
       }
       return state.outdated ? '使えます（更新があります）' : '使えます'
     case 'failed':

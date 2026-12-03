@@ -4,6 +4,8 @@
 //
 // - boot-and-navigate: 起動で9マスが出る → 保存/補助 → メモ(音声メモ画面)→ 戻る → 戻る でメインへ戻る
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
+// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは4つ(クレジットが「このアプリ」の左)・矢印キーで循環・
+//   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 
 import {
   activateCell,
@@ -75,9 +77,115 @@ async function checkSettingsAndHelp(chromium) {
   })
 }
 
+/** 文字に needle を含むマスの番号(1〜9)。無ければ 0。 */
+async function cellNumber(page, needle) {
+  const texts = await page.locator('[role="gridcell"]').allTextContents()
+  return texts.findIndex((t) => t.replace(/[\s​]+/g, '').includes(needle)) + 1
+}
+
+async function checkCaregiverTabs(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await activateCell(page, 7) // 設定
+    await waitForCell(page, '介助者')
+    await activateCell(page, await cellNumber(page, '介助者メニュー'))
+    await waitForCell(page, 'を開く')
+    await activateCell(page, await cellNumber(page, 'を開く'))
+    await page.waitForSelector('[role="tablist"]')
+
+    const labels = await page.locator('[role="tab"]').allTextContents()
+    const expected = ['使用準備', '音声', 'クレジット', 'このアプリ']
+    if (JSON.stringify(labels) !== JSON.stringify(expected)) {
+      failures.push(`タブの並びが違う: ${JSON.stringify(labels)}`)
+    }
+    if ((await page.getByRole('tab', { name: 'ライセンス', exact: true }).count()) > 0) {
+      failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
+    }
+
+    // 矢印キーで 4 タブを循環する(右へ 4 回で元に戻る)
+    await page.getByRole('tab', { name: '使用準備' }).focus()
+    const seen = []
+    for (let i = 0; i < 4; i++) {
+      await page.keyboard.press('ArrowRight')
+      seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim()))
+    }
+    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'クレジット', 'このアプリ', '使用準備'])) {
+      failures.push(`右矢印の循環が違う: ${JSON.stringify(seen)}`)
+    }
+    await page.keyboard.press('ArrowLeft')
+    const left = await page.evaluate(() => document.activeElement?.textContent?.trim())
+    if (left !== 'このアプリ') failures.push(`左矢印で先頭から末尾へ戻らない: ${left}`)
+
+    // クレジット: 第三者ライセンスと禁止事項が同じタブにある
+    await page.getByRole('tab', { name: 'クレジット' }).click()
+    const credits = (await page.locator('#caregiver-tabpanel').textContent()) ?? ''
+    for (const needle of ['禁止事項', 'ONNX Runtime Web', 'BSD-3-Clause']) {
+      if (!credits.includes(needle)) failures.push(`クレジットタブに「${needle}」が無い`)
+    }
+
+    // このアプリ: 見出しがリンク(下線あり)で、説明文は見出しよりインデントされ、12px 以上
+    await page.getByRole('tab', { name: 'このアプリ' }).click()
+    const links = await page.locator('.app-links a').evaluateAll((els) =>
+      els.map((a) => {
+        const desc = a.parentElement.querySelector('.app-desc')
+        const link = getComputedStyle(a)
+        return {
+          text: a.textContent.trim(),
+          href: a.getAttribute('href'),
+          underline: link.textDecorationLine,
+          desc: desc?.textContent.trim() ?? '',
+          indent: desc ? desc.getBoundingClientRect().left - a.getBoundingClientRect().left : 0,
+          descSize: desc ? parseFloat(getComputedStyle(desc).fontSize) : 0,
+        }
+      }),
+    )
+    if (links.map((l) => l.text).join() !== '利用ガイド,ご意見・ご感想の掲示板,作者サイト') {
+      failures.push(`リンクの見出しが違う: ${links.map((l) => l.text).join()}`)
+    }
+    for (const l of links) {
+      if (!/^https:\/\//.test(l.href ?? '')) failures.push(`${l.text}: href が https でない: ${l.href}`)
+      if (!l.underline.includes('underline')) failures.push(`${l.text}: 下線が無い`)
+      if (!l.desc) failures.push(`${l.text}: 説明文が無い`)
+      if (l.indent < 16) failures.push(`${l.text}: 説明文が見出しよりインデントされていない(${l.indent}px。16px 以上のはず)`)
+      if (l.descSize < 12) failures.push(`${l.text}: 説明文が 12px 未満(${l.descSize}px)`)
+    }
+
+    // 利用回数・バージョン: 見出し(dt)の下に、インデントした値と説明文(dd)が出る
+    const facts = await page.locator('.app-about-facts > div').evaluateAll((divs) =>
+      divs.map((div) => {
+        const dt = div.querySelector('dt')
+        const dtBox = dt.getBoundingClientRect()
+        return {
+          name: dt.textContent.trim(),
+          dds: [...div.querySelectorAll('dd')].map((dd) => {
+            const box = dd.getBoundingClientRect()
+            return {
+              below: box.top >= dtBox.bottom - 1,
+              indent: box.left - dtBox.left,
+              size: parseFloat(getComputedStyle(dd).fontSize),
+              isDesc: dd.classList.contains('app-desc'),
+            }
+          }),
+        }
+      }),
+    )
+    if (facts.map((f) => f.name).join() !== '利用回数,バージョン') {
+      failures.push(`利用回数・バージョンの見出しが違う: ${facts.map((f) => f.name).join()}`)
+    }
+    for (const f of facts) {
+      if (!f.dds.some((d) => d.isDesc)) failures.push(`${f.name}: 説明文(dd.app-desc)が無い`)
+      for (const d of f.dds) {
+        if (!d.below) failures.push(`${f.name}: dd が見出しの下に出ていない`)
+        if (d.indent < 16) failures.push(`${f.name}: dd のインデントが 16px 未満(${d.indent}px)`)
+        if (d.size < 12) failures.push(`${f.name}: dd が 12px 未満(${d.size}px)`)
+      }
+    }
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
     { name: 'settings-and-help', run: checkSettingsAndHelp },
+    { name: 'caregiver-tabs', run: checkCaregiverTabs },
   ],
 )

@@ -42,7 +42,7 @@ describe('状態の変化の案内と表示', () => {
 
   test('画面の状態表示は短い', () => {
     assert.equal(statusText({ kind: 'off' }), '使っていません');
-    assert.equal(statusText({ kind: 'fetching', doneBytes: 55_000_000, totalBytes: 111_000_000 }), 'ダウンロード中 49%（55 / 111 MB）');
+    assert.equal(statusText({ kind: 'fetching', doneBytes: 55_000_000, totalBytes: 111_000_000 }), 'ダウンロード中 49%（55\u00A0/\u00A0111\u00A0MB）');
     assert.equal(statusText({ kind: 'ready' }), '使えます');
     assert.equal(statusText({ kind: 'failed', reason: 'unsupported' }), 'この端末では使えません');
     assert.equal(formatBytes(111_000_000), '約 111.0 MB');
