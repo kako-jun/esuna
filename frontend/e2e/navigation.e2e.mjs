@@ -150,7 +150,7 @@ async function checkCaregiverTabs(chromium) {
       if (l.descSize < 12) failures.push(`${l.text}: 説明文が 12px 未満(${l.descSize}px)`)
     }
 
-    // 利用回数・バージョン: 見出し(dt)の下に、インデントした値と説明文(dd)が出る
+    // 利用回数・バージョン: 見出し(dt)の下に、インデントした値(dd)だけが出る(説明文は無い)
     const facts = await page.locator('.app-about-facts > div').evaluateAll((divs) =>
       divs.map((div) => {
         const dt = div.querySelector('dt')
@@ -173,7 +173,8 @@ async function checkCaregiverTabs(chromium) {
       failures.push(`利用回数・バージョンの見出しが違う: ${facts.map((f) => f.name).join()}`)
     }
     for (const f of facts) {
-      if (!f.dds.some((d) => d.isDesc)) failures.push(`${f.name}: 説明文(dd.app-desc)が無い`)
+      if (f.dds.length !== 1) failures.push(`${f.name}: dd が 1 つでない(${f.dds.length})`)
+      if (f.dds.some((d) => d.isDesc)) failures.push(`${f.name}: 説明文(dd.app-desc)が残っている`)
       for (const d of f.dds) {
         if (!d.below) failures.push(`${f.name}: dd が見出しの下に出ていない`)
         if (d.indent < 16) failures.push(`${f.name}: dd のインデントが 16px 未満(${d.indent}px)`)
