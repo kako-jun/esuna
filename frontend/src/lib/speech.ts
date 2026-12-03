@@ -78,7 +78,8 @@ export class SpeechManager {
         this.speakQueueStandard(failedTexts, rate, pitch, volume, notice)
       },
     })
-    player.play(texts, { rate, pitch, volume }, interrupt)
+    // ダウンロードした声は、ピッチを標準に固定する(playbackParams)。pitch は渡さない
+    player.play(texts, { rate, volume }, interrupt)
   }
 
   private speakStandard(text: string, rate: number, pitch: number, volume: number, interrupt: boolean) {
@@ -140,7 +141,8 @@ export class SpeechManager {
     const utterance = new SpeechSynthesisUtterance(text)
     if (this.currentVoice) utterance.voice = this.currentVoice
     utterance.rate = rate
-    utterance.pitch = pitch
+    // ダウンロードした声が有効な間は、標準の声で読むとき(準備中・失敗)も標準に固定する。保存した値は変えない(#119)
+    utterance.pitch = this.builtin.getState().kind === 'off' ? pitch : 1
     utterance.volume = volume
     utterance.lang = 'ja-JP'
     utterance.onerror = (event) => {

@@ -30,7 +30,7 @@ export function buildGridGuide(pageName: string, actions: GridAction[], note?: s
 
     const name = spokenText(action).trim();
 
-    if (index === 4 && name.length > 20) {
+    if (index === 4 && name.length > 20 && !action.fullInGuide) {
       // 中央セルはページごとに動的な本文・タイトル・プレビュー等を載せていることが多く、
       // 案内で全文を読むと長すぎる。長いラベルのときだけ抽象化する。
       // メニュー画面の短い行き先ラベルはそのまま読む。

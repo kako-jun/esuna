@@ -39,6 +39,15 @@ describe('画面案内', () => {
   });
 });
 
+describe('中央の長い案内の全文読み', () => {
+  test('fullInGuide を付けた中央のマスは、長くても画面案内で全文を読む', () => {
+    const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
+    const long = '音量を押すと小になります。ピッチを押すと標準になります';
+    actions.push(action({ ...wrappedLabel('音量を|押すと小', long), fullInGuide: true }));
+    assert.equal(buildGridGuide('テスト', actions), `テストです。5 は ${long}。右下は画面案内です。`);
+  });
+});
+
 describe('画面案内の補足', () => {
   test('note を渡すと、案内の最後に読む。無ければ今まで通り', () => {
     const actions = [action({ label: '戻る' })];

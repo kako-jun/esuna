@@ -92,7 +92,7 @@ function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
   return { player, calls, sources, events, setState: (s) => (ctxState = s), setNow: (t) => (now = t) };
 }
 
-const OPTS = { rate: 1, pitch: 1, volume: 1 };
+const OPTS = { rate: 1, volume: 1 };
 /** n サンプルの音の再生の長さ(秒)。22050Hz・playbackRate 0.8909 */
 const dur = (n) => n / 22050 / 0.8909;
 
@@ -130,10 +130,16 @@ describe('合成と再生の倍率', () => {
     const fast = playbackParams({ ...OPTS, rate: 2 });
     assert.ok(Math.abs(fast.lengthScale - 1.2473 / 2) < 1e-9);
     assert.equal(fast.playbackRate, 0.8909);
-    const high = playbackParams({ ...OPTS, pitch: 1.5 });
-    assert.ok(Math.abs(high.playbackRate - 0.8909 * 1.5) < 1e-9);
-    // 再生の長さ = 合成の長さ / playbackRate は、高さによらず一定
-    assert.ok(Math.abs(high.lengthScale / high.playbackRate - 1.4) < 1e-3);
+    // 再生の長さ = 合成の長さ / playbackRate は、話速 1 で一定
+    assert.ok(Math.abs(playbackParams(OPTS).lengthScale / playbackParams(OPTS).playbackRate - 1.4) < 1e-3);
+  });
+
+  test('ピッチは標準に固定。設定や取り込みで 0.5〜2 が入っても、再生倍率は変わらない(#119)', () => {
+    for (const pitch of [0.5, 0.7, 1.5, 2]) {
+      const p = playbackParams({ ...OPTS, pitch });
+      assert.equal(p.playbackRate, 0.8909, `pitch ${pitch}`);
+      assert.ok(Math.abs(p.lengthScale - 1.2473) < 1e-9, `pitch ${pitch}`);
+    }
   });
 });
 

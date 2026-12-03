@@ -33,14 +33,22 @@ import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
 import { closeAnnouncement } from './lib/idle-close'
-
-const SPEED_PRESETS = [
-  { rate: 0.5, label: '0.5倍（非常に遅い）' },
-  { rate: 0.7, label: '0.7倍（遅い）' },
-  { rate: 1.0, label: '1.0倍（標準）' },
-  { rate: 1.5, label: '1.5倍（速い）' },
-  { rate: 2.0, label: '2.0倍（非常に速い）' },
-] as const
+import {
+  PITCH_FIXED_NOTICE,
+  SPEED_PRESETS,
+  audioSettingsSummary,
+  nextPitch,
+  nextVolume,
+  pitchCell,
+  pitchFixedCell,
+  nextValuesCell,
+  createBuiltinWatcher,
+  rateName,
+  speedCell,
+  speedPresetCell,
+  volumeCell,
+  volumeName,
+} from './lib/audio-settings'
 
 type Page =
   | 'main'
@@ -77,6 +85,9 @@ export default function App() {
   const [speechManager, setSpeechManager] = createSignal<SpeechManager | null>(null)
   const [speechVolume, setSpeechVolume] = createSignal(1.0)
   const [speechPitch, setSpeechPitch] = createSignal(1.0)
+  const [speechRate, setSpeechRate] = createSignal(1.0)
+  // ダウンロードした声が有効(使っていない以外)の間は、ピッチを標準に固定する(#119)
+  const [builtinEnabled, setBuiltinEnabled] = createSignal(getBuiltinVoice().getState().kind !== 'off')
   const [currentPage, setCurrentPage] = createSignal<Page>('main')
   const [theme, setTheme] = createSignal<'dark' | 'light'>('dark')
 
@@ -105,8 +116,20 @@ export default function App() {
     })
     setSpeechVolume(settings.speech.volume)
     setSpeechPitch(settings.speech.pitch)
+    setSpeechRate(settings.speech.rate)
+    // ダウンロードした声を有効にする操作をしたとき、保存したピッチが標準以外なら、標準に固定したことを声で伝える
+    // (保存した値は書き換えない。標準の声に戻すと、元のピッチで読む)。起動時の復元(下の initFromSettings)では鳴らさない
+    const watcher = createBuiltinWatcher({
+      initialKind: getBuiltinVoice().getState().kind,
+      getPitch: speechPitch,
+      setEnabled: setBuiltinEnabled,
+      announce: () => speechManager()?.speak(PITCH_FIXED_NOTICE, { interrupt: false }),
+    })
+    getBuiltinVoice().subscribe((state) => watcher.onState(state.kind))
     // ダウンロードした声を有効にしてあれば、端末内の資産から読み込む(ダウンロードは有効にしたときだけ。ここでは取らない)
-    void getBuiltinVoice().initFromSettings()
+    void getBuiltinVoice()
+      .initFromSettings()
+      .finally(() => watcher.finishRestore())
 
     store.setAutoNavigation(settings.ui.autoNavigation)
     store.setVibration(settings.ui.vibration)
@@ -333,14 +356,8 @@ export default function App() {
     return actionList
   }
 
-  // 音量は「標準⇔小」のトグル、ピッチは「低→標準→高」のサイクルにまとめて、
-  // 8=停止・9=画面案内 の固定セルを確保する。
-  const PITCH_STEPS = [
-    { pitch: 0.7, name: '低' },
-    { pitch: 1.0, name: '標準' },
-    { pitch: 1.5, name: '高' },
-  ] as const
-
+  // 音量は「標準⇔小」のトグル、ピッチは「低→標準→高」のサイクル(ダウンロードした声が有効な間は標準に固定で、
+  // 設定にならない)にまとめて、8=停止・9=画面案内 の固定セルを確保する。
   const settingsActions = () => {
     const actionList: GridAction[] = [
       {
@@ -416,14 +433,14 @@ export default function App() {
   }
 
   const audioSettingsActions = () => {
-    const isSmallVolume = speechVolume() <= 0.5
-    const pitchIndex = PITCH_STEPS.reduce(
-      (best, s, i) =>
-        Math.abs(s.pitch - speechPitch()) < Math.abs(PITCH_STEPS[best].pitch - speechPitch())
-          ? i
-          : best,
-      0,
-    )
+    const volume = speechVolume()
+    const pitch = speechPitch()
+    const fixed = builtinEnabled()
+    const speed = speedCell(speechRate())
+    const vol = volumeCell(volume)
+    const pit = fixed ? pitchFixedCell() : pitchCell(pitch)
+    const note = nextValuesCell(volume, pitch, fixed)
+    const cell = (c: { label: string; spoken: string }) => ({ ...wrappedLabel(c.label, c.spoken) })
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -433,37 +450,43 @@ export default function App() {
         },
       },
       {
-        label: '速度設定',
+        ...cell(speed),
         action: () => {
           navigateTo('settings-speech')
-          speechManager()?.speak('読み上げ速度設定に移動しました')
+          speechManager()?.speak(`読み上げ速度設定に移動しました。いまは${rateName(speechRate())}です`)
         },
       },
       {
-        ...wrappedLabel(isSmallVolume ? '音量：\n小' : '音量：\n標準'),
+        ...cell(vol),
         action: () => {
-          const next = isSmallVolume ? 1.0 : 0.5
+          const next = nextVolume(volume)
           updateSetting('speech', { volume: next })
           setSpeechVolume(next)
           speechManager()?.setDefaults({ volume: next })
           speechManager()?.speak(
-            next === 1.0
-              ? '音量を標準にしました。設定を保存しました'
-              : '音量を小さくしました。設定を保存しました',
+            `音量を${volumeName(next, true)}にしました。設定を保存しました。次に押すと${volumeName(nextVolume(next), true)}になります`,
           )
         },
       },
       {
-        ...wrappedLabel(`ピッチ：\n${PITCH_STEPS[pitchIndex].name}`),
+        ...cell(pit),
         action: () => {
-          const next = PITCH_STEPS[(pitchIndex + 1) % PITCH_STEPS.length]
+          if (fixed) {
+            speechManager()?.speak(PITCH_FIXED_NOTICE)
+            return
+          }
+          const next = nextPitch(pitch)
           updateSetting('speech', { pitch: next.pitch })
           setSpeechPitch(next.pitch)
           speechManager()?.setDefaults({ pitch: next.pitch })
-          speechManager()?.speak(`ピッチを${next.name}にしました。設定を保存しました`)
+          speechManager()?.speak(
+            `ピッチを${next.name}にしました。設定を保存しました。次に押すと${nextPitch(next.pitch).name}になります`,
+          )
         },
       },
-      { label: '', action: () => {} },
+      // 中央のマスに、押すと変わる次の値を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。
+      // ダウンロードした声が有効なときは、標準に固定の案内も出る。押すと声で読む
+      { ...cell(note), fullInGuide: true, action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       {
@@ -487,9 +510,11 @@ export default function App() {
         },
       },
       ...SPEED_PRESETS.map(({ rate, label }) => ({
-        label: `${rate}倍速`,
+        ...wrappedLabel(speedPresetCell(rate, speechRate()).label, speedPresetCell(rate, speechRate()).spoken),
+        badge: speedPresetCell(rate, speechRate()).badge,
         action: () => {
           updateSetting('speech', { rate })
+          setSpeechRate(rate)
           speechManager()?.setDefaults({ rate })
           speechManager()?.speak(`読み上げ速度を${label}に設定しました`, { rate })
         },
@@ -591,7 +616,7 @@ export default function App() {
         ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
-            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。停止ボタンでいつでも読み上げを停止できます。',
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。ダウンロードした声を使っているときは、ピッチは標準に固定されます。停止ボタンでいつでも読み上げを停止できます。',
           )
         },
       },
@@ -1023,7 +1048,9 @@ export default function App() {
               actions={audioSettingsActions()}
               speech={speechManager()!}
               onInit={() =>
-                speechManager()?.speak('音声の設定です。速度設定、音量、ピッチを変更できます')
+                speechManager()?.speak(
+                  `音声の設定です。${builtinEnabled() ? '速度設定と音量を変更できます' : '速度設定、音量、ピッチを変更できます'}。${audioSettingsSummary(speechRate(), speechVolume(), speechPitch(), builtinEnabled())}`,
+                )
               }
             />
           </main>
@@ -1043,7 +1070,7 @@ export default function App() {
               speech={speechManager()!}
               onInit={() =>
                 speechManager()?.speak(
-                  '読み上げ速度設定です。0.5倍から2.0倍の5段階から選択してください',
+                  `読み上げ速度設定です。いまは${rateName(speechRate())}です。0.5倍から2.0倍の5段階から選択してください`,
                 )
               }
             />
