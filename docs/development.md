@@ -201,6 +201,8 @@ export default function Component(props: ComponentProps) {
 7  8  9
 ```
 
+（**現行**。実装前）
+
 | 位置 | 役割 | 備考 |
 |------|------|------|
 | 1 | 戻る | 固定 |
@@ -213,7 +215,9 @@ export default function Component(props: ComponentProps) {
 | 8 | 停止 | 固定 |
 | 9 | 画面案内 | 固定 |
 
-詳細は `docs/grid-layout.md` を参照。
+> **#104 の新仕様**（実装は段階 2〜4 で追従。実装前は現行コードと異なる）: 1＝戻る・8＝一時停止と再開・9＝画面案内は全画面で同じ。5＝その画面の主役。2〜7 は画面の種別ごとに意味を固定し、聞く画面（一覧・本文・再生）の 7 はおやすみタイマー。表と全画面の割り付けは [grid-layout.md](./grid-layout.md) が正本（元データは `docs/layout/layout.json`）。
+
+詳細は `docs/grid-layout.md` を参照。割り付けを変えるときは、`docs/layout/layout.json` を直し、`uv run python3 -I docs/layout/layout_check.py report`・`selftest`・`tables --check` を通す（表は JSON から生成する）。
 
 ---
 
@@ -259,7 +263,7 @@ speech.speak('OK')   // 何が？
 - **1-9（テンキー含む）**: そのパネルのタップ（1回目=読み上げ、2回目=実行）
 - **矢印キー**: フォーカス移動
 - **Enter**: 実行
-- **Escape**: 停止または戻る
+- **Escape**: 停止または戻る（#104 の新仕様では 8 と同じ一時停止と再開にそろえるかは要確認）
 
 ---
 

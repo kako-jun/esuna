@@ -55,11 +55,13 @@ Esunaは、ニュース・ラジオ・Podcast・SNSなどを、音声と9分割�
 │ 読む  │  主コンテンツ  │アクション│
 ├───────┼───────────────┼───────┤
 │   7   │       8       │   9   │
-│ 補助  │    停止       │ 案内  │
+│おやすみ│ 一時停止/再開 │ 案内  │
 └───────┴───────────────┴───────┘
 ```
 
 どの画面でも同じ配置なので、一度覚えれば迷わず操作できます。
+
+> 上の配置は #104 の新仕様です。実装は段階的に追従するため、実装前は現行（7＝何番目、8＝停止）のままです。位置の規則と全画面の割り付け表は [docs/grid-layout.md](./docs/grid-layout.md) が正本です。
 
 ## 開発者向け
 
@@ -91,7 +93,8 @@ cd backend && npm install && npm run dev
 
 - [CLAUDE.md](./CLAUDE.md) — プロジェクトコンセプトと開発方針
 - [docs/menu-tree.md](./docs/menu-tree.md) — 導線ツリーと操作の用途
-- [docs/grid-layout.md](./docs/grid-layout.md) — 9マスUIの配置規約
+- [docs/grid-layout.md](./docs/grid-layout.md) — 9マスUIの位置の規則と全画面の割り付け表（正本）
+- [docs/layout/layout.json](./docs/layout/layout.json) — 割り付けデータ（grid-layout.md の表の元。検査・生成は `docs/layout/layout_check.py`）
 - [docs/status-matrix.md](./docs/status-matrix.md) — 機能の成立状況
 
 ## ライセンス
