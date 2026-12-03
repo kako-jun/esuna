@@ -20,11 +20,11 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
 
   test('速度設定の画面: いまの倍速にだけ「いま」が付く(色に頼らない)', () => {
     for (const { rate: current } of A.SPEED_PRESETS) {
-      const marked = A.SPEED_PRESETS.filter(({ rate }) => A.speedPresetCell(rate, current).label.includes('いま'));
+      const marked = A.SPEED_PRESETS.filter(({ rate }) => A.speedPresetCell(rate, current).badge === 'いま');
       assert.deepEqual(marked.map((m) => m.rate), [current]);
       assert.ok(A.speedPresetCell(current, current).spoken.includes('いま'));
     }
-    assert.equal(A.SPEED_PRESETS.filter(({ rate }) => A.speedPresetCell(rate, 1.7).label.includes('いま')).length, 0);
+    assert.equal(A.SPEED_PRESETS.filter(({ rate }) => A.speedPresetCell(rate, 1.7).badge === 'いま').length, 0);
     assert.equal(A.speedPresetCell(1.5, 1.0).label, '1.5倍速');
   });
 
@@ -61,7 +61,7 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
     assert.equal(A.PITCH_FIXED_NOTICE, 'ダウンロードした声では、ピッチは標準に固定されます');
     assert.equal(A.pitchFixedCell().label, 'ピッチ：\n標準固定');
     const fixed = A.nextValuesCell(1, 0.7, true);
-    assert.ok(shown(fixed).includes('ダウンロードした声ピッチ：標準で固定'));
+    assert.ok(shown(fixed).includes('ダウンロード声はピッチ標準固定'));
     assert.ok(!shown(fixed).includes('ピッチを押すと'));
     assert.ok(shown(fixed).includes('音量を押すと小'));
     // 声では、決めた文の全文を読む
@@ -77,6 +77,45 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
     );
     assert.ok(A.audioSettingsSummary(1, 1, 0.7, true).includes(A.PITCH_FIXED_NOTICE));
     assert.ok(!A.audioSettingsSummary(1, 1, 0.7, true).includes('ピッチは低'));
+  });
+});
+
+describe('ダウンロードした声の状態の監視(App の配線)', () => {
+  const make = (pitch, initialEnabled = false) => {
+    const log = { announced: 0, enabled: [] };
+    const w = A.createBuiltinWatcher({
+      initialEnabled,
+      getPitch: () => pitch,
+      setEnabled: (e) => log.enabled.push(e),
+      announce: () => { log.announced++; },
+    });
+    return { w, log };
+  };
+  test('起動時の復元(off→loading→ready)では鳴らさない。画面の有効/無効には反映する', () => {
+    const { w, log } = make(0.7);
+    w.onState('loading');
+    w.onState('ready');
+    w.finishRestore();
+    assert.equal(log.announced, 0);
+    assert.deepEqual(log.enabled, [true, true]);
+  });
+  test('復元のあと、有効にする操作(off→fetching)で 1 回だけ鳴る。進み・準備完了では重ねない', () => {
+    const { w, log } = make(0.7);
+    w.finishRestore();
+    w.onState('fetching');
+    w.onState('fetching');
+    w.onState('ready');
+    assert.equal(log.announced, 1);
+    // やめて、もう一度有効にすれば、また 1 回
+    w.onState('off');
+    w.onState('fetching');
+    assert.equal(log.announced, 2);
+  });
+  test('保存ピッチが標準なら、有効にしても鳴らさない', () => {
+    const { w, log } = make(1);
+    w.finishRestore();
+    w.onState('fetching');
+    assert.equal(log.announced, 0);
   });
 });
 

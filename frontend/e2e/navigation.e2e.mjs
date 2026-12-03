@@ -611,7 +611,7 @@ async function checkAudioSettingsValues(chromium) {
 
     // 4) ダウンロードした声が有効(この dist では端末内に無く、準備に失敗した状態。使っていない以外)の間は、ピッチを出さず標準に固定
     await openAudio({ pitch: 0.7, builtinVoice: 'tsukuyomi-chan' })
-    await has('ダウンロードした声ピッチ：標準で固定', '内蔵の声の案内')
+    await has('ダウンロード声はピッチ標準固定', '内蔵の声の案内')
     await has('ピッチ：標準固定', '内蔵の声のピッチのマス')
     await lacks('ピッチ：低', '内蔵の声')
     await lacks('ピッチを押すと', '内蔵の声')

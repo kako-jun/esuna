@@ -42,7 +42,7 @@ import {
   pitchCell,
   pitchFixedCell,
   nextValuesCell,
-  shouldAnnouncePitchFixed,
+  createBuiltinWatcher,
   rateName,
   speedCell,
   speedPresetCell,
@@ -119,21 +119,17 @@ export default function App() {
     setSpeechRate(settings.speech.rate)
     // ダウンロードした声を有効にする操作をしたとき、保存したピッチが標準以外なら、標準に固定したことを声で伝える
     // (保存した値は書き換えない。標準の声に戻すと、元のピッチで読む)。起動時の復元(下の initFromSettings)では鳴らさない
-    let restoring = true
-    getBuiltinVoice().subscribe((state) => {
-      const was = builtinEnabled()
-      const now = state.kind !== 'off'
-      setBuiltinEnabled(now)
-      if (shouldAnnouncePitchFixed(restoring, was, now, speechPitch())) {
-        speechManager()?.speak(PITCH_FIXED_NOTICE, { interrupt: false })
-      }
+    const watcher = createBuiltinWatcher({
+      initialEnabled: builtinEnabled(),
+      getPitch: speechPitch,
+      setEnabled: setBuiltinEnabled,
+      announce: () => speechManager()?.speak(PITCH_FIXED_NOTICE, { interrupt: false }),
     })
+    getBuiltinVoice().subscribe((state) => watcher.onState(state.kind))
     // ダウンロードした声を有効にしてあれば、端末内の資産から読み込む(ダウンロードは有効にしたときだけ。ここでは取らない)
     void getBuiltinVoice()
       .initFromSettings()
-      .finally(() => {
-        restoring = false
-      })
+      .finally(() => watcher.finishRestore())
 
     store.setAutoNavigation(settings.ui.autoNavigation)
     store.setVibration(settings.ui.vibration)
@@ -515,6 +511,7 @@ export default function App() {
       },
       ...SPEED_PRESETS.map(({ rate, label }) => ({
         ...wrappedLabel(speedPresetCell(rate, speechRate()).label, speedPresetCell(rate, speechRate()).spoken),
+        badge: speedPresetCell(rate, speechRate()).badge,
         action: () => {
           updateSetting('speech', { rate })
           setSpeechRate(rate)

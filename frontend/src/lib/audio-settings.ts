@@ -27,6 +27,8 @@ export function formatMultiplier(value: number): string {
 }
 
 export interface CellText {
+  /** ラベルの下に小さく添える文字(GridAction.badge) */
+  badge?: string
   /** 画面のラベル(「|」は折り返せる位置、「\n」は行の区切り) */
   label: string
   /** 声で読む名前 */
@@ -108,7 +110,7 @@ export function nextValuesCell(volume: number, pitch: number, fixed: boolean): C
   const volSpoken = `音量を押すと${nextVolSpoken}になります`
   if (fixed) {
     return {
-      label: `ダウンロードした声\nピッチ：|標準で固定\n${volLine}`,
+      label: `ダウンロード声は\nピッチ|標準固定\n${volLine}`,
       spoken: `${PITCH_FIXED_NOTICE}。${volSpoken}`,
     }
   }
@@ -124,11 +126,37 @@ export function shouldAnnouncePitchFixed(restoring: boolean, wasEnabled: boolean
   return !restoring && !wasEnabled && nowEnabled && !same(pitch, 1)
 }
 
+/**
+ * ダウンロードした声の状態の変化を見て、有効かどうかを画面に伝え、有効にする操作のときだけピッチ固定の案内を鳴らす。
+ * 起動時の復元(finishRestore を呼ぶまで)では鳴らさない
+ */
+export function createBuiltinWatcher(opts: {
+  initialEnabled: boolean
+  getPitch: () => number
+  setEnabled: (enabled: boolean) => void
+  announce: () => void
+}): { onState: (kind: string) => void; finishRestore: () => void } {
+  let restoring = true
+  let enabled = opts.initialEnabled
+  return {
+    onState(kind) {
+      const now = kind !== 'off'
+      const was = enabled
+      enabled = now
+      opts.setEnabled(now)
+      if (shouldAnnouncePitchFixed(restoring, was, now, opts.getPitch())) opts.announce()
+    },
+    finishRestore() {
+      restoring = false
+    },
+  }
+}
+
 /** 速度設定の画面のマス。いま選ばれている倍速には、色でなく文字で「いま」と出す */
 export function speedPresetCell(rate: number, current: number): CellText {
   const base = `${rate}倍速`
   if (!same(rate, current)) return { label: base, spoken: base }
-  return { label: `${base}\nいま`, spoken: `${base}、いま選ばれています` }
+  return { label: base, badge: 'いま', spoken: `${base}、いま選ばれています` }
 }
 
 /** 画面に入ったときの案内に添える、いまの値 */
