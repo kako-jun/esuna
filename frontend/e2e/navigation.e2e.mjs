@@ -704,6 +704,18 @@ async function checkPitchFixedNotice(chromium) {
     await page.waitForFunction(() => window.__spoken.some((t) => t.includes('ピッチは標準に固定されます')), null, { timeout: 8000 }).catch(() => {})
     await page.waitForTimeout(500)
     if ((await notice()) !== 1) failures.push(`有効にする操作のあと、ピッチ固定の案内が 1 回鳴らない: ${await notice()} 回`)
+    // 固定時の音声の設定で 9 番(画面案内)を押すと、中央の案内(標準に固定の全文)も読む
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await pressLabel(page, LABELS.main.settings)
+    await waitForCell(page, LABELS.settings.audio)
+    await pressLabel(page, LABELS.settings.audio)
+    await waitForCell(page, '標準固定')
+    await page.evaluate(() => { window.__spoken = [] })
+    await activateCell(page, 9)
+    await page.waitForTimeout(500)
+    const guide = (await page.evaluate(() => window.__spoken)).find((t) => t.includes('音声の設定です')) ?? ''
+    if (!guide.includes('ピッチは標準に固定されます')) failures.push(`固定時の画面案内が、中央の案内の全文を読まない: ${guide}`)
   } catch (error) {
     failures.push(`例外: ${error.message}`)
   } finally {
