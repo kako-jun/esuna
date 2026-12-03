@@ -204,6 +204,58 @@ async function checkCaregiverTabs(chromium) {
   })
 }
 
+/** このアプリタブの利用回数・バージョンの値は、リンク項目の説明文(.app-desc)と同じ色(実ブラウザの computed style) */
+async function checkAboutFactsColor(chromium) {
+  const cases = [
+    { theme: 'light', scheme: 'dark', width: 1024, fontSize: '16px', dim: 'rgb(40, 53, 94)' },
+    { theme: 'dark', scheme: 'light', width: 1024, fontSize: '16px', dim: 'rgb(170, 170, 255)' },
+    { theme: 'auto', scheme: 'light', width: 1024, fontSize: '16px', dim: 'rgb(40, 53, 94)' },
+    { theme: 'auto', scheme: 'dark', width: 1024, fontSize: '16px', dim: 'rgb(170, 170, 255)' },
+    { theme: 'light', scheme: 'dark', width: 320, fontSize: '32px', dim: 'rgb(40, 53, 94)' },
+    { theme: 'dark', scheme: 'light', width: 320, fontSize: '32px', dim: 'rgb(170, 170, 255)' },
+  ]
+  const failures = []
+  for (const c of cases) {
+    const tag = `${c.theme}(OS ${c.scheme})/${c.width}px/${c.fontSize}`
+    failures.push(
+      ...(await withPage(chromium, async (page, fails) => {
+        await page.emulateMedia({ colorScheme: c.scheme })
+        await page.evaluate((theme) => localStorage.setItem('esuna', JSON.stringify({ settings: { ui: { theme } } })), c.theme)
+        await page.reload()
+        await page.waitForSelector('[role="gridcell"]')
+        await page.setViewportSize({ width: c.width, height: 768 })
+        await page.evaluate((size) => {
+          document.documentElement.style.fontSize = size
+        }, c.fontSize)
+        await openCaregiverMenu(page)
+        await page.getByRole('tab', { name: 'このアプリ' }).click()
+        const m = await page.evaluate(() => {
+          const color = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).color)
+          const size = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).fontSize)
+          return {
+            desc: color('.app-desc'),
+            usage: color('.app-usage-count'),
+            version: color('.app-version'),
+            head: color('.app-about-facts dt'),
+            descSize: size('.app-desc'),
+            valueSize: size('.app-usage-count, .app-version'),
+          }
+        })
+        if (m.desc.length !== 3 || m.usage.length !== 1 || m.version.length !== 1) {
+          fails.push(`${tag}: 要素の数が違う: ${JSON.stringify(m)}`)
+          return
+        }
+        if (!m.desc.every((x) => x === c.dim)) fails.push(`${tag}: 説明文の色が想定(${c.dim})と違う: ${m.desc}`)
+        if (m.usage[0] !== m.desc[0]) fails.push(`${tag}: 利用回数の値の色(${m.usage[0]})が説明文(${m.desc[0]})と違う`)
+        if (m.version[0] !== m.desc[0]) fails.push(`${tag}: バージョンの値の色(${m.version[0]})が説明文(${m.desc[0]})と違う`)
+        if (m.head.some((x) => x === m.desc[0])) fails.push(`${tag}: 見出しの色が説明文と同じになっている`)
+        if (process.env.E2E_VERBOSE) console.log(tag, JSON.stringify(m))
+      })),
+    )
+  }
+  return failures
+}
+
 /** 設定→介助者メニューを開く */
 async function openCaregiverMenu(page) {
   await activateCell(page, 7) // 設定
@@ -1125,6 +1177,7 @@ await runChecks(
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
     { name: 'settings-and-help', run: checkSettingsAndHelp },
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
+    { name: 'about-facts-color', run: checkAboutFactsColor },
     { name: 'caregiver-tab-arrows', run: checkCaregiverTabArrows },
     { name: 'data-tab', run: checkDataTab },
     { name: 'weather-region', run: checkWeatherRegion },
