@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-const { AudioBlockedError, BuiltinPlayer, MAX_SEGMENT_CHARS, StaleError, playbackParams, splitForSynthesis } = await import(
+const {
+  AudioBlockedError,
+  BuiltinPlayer,
+  MAX_SEGMENT_CHARS,
+  StaleError,
+  pauseMsBefore,
+  playbackParams,
+  splitForSynthesis,
+  splitForSynthesisWithBreaks,
+} = await import(
   '../src/lib/voice/player.ts'
 );
 
@@ -17,11 +26,15 @@ function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
   const sources = [];
   const events = [];
   let ctxState = 'running';
+  let now = 0;
   const ctx = {
     get state() {
       return ctxState;
     },
     destination: {},
+    get currentTime() {
+      return now;
+    },
     resume: async () => {
       events.push('ctx.resume');
       ctxState = 'running';
@@ -43,8 +56,9 @@ function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
         stopped: false,
         connect() {},
         disconnect() {},
-        start() {
+        start(when) {
           source.started = true;
+          source.when = when;
         },
         stop() {
           source.stopped = true;
@@ -75,10 +89,12 @@ function makeHarness({ slowMs, resumeTimeoutMs } = {}) {
     onAudioStart: () => events.push('audioStart'),
     onFailure: (texts, error) => events.push(['failure', texts, String(error?.message ?? error)]),
   });
-  return { player, calls, sources, events, setState: (s) => (ctxState = s) };
+  return { player, calls, sources, events, setState: (s) => (ctxState = s), setNow: (t) => (now = t) };
 }
 
 const OPTS = { rate: 1, pitch: 1, volume: 1 };
+/** n サンプルの音の再生の長さ(秒)。22050Hz・playbackRate 0.8909 */
+const dur = (n) => n / 22050 / 0.8909;
 
 describe('合成用の文の分割', () => {
   test('句点・感嘆符・疑問符・改行で文ごとに分ける', () => {
@@ -393,5 +409,191 @@ describe('合成待ちが長いとき', () => {
     h.calls[0].resolve();
     await tick(80);
     assert.ok(!h.events.includes('slow'));
+  });
+});
+
+
+describe('文のあいだの間(#122)', () => {
+  test('区切りの検出: 文のあいだは sentence、空行・連続改行は paragraph、読点で切った続きは none', () => {
+    assert.deepEqual(splitForSynthesisWithBreaks('一。二。\n三。\n\n四。\n\n\n五。'), [
+      { text: '一。', breakBefore: 'sentence' },
+      { text: '二。', breakBefore: 'sentence' },
+      { text: '三。', breakBefore: 'sentence' },
+      { text: '四。', breakBefore: 'paragraph' },
+      { text: '五。', breakBefore: 'paragraph' },
+    ]);
+    // 句点の無い行(見出し)の改行 2 つも段落、1 つは文のあいだ
+    assert.deepEqual(
+      splitForSynthesisWithBreaks('見出し\n\n本文です。\n次。').map((p) => p.breakBefore),
+      ['sentence', 'paragraph', 'sentence'],
+    );
+    const long = splitForSynthesisWithBreaks(`${'あ'.repeat(40)}、${'い'.repeat(40)}。次です。`);
+    assert.deepEqual(long.map((p) => p.breakBefore), ['sentence', 'none', 'sentence']);
+  });
+
+  test('間の長さ: 500ms、段落 750ms、rate 2 で 250ms、rate は playbackParams と同じ範囲で clamp', () => {
+    assert.equal(pauseMsBefore('sentence', 1), 500);
+    assert.equal(pauseMsBefore('paragraph', 1), 750);
+    assert.equal(pauseMsBefore('sentence', 2), 250);
+    assert.equal(pauseMsBefore('paragraph', 2), 375);
+    assert.equal(pauseMsBefore('none', 1), 0);
+    assert.equal(pauseMsBefore('sentence', 100), 125); // 上限 4
+    assert.equal(pauseMsBefore('sentence', 0.01), 2000); // 下限 0.25
+  });
+
+  test('2 文目の開始時刻は、1 文目の終わり + 500ms。最初の文の前には入らない', async () => {
+    const h = makeHarness();
+    h.setNow(10);
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    assert.equal(h.sources[0].when, 10, '最初の文は間なしですぐ鳴らす');
+    h.setNow(10 + dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    assert.ok(Math.abs(h.sources[1].when - (10 + dur(2205) + 0.5)) < 1e-9);
+    assert.equal(h.player.lastPlayback.gapMs, 500);
+    h.player.stop();
+  });
+
+  test('段落の区切りは 750ms、rate 2 では 250ms', async () => {
+    const h = makeHarness();
+    h.player.play(['一。\n\n二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    assert.ok(Math.abs(h.sources[1].when - (dur(2205) + 0.75)) < 1e-9);
+    h.player.stop();
+
+    const f = makeHarness();
+    f.player.play(['一。二。'], { ...OPTS, rate: 2 }, true);
+    await tick();
+    f.calls[0].resolve(2205);
+    await waitUntil(() => f.calls[1]);
+    f.calls[1].resolve(2205);
+    f.setNow(dur(2205));
+    f.sources[0].end();
+    await waitUntil(() => f.sources[1]);
+    assert.ok(Math.abs(f.sources[1].when - (dur(2205) + 0.25)) < 1e-9);
+    f.player.stop();
+  });
+
+  test('合成が間に合わず時刻を過ぎていたら、間を足さずすぐ鳴らす', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.setNow(50);
+    h.sources[0].end();
+    await tick(20);
+    h.calls[1].resolve(2205);
+    await waitUntil(() => h.sources[1]);
+    assert.equal(h.sources[1].when, 50);
+    h.player.stop();
+  });
+
+  test('texts の境目も文のあいだと同じ間。読み上げが終わったあとの新しい読み上げの先頭には入らない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。', '二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    assert.ok(Math.abs(h.sources[1].when - (dur(2205) + 0.5)) < 1e-9);
+    h.setNow(100);
+    h.sources[1].end();
+    await tick(20);
+    assert.equal(h.player.isActive(), false);
+    h.player.play(['三。'], OPTS, false);
+    await waitUntil(() => h.calls[2]);
+    h.calls[2].resolve(2205);
+    await waitUntil(() => h.sources[2]);
+    assert.equal(h.sources[2].when, 100, '新しい読み上げの最初の文の前には入らない');
+  });
+
+  test('間のあいだ(予約済みで鳴っていない)に stop() すると、その音は止まり、古い世代は鳴らない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。三。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    h.player.stop();
+    assert.equal(h.sources[1].stopped, true);
+    h.sources[1].end(); // 古い世代の onended は届かない
+    h.calls[2]?.resolve(2205);
+    await tick(30);
+    assert.equal(h.sources.length, 2, '3 文目は作られない');
+    assert.equal(h.player.isActive(), false);
+  });
+
+  test('間のあいだに割り込むと、新しい読み上げは間なしで始まり、古い文は鳴らない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    h.setNow(dur(2205) + 0.2); // 間の途中
+    h.player.play(['新しい。'], OPTS, true);
+    assert.equal(h.sources[1].stopped, true);
+    await waitUntil(() => h.calls[2]);
+    h.calls[2].resolve(2205);
+    await waitUntil(() => h.sources[2]);
+    assert.equal(h.sources[2].when, dur(2205) + 0.2);
+    assert.equal(h.calls[2].text, '新しい。');
+    h.player.stop();
+  });
+
+  test('間のあいだの一時停止→再開: 予約を保ったまま context を止め、再開で間の残りだけ待つ(次の文を即始めない)', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    const when = h.sources[1].when;
+    h.player.pause();
+    await tick();
+    assert.ok(h.events.includes('ctx.suspend'));
+    assert.equal(h.sources[1].stopped, false, '一時停止では予約を取り消さない(時計が止まるので間も止まる)');
+    h.player.resume();
+    await tick();
+    assert.equal(h.sources[1].when, when, '再開しても開始時刻は変わらない(間の残りが続く)');
+    assert.equal(h.sources.length, 2);
+    h.player.stop();
+  });
+
+  test('先読みの見積もりに間が効く: 次の文の間のぶんだけ先読みの開始が遅れる', async () => {
+    // 再生 1 秒・次の文の合成見積もり 0 のとき、先読みは 1000 + 500 - 150 = 1350ms 後
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(Math.round(22050 * 0.8909)); // 再生の長さ 1 秒
+    await waitUntil(() => h.sources[0]?.started);
+    await tick(1100);
+    assert.equal(h.calls.length, 1, '間がなければ 850ms で始まるはずの先読みが、まだ始まらない');
+    await waitUntil(() => h.calls[1], 1000);
+    assert.ok(h.calls[1]);
+    h.player.stop();
   });
 });

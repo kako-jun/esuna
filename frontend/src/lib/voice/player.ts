@@ -14,6 +14,8 @@ export interface SynthesizedAudio {
 export interface AudioContextLike {
   readonly state: string
   readonly destination: unknown
+  /** 再生スケジュールの時計(秒)。suspend() のあいだは進まない */
+  readonly currentTime: number
   resume(): Promise<void>
   suspend(): Promise<void>
   createBuffer(channels: number, length: number, sampleRate: number): {
@@ -24,7 +26,7 @@ export interface AudioContextLike {
     playbackRate: { value: number }
     onended: (() => void) | null
     connect(node: unknown): unknown
-    start(): void
+    start(when?: number): void
     stop(): void
     disconnect(): void
   }
@@ -63,8 +65,12 @@ export interface PlayOptions {
   volume: number
 }
 
+/** この文の前の区切り。none=同じ文の続き(読点などで分けた片)で間なし / sentence=文のあいだ / paragraph=段落の区切り */
+export type BreakBefore = 'none' | 'sentence' | 'paragraph'
+
 interface Segment {
   text: string
+  breakBefore: BreakBefore
   options: PlayOptions
   audio?: Promise<SynthesizedAudio>
   /** この文の合成にかかった時間(ms)。完了後に入る */
@@ -91,17 +97,39 @@ const RECENT_RATES = 3
 /** 1 回の合成に渡す文の最大の長さ。これを超える文は読点などで分ける(長文の途切れ対策) */
 export const MAX_SEGMENT_CHARS = 60
 
-/** 文を、合成しやすい長さに分ける。句点・感嘆符・疑問符・改行で切り、長い文は読点か長さで切る */
-export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS): string[] {
-  const sentences = text
-    .replace(/\r\n?/g, '\n')
-    .split(/(?<=[。！？!?\n])/)
-    .map((s) => s.trim())
-    .filter((s) => /[\p{L}\p{N}]/u.test(s))
-  const out: string[] = []
-  for (const sentence of sentences) {
+/** 合成用の片と、その前の区切りの種類 */
+export interface SplitPiece {
+  text: string
+  breakBefore: BreakBefore
+}
+
+const hasLetter = (t: string) => /[\p{L}\p{N}]/u.test(t)
+const countNewlines = (t: string) => (t.match(/\n/g) ?? []).length
+
+/**
+ * 文を、合成しやすい長さに分ける。句点・感嘆符・疑問符・改行で切り、長い文は読点か長さで切る。
+ * 文のあいだに改行が 2 つ以上(空行・連続改行)あれば paragraph、なければ sentence。長い文を切った 2 片目以降は none。
+ */
+export function splitForSynthesisWithBreaks(text: string, max = MAX_SEGMENT_CHARS): SplitPiece[] {
+  const raw = text.replace(/\r\n?/g, '\n').split(/(?<=[。！？!?\n])/)
+  const out: SplitPiece[] = []
+  // 直前の文の末尾から、いまの位置までに挟まった改行の数(改行は分割の直後なので、片の末尾にしか付かない)
+  let newlines = 0
+  for (const piece of raw) {
+    const sentence = piece.trim()
+    if (!hasLetter(sentence)) {
+      newlines += countNewlines(piece)
+      continue
+    }
+    const breakBefore: BreakBefore = newlines >= 2 ? 'paragraph' : 'sentence'
+    newlines = countNewlines(piece)
+    let first = true
+    const push = (t: string) => {
+      out.push({ text: t, breakBefore: first ? breakBefore : 'none' })
+      first = false
+    }
     if ([...sentence].length <= max) {
-      out.push(sentence)
+      push(sentence)
       continue
     }
     let rest = [...sentence]
@@ -114,20 +142,36 @@ export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS): string
         }
       }
       if (cut < 0) cut = max
-      const piece = rest.slice(0, cut).join('').trim()
-      if (/[\p{L}\p{N}]/u.test(piece)) out.push(piece)
+      const part = rest.slice(0, cut).join('').trim()
+      if (hasLetter(part)) push(part)
       rest = rest.slice(cut)
     }
     const tail = rest.join('').trim()
-    if (/[\p{L}\p{N}]/u.test(tail)) out.push(tail)
+    if (hasLetter(tail)) push(tail)
   }
   return out
+}
+
+/** 文を、合成しやすい長さに分ける(区切りの種類は捨てて、文だけ返す) */
+export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS): string[] {
+  return splitForSynthesisWithBreaks(text, max).map((p) => p.text)
+}
+
+function clampRate(rate: number): number {
+  return Math.min(4, Math.max(0.25, rate || 1))
+}
+
+/** 文の前に入れる間(ms)。再生後の実時間。話速に反比例して伸縮し(rate 2 で半分)、段落は 1.5 倍 */
+export function pauseMsBefore(breakBefore: BreakBefore, rate: number): number {
+  if (breakBefore === 'none') return 0
+  const factor = breakBefore === 'paragraph' ? SYNTH_PARAMS.paragraphPauseFactor : 1
+  return (SYNTH_PARAMS.sentencePauseMs * factor) / clampRate(rate)
 }
 
 /** 話速・高さの倍率から、合成の lengthScale と再生の playbackRate を決める */
 export function playbackParams(options: PlayOptions): { lengthScale: number; playbackRate: number } {
   const pitch = Math.min(2, Math.max(0.5, options.pitch || 1))
-  const rate = Math.min(4, Math.max(0.25, options.rate || 1))
+  const rate = clampRate(options.rate)
   const playbackRate = SYNTH_PARAMS.playbackRate * pitch
   // 再生で playbackRate 倍速になる分を、合成の長さで打ち消す(基準は 1.4 倍の長さ)
   const lengthScale = (SYNTH_PARAMS.baseLengthScale / SYNTH_PARAMS.playbackRate) * playbackRate / rate
@@ -147,8 +191,22 @@ export class BuiltinPlayer {
   private finishCurrent: (() => void) | null = null
   /** 直近の文の、文字あたりの合成時間(ms) */
   private recentRates: number[] = []
-  /** 直近の再生の記録(検証用) */
-  lastPlayback: { samples: number; sampleRate: number; playbackRate: number; volume: number } | null = null
+  /**
+   * 前の文が鳴り終わる時刻(AudioContext の時計)。次の文は、これに間を足した時刻に start(時刻) で予約する。
+   * 間は無音のバッファを鳴らさず、開始時刻のずれで作る。AudioContext の時計は suspend() で止まるので、
+   * 一時停止は間の途中でも効き、再開すると間の残りだけ待ってから次の文が始まる。停止・割り込みは、
+   * 予約済みで鳴っていない source を stop() するだけで古い世代の音は出ない。この読み上げの最初の文の前には入らない
+   */
+  private prevEnd: { ctx: AudioContextLike; time: number } | null = null
+  /** 直近の再生の記録(検証用)。startTime=予約した開始時刻(秒)、gapMs=その前に入れた間 */
+  lastPlayback: {
+    samples: number
+    sampleRate: number
+    playbackRate: number
+    volume: number
+    startTime: number
+    gapMs: number
+  } | null = null
 
   constructor(deps: PlayerDeps) {
     this.deps = deps
@@ -176,7 +234,11 @@ export class BuiltinPlayer {
     if (interrupt) this.halt()
     const segments: Segment[] = []
     for (const text of texts) {
-      for (const piece of splitForSynthesis(text)) segments.push({ text: piece, options })
+      // texts の境目(別々の speak)の先頭の文も 'sentence' なので、文のあいだと同じ間が入る。
+      // 読み上げの最初の文の前は、前の音がない(prevEnd が null)ので入らない(メニューの 1 項目 1 文を遅らせない)
+      for (const piece of splitForSynthesisWithBreaks(text)) {
+        segments.push({ text: piece.text, breakBefore: piece.breakBefore, options })
+      }
     }
     if (segments.length === 0) return
     this.queue.push(...segments)
@@ -206,6 +268,7 @@ export class BuiltinPlayer {
     this.queue = []
     this.active = false
     this.running = false
+    this.prevEnd = null
     const wasPaused = this.paused
     this.paused = false
     this.releaseCurrent()
@@ -285,13 +348,16 @@ export class BuiltinPlayer {
         await this.yieldNow()
         if (generation !== this.generation) return
         if (slowCalled) this.deps.onAudioStart?.()
-        const playing = this.playBuffer(audio, segment.options, generation)
+        const gapMs = pauseMsBefore(segment.breakBefore, segment.options.rate)
+        const playing = this.playBuffer(audio, segment.options, generation, gapMs)
         // 次の文の先読み合成は、再生を始めたあと、ぎりぎり間に合う時刻まで遅らせる。
         // 合成は途中で止められないので、先読みの最中に割り込まれると、新しい文は先読みが終わるまで待たされる。
         // 再生の終わりの手前(直近の合成時間の 2 倍 + 余裕)から始めれば、その待ちが起きる時間を短くできる
         const durationMs = (audio.samples.length / audio.sampleRate / playbackParams(segment.options).playbackRate) * 1000
         const next = this.queue[0]
-        const lookaheadDelay = next ? Math.max(0, durationMs - this.estimateSynthMs(next) * 2 - 150) : 0
+        // 次の文は、再生の終わり + 間の時刻に鳴らすので、そのぶん先読みを遅らせられる(待ちが減る方向)
+        const nextGapMs = next ? pauseMsBefore(next.breakBefore, next.options.rate) : 0
+        const lookaheadDelay = next ? Math.max(0, durationMs + nextGapMs - this.estimateSynthMs(next) * 2 - 150) : 0
         void this.yieldNow()
           .then(() => (lookaheadDelay > 0 ? new Promise<void>((resolve) => setTimeout(resolve, lookaheadDelay)) : undefined))
           .then(() => {
@@ -310,7 +376,10 @@ export class BuiltinPlayer {
     } finally {
       if (generation === this.generation) {
         this.running = false
-        if (this.queue.length === 0) this.active = false
+        if (this.queue.length === 0) {
+          this.active = false
+          this.prevEnd = null
+        }
       }
     }
   }
@@ -330,10 +399,16 @@ export class BuiltinPlayer {
     this.queue = []
     this.active = false
     this.running = false
+    this.prevEnd = null
     this.deps.onFailure?.(texts, error)
   }
 
-  private async playBuffer(audio: SynthesizedAudio, options: PlayOptions, generation: number): Promise<void> {
+  private async playBuffer(
+    audio: SynthesizedAudio,
+    options: PlayOptions,
+    generation: number,
+    gapMs: number,
+  ): Promise<void> {
     const ctx = this.deps.getContext()
     if (ctx.state === 'suspended' && !this.paused) {
       const timeout = this.deps.resumeTimeoutMs ?? 1000
@@ -356,11 +431,17 @@ export class BuiltinPlayer {
     gain.connect(ctx.destination)
     this.currentSource = source
     this.currentGain = gain
+    // 前の文の終わり + 間。間に合っていなければ(合成待ちなどで過ぎていたら)すぐ鳴らす
+    const prev = this.prevEnd && this.prevEnd.ctx === ctx ? this.prevEnd.time : null
+    const startTime = prev === null ? ctx.currentTime : Math.max(ctx.currentTime, prev + gapMs / 1000)
+    this.prevEnd = { ctx, time: startTime + audio.samples.length / audio.sampleRate / playbackRate }
     this.lastPlayback = {
       samples: audio.samples.length,
       sampleRate: audio.sampleRate,
       playbackRate,
       volume: gain.gain.value,
+      startTime,
+      gapMs: prev === null ? 0 : gapMs,
     }
     await new Promise<void>((resolve) => {
       this.finishCurrent = resolve
@@ -368,7 +449,7 @@ export class BuiltinPlayer {
         this.finishCurrent = null
         resolve()
       }
-      source.start()
+      source.start(startTime)
     })
     if (this.currentSource === source) {
       this.currentSource = null
