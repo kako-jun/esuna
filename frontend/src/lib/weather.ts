@@ -29,7 +29,7 @@ export async function fetchWeather(city: string): Promise<WeatherData> {
   }
 
   try {
-    const url = `https://api.openweathermap.org/data/2.5/weather?q=${city}&appid=${apiKey}&units=metric&lang=ja`;
+    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=ja`;
     const response = await fetch(url);
 
     if (!response.ok) {

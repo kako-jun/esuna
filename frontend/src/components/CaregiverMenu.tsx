@@ -2,7 +2,8 @@
 // 本人の画面(GridSystem)はアンマウントされた状態で表示するので、グリッドのキー操作・
 // ドラッグの振動はこの画面に届かない。
 
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import DataSection from './DataSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
 import VoiceSection from './VoiceSection'
@@ -21,6 +22,7 @@ import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 const TABS = [
   { id: 'setup', label: '使用準備' },
   { id: 'voice', label: '音声' },
+  { id: 'data', label: 'データ' },
   { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
 ] as const
@@ -52,7 +54,92 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
   const tabButtons = new Map<TabId, HTMLButtonElement>()
   idle.reset()
 
-  const selectTab = (id: TabId) => setTab(id)
+  // タブ列が横に続くとき、続きがある側の矢印だけを出す
+  let tablistEl: HTMLDivElement | undefined
+  let prevArrow: HTMLButtonElement | undefined
+  let nextArrow: HTMLButtonElement | undefined
+  const [tabScroll, setTabScroll] = createSignal({ left: false, right: false })
+  const updateTabScroll = () => {
+    const el = tablistEl
+    if (!el) return
+    const max = el.scrollWidth - el.clientWidth
+    // 端数(DPR・小数スクロール)で矢印が残らないよう 2px の余裕を見る
+    setTabScroll({ left: el.scrollLeft > 2, right: el.scrollLeft < max - 2 })
+  }
+  /** タブ列の表示範囲を、選択中のタブ全体が入る位置へ動かす */
+  const scrollSelectedTabIntoList = () => {
+    const el = tablistEl
+    const selected = el?.querySelector('[aria-selected="true"]')
+    if (!el || !selected) return
+    const list = el.getBoundingClientRect()
+    const box = selected.getBoundingClientRect()
+    // 端数で 1px 欠けないよう、外側へ切り上げて動かす
+    if (box.left < list.left) el.scrollLeft -= Math.ceil(list.left - box.left)
+    else if (box.right > list.right) el.scrollLeft += Math.ceil(box.right - list.right)
+  }
+  /**
+   * 選択中のタブを全部見せる。矢印は出入りするとタブ列の幅が変わるので、
+   * 矢印の出し分けを反映してからもう一度合わせる(左右の 2 つなので 3 回で落ち着く)。
+   * 矢印で表示範囲を動かす操作からは呼ばない(選択中のタブへ引き戻されるため)
+   */
+  const revealSelectedTab = () => {
+    for (let pass = 0; pass < 3; pass += 1) {
+      scrollSelectedTabIntoList()
+      updateTabScroll()
+    }
+  }
+  /**
+   * 続きのタブを 1 つ、全体が見える位置まで動かす。一定の幅で動かすと、途中のタブが
+   * 全体を見せないまま通り過ぎることがあるため、タブの境目に合わせる
+   */
+  const scrollTabs = (direction: -1 | 1) => {
+    const el = tablistEl
+    if (!el) return
+    const list = el.getBoundingClientRect()
+    const boxes = [...el.querySelectorAll('[role="tab"]')].map((t) => t.getBoundingClientRect())
+    let delta = 0
+    if (direction === 1) {
+      const next = boxes.find((b) => b.right > list.right + 1)
+      if (next) delta = Math.min(Math.ceil(next.right - list.right), Math.ceil(next.left - list.left))
+    } else {
+      const prev = [...boxes].reverse().find((b) => b.left < list.left - 1)
+      if (prev) delta = -Math.min(Math.ceil(list.left - prev.left), Math.ceil(list.right - prev.right))
+    }
+    if (delta === 0) return
+    const left = el.scrollLeft + delta
+    // 動きを減らす設定では、なめらかに動かさず一度に動かす(IdleRing と同じ判定)
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
+    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' })
+    else el.scrollLeft = left
+    updateTabScroll()
+  }
+
+  // 端まで動いて、押していた矢印が消えたときは、フォーカスが落ちないよう反対側の矢印かタブへ移す。
+  // 消えた要素のフォーカスはブラウザが先に外す(body に落ちる)ので、最後にフォーカスのあった矢印を覚えておく
+  let arrowHadFocus: HTMLButtonElement | null = null
+  const trackArrowFocus = (arrow: () => HTMLButtonElement | undefined) => ({
+    onFocus: () => {
+      arrowHadFocus = arrow() ?? null
+    },
+    onFocusOut: (event: FocusEvent) => {
+      // 別の要素へ移ったときだけ忘れる(要素が消えて外れたときは relatedTarget が無い)
+      if (event.relatedTarget) arrowHadFocus = null
+    },
+  })
+  createEffect(() => {
+    tabScroll()
+    const arrow = arrowHadFocus
+    if (!arrow || !arrow.hidden) return
+    const other = arrow === prevArrow ? nextArrow : prevArrow
+    const target = other && !other.hidden ? other : tabButtons.get(tab())
+    arrowHadFocus = null
+    target?.focus({ preventScroll: true })
+  })
+
+  const selectTab = (id: TabId) => {
+    setTab(id)
+    revealSelectedTab()
+  }
 
   const handleTabKeyDown = (event: KeyboardEvent) => {
     const current = TABS.findIndex((item) => item.id === tab())
@@ -65,7 +152,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     if (next === undefined) return
     event.preventDefault()
     selectTab(TABS[next].id)
-    tabButtons.get(TABS[next].id)?.focus()
+    // フォーカスによるブラウザ任せのスクロールはさせず、見える位置への移動は revealSelectedTab だけが行う
+    tabButtons.get(TABS[next].id)?.focus({ preventScroll: true })
   }
 
   onMount(() => {
@@ -89,10 +177,20 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       (id) => cancelAnimationFrame(id),
     )
     tabButtons.get(tab())?.focus()
+    revealSelectedTab()
+    // 画面の大きさ・向き・文字サイズが変わると、タブ列の幅が変わる
+    window.addEventListener('resize', revealSelectedTab)
+    // 文字拡大だけでもタブ列の幅は変わるので、列の大きさの変化でも矢印の出否を数え直す
+    // (選択中のタブへは引き戻さない。矢印で動かした表示範囲を保つため)
+    const observer =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(() => updateTabScroll()) : null
+    if (tablistEl) observer?.observe(tablistEl)
 
     onCleanup(() => {
       idle.stop()
       document.removeEventListener('keydown', handleEscape)
+      window.removeEventListener('resize', revealSelectedTab)
+      observer?.disconnect()
       stopWatching()
       stopGamepads()
     })
@@ -107,25 +205,60 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </button>
       </header>
 
-      <div class="caregiver-tablist" role="tablist" aria-label="介助者メニューの分類">
-        <For each={TABS}>
-          {(item) => (
-            <button
-              type="button"
-              role="tab"
-              class="caregiver-tab"
-              id={`caregiver-tab-${item.id}`}
-              ref={(element) => tabButtons.set(item.id, element)}
-              aria-selected={tab() === item.id}
-              aria-controls="caregiver-tabpanel"
-              tabIndex={tab() === item.id ? 0 : -1}
-              onClick={() => selectTab(item.id)}
-              onKeyDown={handleTabKeyDown}
-            >
-              {item.label}
-            </button>
-          )}
-        </For>
+      {/* タブが横に続くときは、続きがある側にだけ矢印を出す。タップで表示範囲を動かす */}
+      <div class="caregiver-tabs">
+        <button
+          type="button"
+          class="caregiver-tab-scroll"
+          aria-label="前のタブを表示"
+          ref={prevArrow}
+          {...trackArrowFocus(() => prevArrow)}
+          hidden={!tabScroll().left}
+          onClick={() => scrollTabs(-1)}
+        >
+          <svg viewBox="0 0 20 24" aria-hidden="true">
+            <path d="M15 3 L5 12 L15 21" />
+          </svg>
+        </button>
+        <div
+          class="caregiver-tablist"
+          role="tablist"
+          aria-label="介助者メニューの分類"
+          ref={tablistEl}
+          onScroll={updateTabScroll}
+        >
+          <For each={TABS}>
+            {(item) => (
+              <button
+                type="button"
+                role="tab"
+                class="caregiver-tab"
+                id={`caregiver-tab-${item.id}`}
+                ref={(element) => tabButtons.set(item.id, element)}
+                aria-selected={tab() === item.id}
+                aria-controls="caregiver-tabpanel"
+                tabIndex={tab() === item.id ? 0 : -1}
+                onClick={() => selectTab(item.id)}
+                onKeyDown={handleTabKeyDown}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </div>
+        <button
+          type="button"
+          class="caregiver-tab-scroll"
+          aria-label="次のタブを表示"
+          ref={nextArrow}
+          {...trackArrowFocus(() => nextArrow)}
+          hidden={!tabScroll().right}
+          onClick={() => scrollTabs(1)}
+        >
+          <svg viewBox="0 0 20 24" aria-hidden="true">
+            <path d="M5 3 L15 12 L5 21" />
+          </svg>
+        </button>
       </div>
 
       <div
@@ -140,6 +273,9 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </Show>
         <Show when={tab() === 'voice'}>
           <VoiceSection onShowCredits={() => selectTab('credits')} />
+        </Show>
+        <Show when={tab() === 'data'}>
+          <DataSection />
         </Show>
         <Show when={tab() === 'credits'}>
           <AboutSection />

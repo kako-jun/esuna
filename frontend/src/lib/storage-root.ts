@@ -78,3 +78,34 @@ export function removeSubKey<K extends keyof EsunaStore>(key: K): void {
   delete store[key]
   saveRoot(store)
 }
+
+/**
+ * 複数のサブキーを 1 回の書き込みでまとめて置き換える（データの取り込み用）。
+ * keys に含まれるキーは、values に値があればその値に、無ければ削除する。keys に無いキーは変えない。
+ * 保存できなかった（容量超過など）場合は false を返し、今のデータは変わらない。
+ */
+export function replaceSubKeys(keys: readonly (keyof EsunaStore)[], values: EsunaStore): boolean {
+  if (typeof window === 'undefined') return false
+  const store = loadRoot()
+  for (const key of keys) {
+    if (values[key] === undefined) delete store[key]
+    else store[key] = values[key]
+  }
+  try {
+    localStorage.setItem(ROOT_KEY, JSON.stringify(store))
+    return true
+  } catch (error) {
+    console.error('Failed to save to localStorage:', error)
+    return false
+  }
+}
+
+/** 指定したサブキーだけを取り出す（データの書き出し用） */
+export function pickSubKeys(keys: readonly (keyof EsunaStore)[]): EsunaStore {
+  const store = loadRoot()
+  const picked: EsunaStore = {}
+  for (const key of keys) {
+    if (store[key] !== undefined) picked[key] = store[key]
+  }
+  return picked
+}

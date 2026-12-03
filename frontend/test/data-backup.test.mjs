@@ -1,0 +1,269 @@
+import assert from 'node:assert/strict'
+import { beforeEach, describe, test } from 'node:test'
+
+/** localStorage の偽物。failWrites を立てると setItem が容量超過で落ちる */
+function installStorage() {
+  const map = new Map()
+  const storage = {
+    failWrites: false,
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem(k, v) {
+      if (storage.failWrites) throw new Error('QuotaExceededError')
+      map.set(k, String(v))
+    },
+    removeItem: (k) => map.delete(k),
+  }
+  globalThis.window = globalThis
+  globalThis.localStorage = storage
+  return storage
+}
+const storage = installStorage()
+
+const backup = await import('../src/lib/data-backup.ts')
+const root = await import('../src/lib/storage-root.ts')
+
+const SAMPLE = {
+  settings: {
+    speech: { rate: 1.5, pitch: 1, volume: 0.8, voice: null, builtinVoice: 'tsukuyomi' },
+    ui: { theme: 'dark', autoNavigation: true, speakTimeOnStart: false, speakWeatherOnStart: true, vibration: true },
+    weather: { city: 'Osaka', enabled: false },
+  },
+  favorites: [{ id: 'novel_1', type: 'novel', title: '吾輩は猫である', data: { id: 'n1', title: '吾輩は猫である', authorId: '000148', fileId: '789_14547', url: 'https://www.aozora.gr.jp/cards/000148/files/789_14547.html' }, addedAt: '2026-01-01T00:00:00.000Z' }],
+  progress: [{ id: 'p1', type: 'novel', title: 'x', currentIndex: 3, totalCount: 10, lastReadAt: '2026-01-01T00:00:00.000Z', data: { feedUrl: 'https://example.test/feed.xml', title: 'p' } }],
+  timers: [{ id: 't1', title: '3分', durationSeconds: 180, remainingSeconds: 100, startedAt: '2026-01-01T00:00:00.000Z', isActive: false }],
+  autoplaySettings: { enabledTypes: ['novel', 'radio'], playDuration: 5, shuffle: false },
+}
+
+const seed = (extra = {}) => storage.setItem('esuna', JSON.stringify({ ...SAMPLE, ...extra }))
+const current = () => JSON.parse(storage.getItem('esuna') ?? '{}')
+
+beforeEach(() => {
+  storage.failWrites = false
+  storage.removeItem('esuna')
+})
+
+describe('書き出し', () => {
+  test('対象の 5 キーだけが入り、apiBaseUrl・voiceMemos は入らない', () => {
+    seed({ apiBaseUrl: 'https://example.test', voiceMemos: [{ id: 'm' }] })
+    const out = JSON.parse(backup.exportCurrentData(new Date('2026-12-03T10:00:00Z')).json)
+    assert.equal(out.app, 'esuna')
+    assert.equal(out.version, 1)
+    assert.deepEqual(Object.keys(out.data).sort(), [...backup.BACKUP_KEYS].sort())
+    assert.equal(out.data.apiBaseUrl, undefined)
+    assert.equal(out.data.voiceMemos, undefined)
+  })
+
+  test('ファイル名は esuna-日付.json', () => {
+    assert.equal(backup.backupFileName(new Date(2026, 11, 3)), 'esuna-2026-12-03.json')
+    assert.equal(backup.backupFileName(new Date(2026, 0, 9)), 'esuna-2026-01-09.json')
+  })
+})
+
+describe('往復', () => {
+  test('書き出し→データ消去→取り込みで 5 キーが元に戻る', () => {
+    seed()
+    const json = backup.exportCurrentData().json
+    storage.removeItem('esuna')
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true)
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.deepEqual(current(), SAMPLE)
+  })
+
+  test('ファイルに無い対象キーは消え、対象外のキーは残る', () => {
+    seed({ apiBaseUrl: 'https://keep.test', voiceMemos: [{ id: 'm' }] })
+    const json = JSON.stringify({ app: 'esuna', version: 1, data: { favorites: [] } })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.deepEqual(current(), { favorites: [], apiBaseUrl: 'https://keep.test', voiceMemos: [{ id: 'm' }] })
+  })
+
+  test('ファイルに混ざった対象外のキーは取り込まない', () => {
+    const json = JSON.stringify({ app: 'esuna', version: 1, data: { apiBaseUrl: 'https://evil.test', favorites: [] } })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.data.apiBaseUrl, undefined)
+  })
+})
+
+describe('拒否', () => {
+  const wrap = (data, over = {}) => JSON.stringify({ app: 'esuna', version: 1, data, ...over })
+  const reasonOf = (text) => {
+    const r = backup.parseBackupJson(text)
+    assert.equal(r.ok, false)
+    return r.reason
+  }
+
+  test('JSON として読めない', () => {
+    assert.equal(reasonOf('{broken'), 'not-json')
+    assert.equal(reasonOf(''), 'not-json')
+  })
+  test('別アプリ・配列・null のファイル', () => {
+    assert.equal(reasonOf(JSON.stringify({ app: 'libra', version: 1, data: {} })), 'not-esuna')
+    assert.equal(reasonOf('[]'), 'not-esuna')
+    assert.equal(reasonOf('null'), 'not-esuna')
+    assert.equal(reasonOf(JSON.stringify({ settings: {} })), 'not-esuna')
+  })
+  test('形式バージョン違い', () => {
+    assert.equal(reasonOf(wrap({}, { version: 2 })), 'version')
+  })
+  test('data が無い・オブジェクトでない', () => {
+    assert.equal(reasonOf(JSON.stringify({ app: 'esuna', version: 1 })), 'invalid')
+    assert.equal(reasonOf(wrap([])), 'invalid')
+  })
+  test('各キーの型違い', () => {
+    assert.equal(reasonOf(wrap({ settings: [] })), 'invalid')
+    assert.equal(reasonOf(wrap({ settings: { speech: { rate: '速い' } } })), 'invalid')
+    assert.equal(reasonOf(wrap({ settings: { ui: { theme: 'pink' } } })), 'invalid')
+    assert.equal(reasonOf(wrap({ favorites: {} })), 'invalid')
+    assert.equal(reasonOf(wrap({ favorites: [{ id: 1, type: 'novel', title: 'x' }] })), 'invalid')
+    assert.equal(reasonOf(wrap({ progress: [{ id: 'a', type: 'novel', title: 'x', currentIndex: '3', totalCount: 1 }] })), 'invalid')
+    assert.equal(reasonOf(wrap({ timers: [{ id: 'a', title: 'x', durationSeconds: 1, remainingSeconds: 1 }] })), 'invalid')
+    assert.equal(reasonOf(wrap({ autoplaySettings: { enabledTypes: 'novel' } })), 'invalid')
+  })
+
+  test('拒否されたファイルでは、取り込みの手前で止まり今のデータが変わらない', () => {
+    seed()
+    const before = storage.getItem('esuna')
+    for (const text of ['{broken', JSON.stringify({ app: 'libra', version: 1 }), wrap({ favorites: 'x' })]) {
+      const r = backup.parseBackupJson(text)
+      if (r.ok) backup.applyBackup(r.data)
+    }
+    assert.equal(storage.getItem('esuna'), before)
+  })
+})
+
+describe('保存に失敗したとき', () => {
+  test('false を返し、今のデータは変わらない', () => {
+    seed()
+    const before = storage.getItem('esuna')
+    storage.failWrites = true
+    assert.equal(backup.applyBackup({ favorites: [] }), false)
+    storage.failWrites = false
+    assert.equal(storage.getItem('esuna'), before)
+  })
+})
+
+test('replaceSubKeys は keys に無いキーを変えない', () => {
+  seed({ apiBaseUrl: 'a' })
+  root.replaceSubKeys(['favorites'], {})
+  const now = current()
+  assert.equal(now.favorites, undefined)
+  assert.equal(now.apiBaseUrl, 'a')
+  assert.deepEqual(now.settings, SAMPLE.settings)
+})
+
+describe('範囲外・悪意のある値の拒否（保存されない・今のデータは変わらない）', () => {
+  const wrap = (data) => JSON.stringify({ app: 'esuna', version: 1, data })
+
+  /** 取り込みを試み、拒否されること・保存データが 1 バイトも変わらないことを確かめる */
+  const assertRejectedAndUntouched = (data) => {
+    seed()
+    const before = storage.getItem('esuna')
+    const r = backup.parseBackupJson(wrap(data))
+    assert.equal(r.ok, false, JSON.stringify(data))
+    assert.equal(r.reason, 'invalid')
+    assert.equal(storage.getItem('esuna'), before)
+  }
+
+  test('レビューの例（rate 99999・volume -5）', () => {
+    assertRejectedAndUntouched({ settings: { speech: { rate: 99999, volume: -5 } } })
+  })
+  test('無音になる volume 0・rate 0・範囲外の pitch', () => {
+    assertRejectedAndUntouched({ settings: { speech: { volume: 0 } } })
+    assertRejectedAndUntouched({ settings: { speech: { rate: 0 } } })
+    assertRejectedAndUntouched({ settings: { speech: { pitch: 3 } } })
+    assertRejectedAndUntouched({ settings: { speech: { rate: Number.MAX_VALUE * 10 } } })
+  })
+  test('範囲の端は通る', () => {
+    const r = backup.parseBackupJson(wrap({ settings: { speech: { rate: 0.5, pitch: 2, volume: 0.1 } } }))
+    assert.equal(r.ok, true)
+    assert.deepEqual(r.data.settings.speech, { rate: 0.5, pitch: 2, volume: 0.1 })
+  })
+  test('autoplay の playDuration・enabledTypes', () => {
+    assertRejectedAndUntouched({ autoplaySettings: { playDuration: 0 } })
+    assertRejectedAndUntouched({ autoplaySettings: { playDuration: 99999 } })
+    assertRejectedAndUntouched({ autoplaySettings: { playDuration: 2.5 } })
+    assertRejectedAndUntouched({ autoplaySettings: { enabledTypes: ['novel', 'virus'] } })
+  })
+  test('timers・progress は非負の整数', () => {
+    const timer = { id: 't', title: 'x', durationSeconds: 10, remainingSeconds: 5, isActive: false }
+    assertRejectedAndUntouched({ timers: [{ ...timer, remainingSeconds: -1 }] })
+    assertRejectedAndUntouched({ timers: [{ ...timer, durationSeconds: 1.5 }] })
+    assertRejectedAndUntouched({ timers: [{ ...timer, durationSeconds: 1e12 }] })
+    const prog = { id: 'p', type: 'novel', title: 'x', currentIndex: 1, totalCount: 2 }
+    assertRejectedAndUntouched({ progress: [{ ...prog, currentIndex: -1 }] })
+    assertRejectedAndUntouched({ progress: [{ ...prog, totalCount: 0.5 }] })
+    assertRejectedAndUntouched({ progress: [{ ...prog, type: 'unknown' }] })
+  })
+  test('weather.city は URL に入る記号・長すぎる値を拒否', () => {
+    for (const city of ['Tokyo&appid=x', 'a/b', 'Tokyo?x=1', '', 'a'.repeat(51), '<script>', 'Tokyo#']) {
+      assertRejectedAndUntouched({ settings: { weather: { city } } })
+    }
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: "St. John's" } } })).ok, true)
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '東京' } } })).ok, true)
+  })
+  test('data の URL は http/https だけ・ID は形式を見る', () => {
+    const fav = (data) => ({ favorites: [{ id: 'f', type: 'podcast', title: 'x', data }] })
+    assertRejectedAndUntouched(fav({ feedUrl: 'javascript:alert(1)' }))
+    assertRejectedAndUntouched(fav({ feedUrl: 'data:text/html,x' }))
+    assertRejectedAndUntouched(fav({ feedUrl: 'not a url' }))
+    assertRejectedAndUntouched(fav({ url: 'file:///etc/passwd' }))
+    assertRejectedAndUntouched(fav({ authorId: '../../x' }))
+    assertRejectedAndUntouched(fav({ fileId: '1/../../2' }))
+    assertRejectedAndUntouched(fav({ title: 123 }))
+    assertRejectedAndUntouched(fav('string'))
+    assertRejectedAndUntouched(fav([]))
+    assertRejectedAndUntouched({ progress: [{ id: 'p', type: 'podcast', title: 'x', currentIndex: 0, totalCount: 1, data: { feedUrl: 'javascript:1' } }] })
+  })
+  test('日時の項目は日時として読める文字列', () => {
+    assertRejectedAndUntouched({ favorites: [{ id: 'f', type: 'novel', title: 'x', addedAt: 'いつか' }] })
+    assertRejectedAndUntouched({ favorites: [{ id: 'f', type: 'novel', title: 'x', addedAt: 5 }] })
+  })
+  test('1 つでも悪い値があれば、ほかのキーが正しくても全体を拒否（部分適用しない）', () => {
+    assertRejectedAndUntouched({ favorites: SAMPLE.favorites, settings: { speech: { volume: 0 } } })
+  })
+  test('件数が多すぎる配列を拒否', () => {
+    const many = Array.from({ length: 501 }, (_, i) => ({ id: `f${i}`, type: 'novel', title: 'x' }))
+    assertRejectedAndUntouched({ favorites: many })
+  })
+
+  test('余分なキー・__proto__ は保存されない（既知のキーだけ残る）', () => {
+    const text =
+      '{"app":"esuna","version":1,"__proto__":{"polluted":1},"data":{"__proto__":{"polluted":1},' +
+      '"settings":{"__proto__":{"polluted":1},"extra":1,"speech":{"rate":1,"evil":"x"}},' +
+      '"favorites":[{"id":"f","type":"novel","title":"t","evil":1,"__proto__":{"polluted":1},' +
+      '"data":{"title":"t","evil":"x","__proto__":{"polluted":1}}}],' +
+      '"constructor":{"prototype":{"polluted":1}}}}'
+    const r = backup.parseBackupJson(text)
+    assert.equal(r.ok, true)
+    assert.equal(backup.applyBackup(r.data), true)
+    assert.deepEqual(current(), {
+      settings: { speech: { rate: 1 } },
+      favorites: [{ id: 'f', type: 'novel', title: 't', data: { title: 't' } }],
+    })
+    assert.equal({}.polluted, undefined)
+    assert.equal(Object.getPrototypeOf(r.data.settings), Object.prototype)
+  })
+  test('data は null も許され、null のまま残る', () => {
+    const r = backup.parseBackupJson(wrap({ favorites: [{ id: 'f', type: 'novel', title: 't', data: null }] }))
+    assert.equal(r.ok, true)
+    assert.equal(r.data.favorites[0].data, null)
+  })
+})
+
+describe('書き出し時の検査', () => {
+  test('壊れたローカルデータのキーは書き出さず skipped に出す（取り込めないファイルを作らない）', () => {
+    seed({ settings: { speech: { volume: 0 } }, timers: 'x' })
+    const { json, skipped } = backup.exportCurrentData()
+    assert.deepEqual(skipped.sort(), ['settings', 'timers'])
+    const out = JSON.parse(json)
+    assert.deepEqual(Object.keys(out.data).sort(), ['autoplaySettings', 'favorites', 'progress'])
+    // 書き出したファイルは、そのまま取り込める
+    assert.equal(backup.parseBackupJson(json).ok, true)
+  })
+  test('正常なデータは skipped が空', () => {
+    seed()
+    assert.deepEqual(backup.exportCurrentData().skipped, [])
+  })
+})

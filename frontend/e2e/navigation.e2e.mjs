@@ -4,8 +4,10 @@
 //
 // - boot-and-navigate: 起動で9マスが出る → 保存/補助 → メモ(音声メモ画面)→ 戻る → 戻る でメインへ戻る
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
-// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは4つ(クレジットが「このアプリ」の左)・矢印キーで循環・
+// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは5つ(使用準備/音声/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
+// - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
+// - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
@@ -95,7 +97,7 @@ async function checkCaregiverTabs(chromium) {
     await page.waitForSelector('[role="tablist"]')
 
     const labels = await page.locator('[role="tab"]').allTextContents()
-    const expected = ['使用準備', '音声', 'クレジット', 'このアプリ']
+    const expected = ['使用準備', '音声', 'データ', 'クレジット', 'このアプリ']
     if (JSON.stringify(labels) !== JSON.stringify(expected)) {
       failures.push(`タブの並びが違う: ${JSON.stringify(labels)}`)
     }
@@ -103,14 +105,14 @@ async function checkCaregiverTabs(chromium) {
       failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
     }
 
-    // 矢印キーで 4 タブを循環する(右へ 4 回で元に戻る)
+    // 矢印キーで 5 タブを循環する(右へ 5 回で元に戻る)
     await page.getByRole('tab', { name: '使用準備' }).focus()
     const seen = []
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < 5; i++) {
       await page.keyboard.press('ArrowRight')
       seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim()))
     }
-    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'クレジット', 'このアプリ', '使用準備'])) {
+    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
       failures.push(`右矢印の循環が違う: ${JSON.stringify(seen)}`)
     }
     await page.keyboard.press('ArrowLeft')
@@ -194,6 +196,172 @@ async function checkCaregiverTabs(chromium) {
     if (!(spacing.distance > spacing.gap + 1)) {
       failures.push(`リンク項目と利用回数の間が素の gap(${spacing.gap}px)より広くない(${spacing.distance}px)`)
     }
+  })
+}
+
+/** 設定→介助者メニューを開く */
+async function openCaregiverMenu(page) {
+  await activateCell(page, 7) // 設定
+  await waitForCell(page, '介助者')
+  await activateCell(page, await cellNumber(page, '介助者メニュー'))
+  await waitForCell(page, 'を開く')
+  await activateCell(page, await cellNumber(page, 'を開く'))
+  await page.waitForSelector('[role="tablist"]')
+}
+
+/** タブ列の状態: 矢印の表示(computed style)・各タブが列の表示範囲に入っているか */
+function tabBarState(page) {
+  return page.evaluate(() => {
+    const shown = (label) => {
+      const el = document.querySelector(`.caregiver-tab-scroll[aria-label="${label}"]`)
+      return getComputedStyle(el).display !== 'none'
+    }
+    const list = document.querySelector('.caregiver-tablist').getBoundingClientRect()
+    const tabs = [...document.querySelectorAll('[role="tab"]')].map((t) => {
+      const b = t.getBoundingClientRect()
+      return { text: t.textContent.trim(), inView: b.left >= list.left - 1 && b.right <= list.right + 1 }
+    })
+    return { left: shown('前のタブを表示'), right: shown('次のタブを表示'), tabs }
+  })
+}
+
+async function checkCaregiverTabArrows(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await openCaregiverMenu(page)
+
+    // 広い幅(1024px)では全タブが入り、矢印は出ない
+    let st = await tabBarState(page)
+    if (st.left || st.right) failures.push(`1024px で矢印が出ている: ${JSON.stringify(st)}`)
+    if (st.tabs.some((t) => !t.inView)) failures.push('1024px で全タブが見えていない')
+
+    for (const [width, fontSize] of [[320, '16px'], [320, '32px'], [390, '32px']]) {
+      await page.setViewportSize({ width, height: 640 })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, fontSize)
+      await page.getByRole('tab', { name: '使用準備' }).click()
+      await page.waitForTimeout(200)
+      const tag = `${width}px/${fontSize}`
+      st = await tabBarState(page)
+      // 先頭のタブを選んでいる間は、左の矢印は出ない
+      if (st.left) failures.push(`${tag}: 先頭で左の矢印が出ている`)
+      if (st.right) {
+        // 右の矢印: 44px 以上で、押すと次のタブが見えてくる。末尾まで押し続けると全タブに届く
+        const box = await page.locator('.caregiver-tab-scroll[aria-label="次のタブを表示"]').boundingBox()
+        if (!box || box.width < 44 || box.height < 44) failures.push(`${tag}: 矢印が 44px 未満: ${JSON.stringify(box)}`)
+        const seen = new Set(st.tabs.filter((t) => t.inView).map((t) => t.text))
+        for (let i = 0; i < 8; i++) {
+          const now = await tabBarState(page)
+          now.tabs.filter((t) => t.inView).forEach((t) => seen.add(t.text))
+          if (!now.right) break
+          await page.locator('.caregiver-tab-scroll[aria-label="次のタブを表示"]').click()
+          await page.waitForTimeout(450)
+        }
+        if (seen.size !== 5) failures.push(`${tag}: 矢印で届いたタブが ${seen.size} 個: ${[...seen].join()}`)
+        const end = await tabBarState(page)
+        if (!end.left) failures.push(`${tag}: 右端で左の矢印が出ていない`)
+        if (end.right) failures.push(`${tag}: 右端で右の矢印が残っている`)
+        // 押していた右の矢印が消えても、フォーカスは画面に残る(body に落ちない)
+        const focusInBar = await page.evaluate(() => !!document.activeElement?.closest('.caregiver-tabs'))
+        if (!focusInBar) failures.push(`${tag}: 右端で矢印が消えたあと、フォーカスがタブ列の外に落ちた`)
+      } else if (st.tabs.some((t) => !t.inView)) {
+        failures.push(`${tag}: 矢印が無いのに見えないタブがある`)
+      }
+      // キー操作: 末尾へ(End)で、選択中のタブが見える・左の矢印が必要なら出る。Home で戻る
+      await page.getByRole('tab', { name: '使用準備' }).focus()
+      await page.keyboard.press('End')
+      await page.waitForTimeout(300)
+      st = await tabBarState(page)
+      const last = st.tabs.find((t) => t.text === 'このアプリ')
+      if (!last?.inView) failures.push(`${tag}: End のあと「このアプリ」が見えていない`)
+      const sel = await page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]').textContent.trim())
+      if (sel !== 'このアプリ') failures.push(`${tag}: End で選択が移っていない: ${sel}`)
+      await page.keyboard.press('Home')
+      await page.waitForTimeout(300)
+      st = await tabBarState(page)
+      if (!st.tabs.find((t) => t.text === '使用準備')?.inView) failures.push(`${tag}: Home のあと「使用準備」が見えていない`)
+    }
+  })
+}
+
+async function checkDataTab(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    // 保存データを作る(お気に入り・設定・おまかせの設定。対象外の apiBaseUrl も入れておく)
+    const sample = {
+      settings: { speech: { rate: 1.7, pitch: 1, volume: 1, voice: null, builtinVoice: null }, ui: { theme: 'dark' }, weather: { city: 'Osaka', enabled: true } },
+      favorites: [{ id: 'novel_1', type: 'novel', title: '走れメロス', data: {}, addedAt: '2026-01-01T00:00:00.000Z' }],
+      progress: [{ id: 'p1', type: 'novel', title: '走れメロス', currentIndex: 2, totalCount: 9, lastReadAt: '2026-01-01T00:00:00.000Z', data: {} }],
+      autoplaySettings: { enabledTypes: ['novel'], playDuration: 3, shuffle: false },
+      apiBaseUrl: 'https://keep.example.test',
+    }
+    await page.evaluate((v) => localStorage.setItem('esuna', JSON.stringify(v)), sample)
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    await page.getByRole('tab', { name: 'データ' }).click()
+
+    const panel = (await page.locator('#caregiver-tabpanel').textContent()) ?? ''
+    for (const needle of ['含まれるもの', '含まれないもの', '録音したメモ']) {
+      if (!panel.includes(needle)) failures.push(`データタブに「${needle}」の案内が出ていない`)
+    }
+
+    // 書き出し: ファイル名・中身
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.data-export').click()])
+    if (!/^esuna-\d{4}-\d{2}-\d{2}\.json$/.test(download.suggestedFilename())) failures.push(`ファイル名が違う: ${download.suggestedFilename()}`)
+    const path = await download.path()
+    const fs = await import('node:fs')
+    const exported = JSON.parse(fs.readFileSync(path, 'utf-8'))
+    if (exported.app !== 'esuna' || exported.version !== 1) failures.push('書き出しにアプリ名・バージョンが無い')
+    if ('apiBaseUrl' in (exported.data ?? {})) failures.push('apiBaseUrl が書き出されている')
+    if (exported.data?.favorites?.[0]?.title !== '走れメロス') failures.push('お気に入りが書き出されていない')
+
+    // 壊れたファイル・別アプリのファイルは拒否し、今のデータが変わらない
+    const before = await page.evaluate(() => localStorage.getItem('esuna'))
+    for (const [name, body] of [['broken.json', '{broken'], ['other.json', JSON.stringify({ app: 'libra', version: 1 })]]) {
+      await page.locator('.data-file-input').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) })
+      await page.waitForTimeout(300)
+      if ((await page.locator('.data-confirm').count()) > 0) failures.push(`${name}: 確認が出てしまった`)
+      const msg = (await page.locator('.data-status').textContent()) ?? ''
+      if (!msg.includes('ファイル')) failures.push(`${name}: 拒否の案内が出ていない: ${msg}`)
+    }
+    if ((await page.evaluate(() => localStorage.getItem('esuna'))) !== before) failures.push('拒否したのにデータが変わった')
+
+    // データ消去 → 取り込み: 「いいえ」で変わらず、「はい」で戻る
+    await page.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ apiBaseUrl: 'https://keep.example.test' })))
+    // 悪意のあるファイル(範囲外の値・無音になる volume 0・URL に入る city)は拒否され、データが変わらない
+    const evilBefore = await page.evaluate(() => localStorage.getItem('esuna'))
+    for (const [name, data] of [
+      ['evil1.json', { settings: { speech: { rate: 99999, volume: -5 } } }],
+      ['evil2.json', { settings: { speech: { volume: 0 } } }],
+      ['evil3.json', { settings: { weather: { city: 'Tokyo&appid=x' } } }],
+      ['evil4.json', { favorites: [{ id: 'f', type: 'podcast', title: 'x', data: { feedUrl: 'javascript:alert(1)' } }] }],
+    ]) {
+      const body = JSON.stringify({ app: 'esuna', version: 1, data })
+      await page.locator('.data-file-input').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) })
+      await page.waitForTimeout(300)
+      if ((await page.locator('.data-confirm').count()) > 0) failures.push(`${name}: 確認が出てしまった`)
+      if (!((await page.locator('.data-status').textContent()) ?? '').includes('正しくありません')) failures.push(`${name}: 拒否の案内が出ていない`)
+    }
+    if ((await page.evaluate(() => localStorage.getItem('esuna'))) !== evilBefore) failures.push('悪意のあるファイルでデータが変わった')
+
+    await page.locator('.data-file-input').setInputFiles(path)
+    await page.waitForSelector('.data-confirm')
+    // 確認が出たら、初期フォーカスは「いいえ」。質問文は status(ライブリージョン)に出る
+    const focusedClass = await page.evaluate(() => document.activeElement?.className ?? '')
+    if (!focusedClass.includes('data-confirm-no')) failures.push(`確認の初期フォーカスが「いいえ」でない: ${focusedClass}`)
+    const live = await page.locator('.data-status').evaluate((el) => ({ role: el.getAttribute('role'), text: el.textContent }))
+    if (live.role !== 'status' || !live.text.includes('よろしいですか')) failures.push(`確認の質問が status に出ていない: ${JSON.stringify(live)}`)
+    await page.locator('.data-confirm-no').click()
+    if ((await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')).favorites)) !== undefined) failures.push('「いいえ」でデータが書き換わった')
+    await page.locator('.data-file-input').setInputFiles(path)
+    await page.waitForSelector('.data-confirm')
+    await Promise.all([page.waitForEvent('load'), page.locator('.data-confirm-yes').click()])
+    await page.waitForSelector('[role="gridcell"]')
+    const after = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')))
+    for (const key of ['settings', 'favorites', 'progress', 'autoplaySettings']) {
+      if (JSON.stringify(after[key]) !== JSON.stringify(sample[key])) failures.push(`取り込みで ${key} が戻らない`)
+    }
+    if (after.apiBaseUrl !== 'https://keep.example.test') failures.push('apiBaseUrl が変わった')
   })
 }
 
@@ -381,6 +549,8 @@ await runChecks(
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
     { name: 'settings-and-help', run: checkSettingsAndHelp },
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
+    { name: 'caregiver-tab-arrows', run: checkCaregiverTabArrows },
+    { name: 'data-tab', run: checkDataTab },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },
