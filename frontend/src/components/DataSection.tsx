@@ -1,5 +1,6 @@
-import { Show, createSignal, onCleanup } from 'solid-js'
+import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import {
+  BACKUP_KEY_LABELS,
   BACKUP_MAX_BYTES,
   applyBackup,
   backupFileName,
@@ -22,11 +23,20 @@ export default function DataSection() {
   const [pending, setPending] = createSignal<{ name: string; data: BackupData } | null>(null)
   const [done, setDone] = createSignal(false)
   let fileInput: HTMLInputElement | undefined
+  let importButton: HTMLButtonElement | undefined
+  let noButton: HTMLButtonElement | undefined
+  let statusEl: HTMLParagraphElement | undefined
   let reloadTimer: ReturnType<typeof setTimeout> | undefined
   onCleanup(() => clearTimeout(reloadTimer))
 
+  // 確認が出たら、誤って決定しないよう「いいえ」にフォーカスを置く（質問文は status で読み上げる）
+  createEffect(() => {
+    if (pending()) queueMicrotask(() => noButton?.focus())
+  })
+
   const doExport = () => {
-    const blob = new Blob([exportCurrentData()], { type: 'application/json' })
+    const { json, skipped } = exportCurrentData()
+    const blob = new Blob([json], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const link = document.createElement('a')
     link.href = url
@@ -36,7 +46,11 @@ export default function DataSection() {
     link.remove()
     setTimeout(() => URL.revokeObjectURL(url), 1000)
     setPending(null)
-    setStatus(`書き出しました。ファイル名は ${link.download} です。`)
+    const note =
+      skipped.length > 0
+        ? `${skipped.map((key) => BACKUP_KEY_LABELS[key]).join('・')}は壊れているため、書き出していません。`
+        : ''
+    setStatus(`書き出しました。ファイル名は ${link.download} です。${note}`)
   }
 
   const onFileChosen = async (event: Event) => {
@@ -63,7 +77,9 @@ export default function DataSection() {
       return
     }
     setPending({ name: file.name, data: result.data })
-    setStatus('')
+    setStatus(
+      `「${file.name}」を取り込みます。今のデータは、このファイルの内容に書き換わります。よろしいですか。`,
+    )
   }
 
   const confirmImport = () => {
@@ -72,17 +88,21 @@ export default function DataSection() {
     if (!applyBackup(current.data)) {
       setPending(null)
       setStatus('保存できませんでした。今のデータは変わっていません。')
+    importButton?.focus()
       return
     }
     setPending(null)
     setDone(true)
     setStatus('取り込みました。画面を読み込み直します。')
+    // 押したボタンは使えなくなるので、フォーカスを状態の文へ移す
+    statusEl?.focus()
     reloadTimer = setTimeout(() => window.location.reload(), RELOAD_DELAY_MS)
   }
 
   const cancelImport = () => {
     setPending(null)
     setStatus('取り込みをやめました。今のデータは変わっていません。')
+    importButton?.focus()
   }
 
   return (
@@ -112,6 +132,7 @@ export default function DataSection() {
         <button
           type="button"
           class="caregiver-button data-import"
+          ref={importButton}
           disabled={done()}
           onClick={() => fileInput?.click()}
         >
@@ -128,27 +149,34 @@ export default function DataSection() {
         onChange={onFileChosen}
       />
 
-      <Show when={pending()}>
-        {(current) => (
-          <div class="data-confirm" role="group" aria-labelledby="data-confirm-question">
-            <p id="data-confirm-question">
-              「{current().name}」を取り込みます。今のデータは、このファイルの内容に書き換わります。よろしいですか。
-            </p>
-            <div class="voice-actions">
-              <button type="button" class="caregiver-button data-confirm-yes" onClick={confirmImport}>
-                はい、取り込む
-              </button>
-              <button type="button" class="caregiver-button data-confirm-no" onClick={cancelImport}>
-                いいえ、やめる
-              </button>
-            </div>
-          </div>
-        )}
-      </Show>
-
-      <p class="data-status" role="status" aria-live="polite">
+      <p
+        id="data-status"
+        class="data-status"
+        role="status"
+        aria-live="polite"
+        tabIndex={-1}
+        ref={statusEl}
+      >
         {status()}
       </p>
+
+      <Show when={pending()}>
+        <div class="data-confirm" role="group" aria-labelledby="data-status">
+          <div class="voice-actions">
+            <button
+              type="button"
+              class="caregiver-button data-confirm-no"
+              ref={noButton}
+              onClick={cancelImport}
+            >
+              いいえ、やめる
+            </button>
+            <button type="button" class="caregiver-button data-confirm-yes" onClick={confirmImport}>
+              はい、取り込む
+            </button>
+          </div>
+        </div>
+      </Show>
     </div>
   )
 }

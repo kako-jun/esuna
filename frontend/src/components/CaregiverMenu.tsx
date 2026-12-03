@@ -2,7 +2,7 @@
 // 本人の画面(GridSystem)はアンマウントされた状態で表示するので、グリッドのキー操作・
 // ドラッグの振動はこの画面に届かない。
 
-import { For, Show, createSignal, onCleanup, onMount } from 'solid-js'
+import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import DataSection from './DataSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
@@ -56,6 +56,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
 
   // タブ列が横に続くとき、続きがある側の矢印だけを出す
   let tablistEl: HTMLDivElement | undefined
+  let prevArrow: HTMLButtonElement | undefined
+  let nextArrow: HTMLButtonElement | undefined
   const [tabScroll, setTabScroll] = createSignal({ left: false, right: false })
   const updateTabScroll = () => {
     const el = tablistEl
@@ -105,10 +107,34 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     }
     if (delta === 0) return
     const left = el.scrollLeft + delta
-    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: 'smooth' })
+    // 動きを減らす設定では、なめらかに動かさず一度に動かす(IdleRing と同じ判定)
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true
+    if (typeof el.scrollTo === 'function') el.scrollTo({ left, behavior: reduced ? 'auto' : 'smooth' })
     else el.scrollLeft = left
     updateTabScroll()
   }
+
+  // 端まで動いて、押していた矢印が消えたときは、フォーカスが落ちないよう反対側の矢印かタブへ移す。
+  // 消えた要素のフォーカスはブラウザが先に外す(body に落ちる)ので、最後にフォーカスのあった矢印を覚えておく
+  let arrowHadFocus: HTMLButtonElement | null = null
+  const trackArrowFocus = (arrow: () => HTMLButtonElement | undefined) => ({
+    onFocus: () => {
+      arrowHadFocus = arrow() ?? null
+    },
+    onFocusOut: (event: FocusEvent) => {
+      // 別の要素へ移ったときだけ忘れる(要素が消えて外れたときは relatedTarget が無い)
+      if (event.relatedTarget) arrowHadFocus = null
+    },
+  })
+  createEffect(() => {
+    tabScroll()
+    const arrow = arrowHadFocus
+    if (!arrow || !arrow.hidden) return
+    const other = arrow === prevArrow ? nextArrow : prevArrow
+    const target = other && !other.hidden ? other : tabButtons.get(tab())
+    arrowHadFocus = null
+    target?.focus({ preventScroll: true })
+  })
 
   const selectTab = (id: TabId) => {
     setTab(id)
@@ -154,11 +180,17 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     revealSelectedTab()
     // 画面の大きさ・向き・文字サイズが変わると、タブ列の幅が変わる
     window.addEventListener('resize', revealSelectedTab)
+    // 文字拡大だけでもタブ列の幅は変わるので、列の大きさの変化でも矢印の出否を数え直す
+    // (選択中のタブへは引き戻さない。矢印で動かした表示範囲を保つため)
+    const observer =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(() => updateTabScroll()) : null
+    if (tablistEl) observer?.observe(tablistEl)
 
     onCleanup(() => {
       idle.stop()
       document.removeEventListener('keydown', handleEscape)
       window.removeEventListener('resize', revealSelectedTab)
+      observer?.disconnect()
       stopWatching()
       stopGamepads()
     })
@@ -179,6 +211,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           type="button"
           class="caregiver-tab-scroll"
           aria-label="前のタブを表示"
+          ref={prevArrow}
+          {...trackArrowFocus(() => prevArrow)}
           hidden={!tabScroll().left}
           onClick={() => scrollTabs(-1)}
         >
@@ -216,6 +250,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
           type="button"
           class="caregiver-tab-scroll"
           aria-label="次のタブを表示"
+          ref={nextArrow}
+          {...trackArrowFocus(() => nextArrow)}
           hidden={!tabScroll().right}
           onClick={() => scrollTabs(1)}
         >

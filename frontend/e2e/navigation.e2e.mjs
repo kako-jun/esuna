@@ -260,6 +260,9 @@ async function checkCaregiverTabArrows(chromium) {
         const end = await tabBarState(page)
         if (!end.left) failures.push(`${tag}: 右端で左の矢印が出ていない`)
         if (end.right) failures.push(`${tag}: 右端で右の矢印が残っている`)
+        // 押していた右の矢印が消えても、フォーカスは画面に残る(body に落ちない)
+        const focusInBar = await page.evaluate(() => !!document.activeElement?.closest('.caregiver-tabs'))
+        if (!focusInBar) failures.push(`${tag}: 右端で矢印が消えたあと、フォーカスがタブ列の外に落ちた`)
       } else if (st.tabs.some((t) => !t.inView)) {
         failures.push(`${tag}: 矢印が無いのに見えないタブがある`)
       }
@@ -324,8 +327,29 @@ async function checkDataTab(chromium) {
 
     // データ消去 → 取り込み: 「いいえ」で変わらず、「はい」で戻る
     await page.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ apiBaseUrl: 'https://keep.example.test' })))
+    // 悪意のあるファイル(範囲外の値・無音になる volume 0・URL に入る city)は拒否され、データが変わらない
+    const evilBefore = await page.evaluate(() => localStorage.getItem('esuna'))
+    for (const [name, data] of [
+      ['evil1.json', { settings: { speech: { rate: 99999, volume: -5 } } }],
+      ['evil2.json', { settings: { speech: { volume: 0 } } }],
+      ['evil3.json', { settings: { weather: { city: 'Tokyo&appid=x' } } }],
+      ['evil4.json', { favorites: [{ id: 'f', type: 'podcast', title: 'x', data: { feedUrl: 'javascript:alert(1)' } }] }],
+    ]) {
+      const body = JSON.stringify({ app: 'esuna', version: 1, data })
+      await page.locator('.data-file-input').setInputFiles({ name, mimeType: 'application/json', buffer: Buffer.from(body) })
+      await page.waitForTimeout(300)
+      if ((await page.locator('.data-confirm').count()) > 0) failures.push(`${name}: 確認が出てしまった`)
+      if (!((await page.locator('.data-status').textContent()) ?? '').includes('正しくありません')) failures.push(`${name}: 拒否の案内が出ていない`)
+    }
+    if ((await page.evaluate(() => localStorage.getItem('esuna'))) !== evilBefore) failures.push('悪意のあるファイルでデータが変わった')
+
     await page.locator('.data-file-input').setInputFiles(path)
     await page.waitForSelector('.data-confirm')
+    // 確認が出たら、初期フォーカスは「いいえ」。質問文は status(ライブリージョン)に出る
+    const focusedClass = await page.evaluate(() => document.activeElement?.className ?? '')
+    if (!focusedClass.includes('data-confirm-no')) failures.push(`確認の初期フォーカスが「いいえ」でない: ${focusedClass}`)
+    const live = await page.locator('.data-status').evaluate((el) => ({ role: el.getAttribute('role'), text: el.textContent }))
+    if (live.role !== 'status' || !live.text.includes('よろしいですか')) failures.push(`確認の質問が status に出ていない: ${JSON.stringify(live)}`)
     await page.locator('.data-confirm-no').click()
     if ((await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')).favorites)) !== undefined) failures.push('「いいえ」でデータが書き換わった')
     await page.locator('.data-file-input').setInputFiles(path)

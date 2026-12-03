@@ -33,72 +33,241 @@ export type ParseResult =
   | { ok: true; data: BackupData }
   | { ok: false; reason: 'not-json' | 'not-esuna' | 'version' | 'invalid' }
 
+// ---------------------------------------------------------------------------
+// 検証と無害化。各キーは「検査を通った値だけを新しく作り直したもの」に変えて返す。
+// 型違い・範囲外・形式違いが 1 つでもあれば、そのキーは検査に落ちる（部分的には取り込まない）。
+// 既知のキーだけを読むので、知らないキー（`__proto__` を含む）は結果に残らない。
+// ---------------------------------------------------------------------------
+
+/** 検査に落ちたことを表す印 */
+const FAIL = Symbol('fail')
+type Checked<T> = T | typeof FAIL
+
 const isObject = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v)
 
-/** 値が undefined（項目なし）か、predicate を満たす */
-const optional = (v: unknown, predicate: (x: unknown) => boolean) => v === undefined || predicate(v)
-const isString = (v: unknown) => typeof v === 'string'
-const isFiniteNumber = (v: unknown) => typeof v === 'number' && Number.isFinite(v)
-const isBoolean = (v: unknown) => typeof v === 'boolean'
-const isNullableString = (v: unknown) => v === null || typeof v === 'string'
+const MAX_TEXT = 1000
 
-/** 各キーの型の検査。ここで通らない値は取り込まない */
-const VALIDATORS: Record<BackupKey, (v: unknown) => boolean> = {
-  settings: (v) => {
-    if (!isObject(v)) return false
-    const { speech, ui, weather } = v
-    if (!optional(speech, isObject) || !optional(ui, isObject) || !optional(weather, isObject)) {
-      return false
-    }
-    const s = (speech ?? {}) as Record<string, unknown>
-    const u = (ui ?? {}) as Record<string, unknown>
-    const w = (weather ?? {}) as Record<string, unknown>
-    return (
-      optional(s.rate, isFiniteNumber) &&
-      optional(s.pitch, isFiniteNumber) &&
-      optional(s.volume, isFiniteNumber) &&
-      optional(s.voice, isNullableString) &&
-      optional(s.builtinVoice, isNullableString) &&
-      optional(u.theme, (x) => x === 'light' || x === 'dark' || x === 'auto') &&
-      optional(u.autoNavigation, isBoolean) &&
-      optional(u.speakTimeOnStart, isBoolean) &&
-      optional(u.speakWeatherOnStart, isBoolean) &&
-      optional(u.vibration, isBoolean) &&
-      optional(w.city, isString) &&
-      optional(w.enabled, isBoolean)
-    )
-  },
-  favorites: (v) =>
-    Array.isArray(v) &&
-    v.every((f) => isObject(f) && isString(f.id) && isString(f.type) && isString(f.title)),
-  progress: (v) =>
-    Array.isArray(v) &&
-    v.every(
-      (p) =>
-        isObject(p) &&
-        isString(p.id) &&
-        isString(p.type) &&
-        isString(p.title) &&
-        isFiniteNumber(p.currentIndex) &&
-        isFiniteNumber(p.totalCount),
-    ),
-  timers: (v) =>
-    Array.isArray(v) &&
-    v.every(
-      (t) =>
-        isObject(t) &&
-        isString(t.id) &&
-        isString(t.title) &&
-        isFiniteNumber(t.durationSeconds) &&
-        isFiniteNumber(t.remainingSeconds) &&
-        isBoolean(t.isActive),
-    ),
-  autoplaySettings: (v) =>
-    isObject(v) &&
-    optional(v.enabledTypes, (x) => Array.isArray(x) && x.every(isString)) &&
-    optional(v.playDuration, isFiniteNumber) &&
-    optional(v.shuffle, isBoolean),
+/** 文字列（長さ上限つき） */
+const str = (v: unknown, max = MAX_TEXT): Checked<string> =>
+  typeof v === 'string' && v.length <= max ? v : FAIL
+/** 範囲内の数 */
+const num = (v: unknown, min: number, max: number): Checked<number> =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max ? v : FAIL
+/** 範囲内の整数 */
+const int = (v: unknown, min: number, max: number): Checked<number> =>
+  typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : FAIL
+const bool = (v: unknown): Checked<boolean> => (typeof v === 'boolean' ? v : FAIL)
+const oneOf = <T extends string>(v: unknown, allowed: readonly T[]): Checked<T> =>
+  typeof v === 'string' && (allowed as readonly string[]).includes(v) ? (v as T) : FAIL
+/** 読める日時の文字列 */
+const dateText = (v: unknown): Checked<string> =>
+  typeof v === 'string' && v.length <= 40 && !Number.isNaN(Date.parse(v)) ? v : FAIL
+/** http / https の URL だけ（javascript: などは拒否） */
+const httpUrl = (v: unknown): Checked<string> => {
+  if (typeof v !== 'string' || v.length > 2000) return FAIL
+  try {
+    const protocol = new URL(v).protocol
+    return protocol === 'http:' || protocol === 'https:' ? v : FAIL
+  } catch {
+    return FAIL
+  }
+}
+const pattern = (v: unknown, re: RegExp, max = 200): Checked<string> =>
+  typeof v === 'string' && v.length <= max && re.test(v) ? v : FAIL
+
+/** 画面・保存の許容値（storage.ts の設定、App.tsx の速度・ピッチ・音量の選択肢に合わせた範囲） */
+export const LIMITS = {
+  rate: [0.5, 2],
+  pitch: [0.5, 2],
+  // 0 は無音になり、本人が自力で戻せないので許さない
+  volume: [0.1, 1],
+  playDurationMinutes: [1, 60],
+  cityMaxLength: 50,
+  favoritesMax: 500,
+  progressMax: 50,
+  timersMax: 100,
+} as const
+
+const CONTENT_TYPES = ['novel', 'podcast', 'radio', 'rss-news', 'hatena'] as const
+const FAVORITE_TYPES = ['podcast', 'novel', 'rss-feed', '5ch-board', '5ch-thread'] as const
+const PROGRESS_TYPES = ['novel', 'podcast', 'rss-article', '5ch-thread'] as const
+/** 都市名: 文字・空白・ピリオド・ハイフン・アポストロフィだけ（URL にそのまま入る値なので記号は許さない） */
+const CITY_RE = /^[\p{L}][\p{L} .'-]*$/u
+
+/** 値があるときだけ検査して out に入れる。落ちたら false */
+function take<T>(
+  out: Record<string, unknown>,
+  src: Record<string, unknown>,
+  key: string,
+  check: (v: unknown) => Checked<T>,
+): boolean {
+  const v = src[key]
+  if (v === undefined) return true
+  const checked = check(v)
+  if (checked === FAIL) return false
+  out[key] = checked
+  return true
+}
+
+/** 必須の項目を検査して out に入れる */
+function need<T>(
+  out: Record<string, unknown>,
+  src: Record<string, unknown>,
+  key: string,
+  check: (v: unknown) => Checked<T>,
+): boolean {
+  return src[key] !== undefined && take(out, src, key, check)
+}
+
+function sub(
+  src: Record<string, unknown>,
+  key: string,
+  fill: (out: Record<string, unknown>, from: Record<string, unknown>) => boolean,
+): Checked<Record<string, unknown> | undefined> {
+  const v = src[key]
+  if (v === undefined) return undefined
+  if (!isObject(v)) return FAIL
+  const out: Record<string, unknown> = {}
+  return fill(out, v) ? out : FAIL
+}
+
+function sanitizeSettings(v: unknown): Checked<unknown> {
+  if (!isObject(v)) return FAIL
+  const out: Record<string, unknown> = {}
+  const speech = sub(v, 'speech', (o, f) =>
+    take(o, f, 'rate', (x) => num(x, ...LIMITS.rate)) &&
+    take(o, f, 'pitch', (x) => num(x, ...LIMITS.pitch)) &&
+    take(o, f, 'volume', (x) => num(x, ...LIMITS.volume)) &&
+    take(o, f, 'voice', (x) => (x === null ? null : str(x, 200))) &&
+    take(o, f, 'builtinVoice', (x) => (x === null ? null : pattern(x, /^[\w-]+$/, 100))),
+  )
+  const ui = sub(v, 'ui', (o, f) =>
+    take(o, f, 'theme', (x) => oneOf(x, ['light', 'dark', 'auto'] as const)) &&
+    take(o, f, 'autoNavigation', bool) &&
+    take(o, f, 'speakTimeOnStart', bool) &&
+    take(o, f, 'speakWeatherOnStart', bool) &&
+    take(o, f, 'vibration', bool),
+  )
+  const weather = sub(v, 'weather', (o, f) =>
+    take(o, f, 'city', (x) => pattern(x, CITY_RE, LIMITS.cityMaxLength)) &&
+    take(o, f, 'enabled', bool),
+  )
+  if (speech === FAIL || ui === FAIL || weather === FAIL) return FAIL
+  if (speech) out.speech = speech
+  if (ui) out.ui = ui
+  if (weather) out.weather = weather
+  return out
+}
+
+/** お気に入り・続きからの data。対象を開くのに使う項目だけを残す（取得先になる URL・ID は形式も見る） */
+function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null> {
+  if (v === null) return null
+  if (!isObject(v)) return FAIL
+  const out: Record<string, unknown> = {}
+  const ok =
+    take(out, v, 'id', (x) => str(x, 200)) &&
+    take(out, v, 'title', str) &&
+    take(out, v, 'description', str) &&
+    take(out, v, 'author', str) &&
+    take(out, v, 'category', str) &&
+    take(out, v, 'feedUrl', httpUrl) &&
+    take(out, v, 'url', httpUrl) &&
+    take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
+    take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50))
+  return ok ? out : FAIL
+}
+
+function sanitizeList(
+  v: unknown,
+  max: number,
+  item: (x: Record<string, unknown>) => Checked<Record<string, unknown>>,
+): Checked<unknown> {
+  if (!Array.isArray(v) || v.length > max) return FAIL
+  const out: unknown[] = []
+  for (const x of v) {
+    if (!isObject(x)) return FAIL
+    const checked = item(x)
+    if (checked === FAIL) return FAIL
+    out.push(checked)
+  }
+  return out
+}
+
+function sanitizeFavorites(v: unknown): Checked<unknown> {
+  return sanitizeList(v, LIMITS.favoritesMax, (x) => {
+    const o: Record<string, unknown> = {}
+    const ok =
+      need(o, x, 'id', (y) => str(y, 200)) &&
+      need(o, x, 'type', (y) => oneOf(y, FAVORITE_TYPES)) &&
+      need(o, x, 'title', str) &&
+      take(o, x, 'description', str) &&
+      take(o, x, 'data', sanitizeContentData) &&
+      take(o, x, 'addedAt', dateText)
+    return ok ? o : FAIL
+  })
+}
+
+function sanitizeProgress(v: unknown): Checked<unknown> {
+  return sanitizeList(v, LIMITS.progressMax, (x) => {
+    const o: Record<string, unknown> = {}
+    const ok =
+      need(o, x, 'id', (y) => str(y, 200)) &&
+      need(o, x, 'type', (y) => oneOf(y, PROGRESS_TYPES)) &&
+      need(o, x, 'title', str) &&
+      need(o, x, 'currentIndex', (y) => int(y, 0, 1_000_000)) &&
+      need(o, x, 'totalCount', (y) => int(y, 0, 1_000_000)) &&
+      take(o, x, 'lastReadAt', dateText) &&
+      take(o, x, 'data', sanitizeContentData)
+    return ok ? o : FAIL
+  })
+}
+
+const MAX_TIMER_SECONDS = 7 * 24 * 60 * 60
+
+function sanitizeTimers(v: unknown): Checked<unknown> {
+  return sanitizeList(v, LIMITS.timersMax, (x) => {
+    const o: Record<string, unknown> = {}
+    const ok =
+      need(o, x, 'id', (y) => str(y, 200)) &&
+      need(o, x, 'title', (y) => str(y, 200)) &&
+      need(o, x, 'durationSeconds', (y) => int(y, 0, MAX_TIMER_SECONDS)) &&
+      need(o, x, 'remainingSeconds', (y) => int(y, 0, MAX_TIMER_SECONDS)) &&
+      need(o, x, 'isActive', bool) &&
+      take(o, x, 'startedAt', dateText)
+    return ok ? o : FAIL
+  })
+}
+
+function sanitizeAutoplay(v: unknown): Checked<unknown> {
+  if (!isObject(v)) return FAIL
+  const out: Record<string, unknown> = {}
+  const ok =
+    take(out, v, 'enabledTypes', (x) => {
+      if (!Array.isArray(x) || x.length > CONTENT_TYPES.length) return FAIL
+      const types = x.map((t) => oneOf(t, CONTENT_TYPES))
+      return types.includes(FAIL as never) ? FAIL : types
+    }) &&
+    take(out, v, 'playDuration', (x) => int(x, ...LIMITS.playDurationMinutes)) &&
+    take(out, v, 'shuffle', bool)
+  return ok ? out : FAIL
+}
+
+const SANITIZERS: Record<BackupKey, (v: unknown) => Checked<unknown>> = {
+  settings: sanitizeSettings,
+  favorites: sanitizeFavorites,
+  progress: sanitizeProgress,
+  timers: sanitizeTimers,
+  autoplaySettings: sanitizeAutoplay,
+}
+
+/** 画面に出すキーの呼び名 */
+export const BACKUP_KEY_LABELS: Record<BackupKey, string> = {
+  settings: '設定',
+  favorites: 'お気に入り',
+  progress: '続きから',
+  timers: 'タイマー',
+  autoplaySettings: 'おまかせの設定',
 }
 
 /** 書き出しファイルの名前。例: esuna-2026-12-03.json（日付は端末の現地時間） */
@@ -120,9 +289,24 @@ export function buildBackupJson(data: BackupData, now: Date = new Date()): strin
   )
 }
 
+/** 検査して無害化した対象キーを集める。落ちたキーは skipped に入る */
+function sanitizeAll(source: Record<string, unknown>): { data: BackupData; skipped: BackupKey[] } {
+  const data: BackupData = {}
+  const skipped: BackupKey[] = []
+  for (const key of BACKUP_KEYS) {
+    const value = source[key]
+    if (value === undefined) continue
+    const checked = SANITIZERS[key](value)
+    if (checked === FAIL) skipped.push(key)
+    else data[key] = checked
+  }
+  return { data, skipped }
+}
+
 /**
  * 書き出したファイルの中身を検証する。壊れている・他アプリのファイル・形式違い・
- * キーの型違いはすべて拒否する。対象外のキーが混ざっていても無視する（取り込まない）。
+ * キーの型違い・範囲外の値はすべて拒否する。返す data は検査を通った値だけで作り直したもので、
+ * 対象外のキーや知らない項目は含まれない。
  */
 export function parseBackupJson(text: string): ParseResult {
   let parsed: unknown
@@ -134,13 +318,8 @@ export function parseBackupJson(text: string): ParseResult {
   if (!isObject(parsed) || parsed.app !== BACKUP_APP) return { ok: false, reason: 'not-esuna' }
   if (parsed.version !== BACKUP_VERSION) return { ok: false, reason: 'version' }
   if (!isObject(parsed.data)) return { ok: false, reason: 'invalid' }
-  const data: BackupData = {}
-  for (const key of BACKUP_KEYS) {
-    const value = parsed.data[key]
-    if (value === undefined) continue
-    if (!VALIDATORS[key](value)) return { ok: false, reason: 'invalid' }
-    data[key] = value
-  }
+  const { data, skipped } = sanitizeAll(parsed.data)
+  if (skipped.length > 0) return { ok: false, reason: 'invalid' }
   return { ok: true, data }
 }
 
@@ -158,9 +337,13 @@ export function parseFailureMessage(reason: Extract<ParseResult, { ok: false }>[
   }
 }
 
-/** いま端末にある対象データを書き出す JSON 文字列にする */
-export function exportCurrentData(now: Date = new Date()): string {
-  return buildBackupJson(pickSubKeys(BACKUP_KEYS) as BackupData, now)
+/**
+ * いま端末にある対象データを書き出す JSON 文字列にする。取り込めない（検査に落ちる）値は
+ * 書き出さず skipped に入れる（取り込めないファイルを作らないため）。
+ */
+export function exportCurrentData(now: Date = new Date()): { json: string; skipped: BackupKey[] } {
+  const { data, skipped } = sanitizeAll(pickSubKeys(BACKUP_KEYS) as Record<string, unknown>)
+  return { json: buildBackupJson(data, now), skipped }
 }
 
 /**
