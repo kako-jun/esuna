@@ -597,3 +597,83 @@ describe('文のあいだの間(#122)', () => {
     h.player.stop();
   });
 });
+
+describe('間の持ち越しの境界(#122)', () => {
+  /** 1 文目(2205 サンプル)を now=0 で鳴らし、終わり(dur)で end() する。2 文目の合成は呼ばれた状態で返す */
+  async function playFirstAndEnd(h, text) {
+    h.player.play([text], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+  }
+
+  test('一時停止→再開しても、次の文の間(500ms)は残る', async () => {
+    const h = makeHarness();
+    h.player.play(['一。二。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    h.player.pause();
+    await tick();
+    h.player.resume();
+    await tick();
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await waitUntil(() => h.sources[1]);
+    assert.ok(Math.abs(h.sources[1].when - (dur(2205) + 0.5)) < 1e-9);
+    h.player.stop();
+  });
+
+  test('自然に終わった直後(500ms 以内)に始めた新しい読み上げの先頭には、間が入らない', async () => {
+    const h = makeHarness();
+    h.player.play(['一。'], OPTS, true);
+    await tick();
+    h.calls[0].resolve(2205);
+    await waitUntil(() => h.sources[0]);
+    h.setNow(dur(2205));
+    h.sources[0].end();
+    await tick(30);
+    assert.equal(h.player.isActive(), false);
+    h.setNow(dur(2205) + 0.1);
+    h.player.play(['二。'], OPTS, false);
+    await waitUntil(() => h.calls[1]);
+    h.calls[1].resolve(2205);
+    await waitUntil(() => h.sources[1]);
+    assert.equal(h.sources[1].when, dur(2205) + 0.1);
+  });
+
+  test('合成の失敗のあとの新しい読み上げの先頭には、間が入らない(onFailure の中で始めても)', async () => {
+    const h = makeHarness();
+    await playFirstAndEnd(h, '一。二。');
+    h.player.setHandlers({ onFailure: () => h.player.play(['三。'], OPTS, false) });
+    h.setNow(dur(2205) + 0.1);
+    h.calls[1].reject(new Error('boom'));
+    await waitUntil(() => h.calls[2]);
+    h.calls[2].resolve(2205);
+    await waitUntil(() => h.sources[1]);
+    assert.equal(h.sources[1].when, dur(2205) + 0.1);
+  });
+
+  test('AudioContext が使えず失敗したあとの新しい読み上げの先頭には、間が入らない', async () => {
+    const h = makeHarness({ resumeTimeoutMs: 10 });
+    await playFirstAndEnd(h, '一。二。');
+    const ctx = h.player.deps.getContext();
+    const realResume = ctx.resume;
+    h.setState('suspended');
+    ctx.resume = () => new Promise(() => {});
+    h.calls[1].resolve(2205);
+    await tick(60);
+    assert.equal(h.events.filter((e) => Array.isArray(e)).length, 1, '失敗として渡される');
+    ctx.resume = realResume;
+    h.setState('running');
+    h.setNow(dur(2205) + 0.1);
+    h.player.play(['三。'], OPTS, false);
+    await waitUntil(() => h.calls[2]);
+    h.calls[2].resolve(2205);
+    await waitUntil(() => h.sources[1]);
+    assert.equal(h.sources[1].when, dur(2205) + 0.1);
+  });
+});
