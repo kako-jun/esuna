@@ -97,6 +97,10 @@ export const SYNTH_PARAMS = {
   noiseW: 0.3,
   /** 再生時の playbackRate(約 -2 半音) */
   playbackRate: 0.8909,
+  /** 文と文のあいだの間(無音)。再生後の実時間で、話速 1 倍のとき。話速に反比例して伸縮する(#122。kako-jun 決定 0.5s) */
+  sentencePauseMs: 500,
+  /** 段落の区切り(空行・連続改行)の間は、文のあいだの間のこの倍 */
+  paragraphPauseFactor: 1.5,
 } as const
 
 export function findVoice(manifest: VoiceManifest, id: string): VoiceEntry | undefined {
