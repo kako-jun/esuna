@@ -7,6 +7,7 @@ import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
 import VoiceSection from './VoiceSection'
 import AboutSection from './AboutSection'
+import LicensesSection from './LicensesSection'
 import {
   APP_RELEASE_DATE,
   AUTHOR_SITE_URL,
@@ -21,16 +22,21 @@ import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 const TABS = [
   { id: 'setup', label: '使用準備' },
   { id: 'voice', label: '音声' },
-  { id: 'about', label: 'このアプリ' },
   { id: 'credits', label: 'クレジット' },
+  { id: 'licenses', label: 'ライセンス' },
+  { id: 'about', label: 'このアプリ' },
 ] as const
 
 type TabId = (typeof TABS)[number]['id']
 
 const LINKS = [
-  { href: USER_GUIDE_URL, label: '利用ガイド' },
-  { href: FEEDBACK_BBS_URL, label: 'ご意見・ご感想の掲示板' },
-  { href: AUTHOR_SITE_URL, label: '作者サイト' },
+  { href: USER_GUIDE_URL, label: '利用ガイド', description: '使い方を説明したページを開きます。' },
+  {
+    href: FEEDBACK_BBS_URL,
+    label: 'ご意見・ご感想の掲示板',
+    description: 'ご意見やご感想を書き込める掲示板を開きます。',
+  },
+  { href: AUTHOR_SITE_URL, label: '作者サイト', description: '作者の公式サイトを開きます。' },
 ] as const
 
 interface CaregiverMenuProps {
@@ -75,7 +81,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
     document.addEventListener('keydown', handleEscape)
     const stopWatching = watchActivity(document, () => idle.reset())
     // ゲームパッドのボタンも、操作している印として数え直す（この画面では何も実行しない）
-    const getGamepads = () => (typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : [])
+    const getGamepads = () =>
+      typeof navigator.getGamepads === 'function' ? navigator.getGamepads() : []
     const gamepadActivity = createGamepadActivityPoller(getGamepads, () => idle.reset())
     const stopGamepads = watchGamepads(
       window,
@@ -140,6 +147,9 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         <Show when={tab() === 'credits'}>
           <AboutSection />
         </Show>
+        <Show when={tab() === 'licenses'}>
+          <LicensesSection />
+        </Show>
         <Show when={tab() === 'about'}>
           <ul class="app-links">
             <For each={LINKS}>
@@ -148,11 +158,12 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                   <a href={link.href} target="_blank" rel="noopener noreferrer">
                     {link.label}
                   </a>
+                  <p class="app-desc">{link.description}</p>
                 </li>
               )}
             </For>
           </ul>
-          <dl class="app-facts">
+          <dl class="app-about-facts">
             <div>
               <dt>利用回数</dt>
               <dd class="app-usage-count">
@@ -162,10 +173,12 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     ? '取得できませんでした'
                     : `${usageCount()!.toLocaleString('ja-JP')} 回`}
               </dd>
+              <dd class="app-desc">このアプリを使った回数。</dd>
             </div>
             <div>
               <dt>バージョン</dt>
               <dd class="app-version">{APP_RELEASE_DATE}</dd>
+              <dd class="app-desc">このアプリの公開日。</dd>
             </div>
           </dl>
         </Show>
