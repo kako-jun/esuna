@@ -673,14 +673,14 @@ async function checkFavoritesAndProgress(chromium) {
       }
       throw new Error(`「${needle}」まで進めない`)
     }
-    // 6 番を、ラベルが目的の文字に変わるまで 1 回ずつ押す
+    // お気に入りのマス(ラベルで探した番号)を、ラベルが目的の文字に変わるまで 1 回ずつ押す。読むマスも同じ番号
     const flipFavorite = async (needle) => {
       const favCell = (await cellNumber(page, LABELS.favAdd)) || (await cellNumber(page, LABELS.favRemove))
       if (favCell === 0) throw new Error('お気に入りのマスが見つからない')
       for (let i = 0; i < 4; i++) {
         await page.keyboard.press(String(favCell))
         await page.waitForTimeout(400)
-        const label = ((await cellTexts(page))[5] ?? '').replace(/[\s\u200b]+/g, '')
+        const label = ((await cellTexts(page))[favCell - 1] ?? '').replace(/[\s\u200b]+/g, '')
         if (label.includes(needle)) return
       }
       throw new Error(`お気に入りのマスが「${needle}」にならない`)
@@ -812,7 +812,7 @@ async function checkFavoritesEdgeCases(chromium) {
     })
     const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
     const center = async () => ((await cellTexts(page))[4] ?? '').replace(/[\s​]+/g, '')
-    const label6 = async () => ((await cellTexts(page))[5] ?? '').replace(/[\s​]+/g, '')
+    const favLabel = async (n) => ((await cellTexts(page))[n - 1] ?? '').replace(/[\s​]+/g, '')
     // 1 回ずつ押して、中央の文字が変わるまで待つ(選ぶ→実行の持ち越しに依らない)
     const pressUntilCenterChanges = async (key) => {
       const before = await center()
@@ -862,9 +862,10 @@ async function checkFavoritesEdgeCases(chromium) {
           throw new DOMException('quota', 'QuotaExceededError')
         }
       })
-      await pressLabel(page, LABELS.favAdd)
+      const favCell = await cellNumber(page, LABELS.favAdd)
+      await activateCell(page, favCell)
       await page.waitForTimeout(500)
-      if (!(await label6()).includes('お気に入りに追加')) failures.push(`保存失敗なのにラベルが変わった: ${await label6()}`)
+      if (!(await favLabel(favCell)).includes(LABELS.favAdd)) failures.push(`保存失敗なのにラベルが変わった: ${await favLabel(favCell)}`)
       await page.evaluate(() => {
         delete Storage.prototype.setItem
       })

@@ -21,10 +21,9 @@ const LAYOUT = JSON.parse(
 )
 // 既定の有効段階は layout.json の implemented_stage(実装済みの段階。docs の段階表の「完了」と
 // layout_check.py が一致を検査する)。実装 PR で implemented_stage を上げる
-export const DEFAULT_STAGE = LAYOUT.implemented_stage
-export const STAGE = Number(process.env.E2E_LAYOUT_STAGE ?? DEFAULT_STAGE)
+export const STAGE = Number(process.env.E2E_LAYOUT_STAGE ?? LAYOUT.implemented_stage)
 if (!Number.isInteger(STAGE) || STAGE < 0) {
-  throw new Error(`E2E_LAYOUT_STAGE / implemented_stage が非負の整数でない: ${process.env.E2E_LAYOUT_STAGE ?? DEFAULT_STAGE}`)
+  throw new Error(`E2E_LAYOUT_STAGE / implemented_stage が非負の整数でない: ${STAGE}`)
 }
 const squash = (s) => (s ?? '').replace(/[\s​]+/g, '')
 
@@ -72,6 +71,9 @@ export const UNREACHABLE = {
   '5ch-boards': '到達不可・保留',
 }
 
+// 識別ラベル: 先頭「=」はマス全体の一致、それ以外は部分一致
+const hasMarkers = (texts, markers) =>
+  markers.every((m) => texts.some((t) => (m.startsWith('=') ? t === squash(m.slice(1)) : t.includes(squash(m)))))
 const sinceOf = (e) => e.since_stage ?? 0
 const expectedVisited = () => EXPECTED_VISITED.filter(([since]) => since <= STAGE).at(-1)[1]
 
@@ -140,6 +142,7 @@ export async function checkLayoutRules(page, port) {
   const byId = new Map(LAYOUT.screens.map((s) => [s.id, s]))
   const active = RULES.filter((r) => r.since_stage <= STAGE)
   let visited = 0
+  const seenTexts = new Map() // 画面 ID → 着いたときのマスの文字(識別ラベルの取り違え検査用)
   // layout.json との整合: 道の画面 ID と、現行では巡れない画面の ID は layout.json に存在する
   for (const id of [...Object.keys(ROUTES), ...Object.keys(UNREACHABLE)]) {
     if (!byId.has(id)) failures.push(`[layout] 画面 ID「${id}」が layout.json に無い`)
@@ -158,10 +161,11 @@ export async function checkLayoutRules(page, port) {
       // 着いた画面が正しいか(その画面にだけ出る識別ラベル)
       const markers = SCREEN_MARKERS[id]
       if (!markers) failures.push(`[${id}] 識別ラベルが labels.mjs の SCREEN_MARKERS に無い`)
-      else if (!markers.every((m) => texts.some((t) => t.includes(squash(m))))) {
+      else if (!hasMarkers(texts, markers)) {
         failures.push(`[${id}] 識別ラベル ${JSON.stringify(markers)} が出ていない(別の画面に着いた?): ${JSON.stringify(texts)}`)
       }
       visited++
+      seenTexts.set(id, texts)
       for (const rule of active) {
         for (const m of rule.check(screen, texts)) failures.push(`[${id}] ${rule.id}: ${m}`)
       }
@@ -179,6 +183,14 @@ export async function checkLayoutRules(page, port) {
     }
   }
   if (visited !== expectedVisited()) failures.push(`[layout] 巡った画面数が期待と違う: ${visited} (期待 ${expectedVisited()})`)
+  // 識別ラベルが、別の画面でも全部満たされないこと(画面の取り違えを検出できる根拠)
+  for (const [id, texts] of seenTexts) {
+    for (const [otherId, markers] of Object.entries(SCREEN_MARKERS)) {
+      if (otherId !== id && seenTexts.has(otherId) && hasMarkers(texts, markers)) {
+        failures.push(`[${id}] 画面「${otherId}」の識別ラベルも満たす(区別できない): ${JSON.stringify(markers)}`)
+      }
+    }
+  }
   console.log(`layout-rules: stage=${STAGE} 巡った画面=${visited} 有効な規則=${active.map((r) => r.id).join(',')} 無効な規則=${RULES.filter((r) => r.since_stage > STAGE).map((r) => r.id).join(',') || '(なし)'}`)
   return failures
 }
