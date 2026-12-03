@@ -49,3 +49,29 @@ describe('状態の変化の案内と表示', () => {
     assert.equal(formatBytes(2549), '約 3 KB');
   });
 });
+
+describe('利用者に見える文言に「内蔵」を使わない(#95)', () => {
+  test('状態表示・案内・通知に「内蔵」が出ず、通信が走ることが分かる語を使う', async () => {
+    const { BUSY_NOTICE, UPDATE_FAILED_NOTICE, UPDATE_NOTICE } = await import('../src/lib/voice/voice-state.ts');
+    const old = { kind: 'ready', outdated: true };
+    const texts = [
+      BUSY_NOTICE,
+      UPDATE_FAILED_NOTICE,
+      UPDATE_NOTICE,
+      statusText({ kind: 'fetching', doneBytes: 1, totalBytes: 2 }),
+      statusText({ kind: 'failed', reason: 'error' }),
+      statusText({ kind: 'failed', reason: 'missing' }),
+      statusText({ ...old, updating: { doneBytes: 1, totalBytes: 2 } }),
+      announcementFor({ kind: 'off' }, { kind: 'fetching', doneBytes: 0, totalBytes: 2 }),
+      announcementFor({ kind: 'loading' }, { kind: 'ready' }),
+      announcementFor({ kind: 'loading' }, { kind: 'failed', reason: 'error' }),
+      announcementFor({ kind: 'loading' }, { kind: 'failed', reason: 'missing' }),
+    ].filter((t) => typeof t === 'string');
+    assert.ok(texts.length >= 8);
+    for (const t of texts) {
+      assert.ok(!t.includes('内蔵'), t);
+      assert.ok(!t.includes('取得'), t);
+    }
+    assert.match(statusText({ kind: 'fetching', doneBytes: 1, totalBytes: 2 }), /ダウンロード中/);
+  });
+});

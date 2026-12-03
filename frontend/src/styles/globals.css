@@ -569,6 +569,22 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  width: 100%;
+}
+
+/* ボタンは狭幅・大きい文字でも枠からはみ出さず、折り返す。サイズ表記は途中で割らない */
+.voice-actions .caregiver-button {
+  flex: 1 1 auto;
+  max-width: 100%;
+  text-align: center;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.voice-nowrap {
+  display: inline-block;
+  white-space: nowrap;
 }
 
 .caregiver-credits {

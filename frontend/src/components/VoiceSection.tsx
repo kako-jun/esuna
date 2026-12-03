@@ -51,21 +51,22 @@ export default function VoiceSection(props: VoiceSectionProps) {
     <div class="caregiver-item voice-section">
       <h2>ダウンロードして使う声</h2>
       <p>
-        ブラウザ標準の声のかわりに、声のデータ（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, VOICE_MANIFEST.voices[0].id)))}）をダウンロードして、端末の中で作る声（つくよみちゃん）で読み上げます。通信量にご注意ください。
+        ブラウザ標準の声のかわりに、声のデータ<span class="voice-nowrap">（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, VOICE_MANIFEST.voices[0].id)))}）</span>をダウンロードして、端末の中で作る声（つくよみちゃん）で読み上げます。通信量にご注意ください。
       </p>
       <For each={VOICE_MANIFEST.voices}>
         {(entry) => (
           <div class="voice-card">
             <p class="voice-name">{entry.name}</p>
             <p class="voice-size">
-              ダウンロードするデータ: {formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}
+              ダウンロードするデータ: <span class="voice-nowrap">{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}</span>
             </p>
             <p class="voice-credit">{entry.creditLine}</p>
             <p class="voice-credit-note">
               クレジットと禁止事項の全文は「クレジット」タブにあります。
             </p>
-            <button type="button" class="caregiver-button voice-credits-link" onClick={props.onShowCredits}>
-              クレジットを見る
+            <button type="button" class="caregiver-button voice-credits-link" aria-label="クレジットを見る" onClick={props.onShowCredits}>
+              <span class="voice-nowrap">クレジットを</span>
+              <span class="voice-nowrap">見る</span>
             </button>
             <div class="voice-actions">
               <Show
@@ -84,6 +85,11 @@ export default function VoiceSection(props: VoiceSectionProps) {
                   type="button"
                   class="caregiver-button voice-toggle"
                   aria-disabled={busy()}
+                  aria-label={
+                    enabled()
+                      ? undefined
+                      : `声をダウンロードして使う（${formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）`
+                  }
                   onClick={() => {
                     if (busy()) return
                     if (enabled()) voice.disable()
@@ -92,7 +98,14 @@ export default function VoiceSection(props: VoiceSectionProps) {
                 >
                   {enabled()
                     ? 'ダウンロードした声を使わない'
-                    : `声をダウンロードして使う（${formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）`}
+                    : (
+                      <>
+                        <span class="voice-nowrap">声を</span>
+                        <span class="voice-nowrap">ダウンロード</span>
+                        <span class="voice-nowrap">して使う</span>
+                        <span class="voice-nowrap">（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）</span>
+                      </>
+                    )}
                 </button>
               </Show>
               <Show when={kind() === 'failed'}>
