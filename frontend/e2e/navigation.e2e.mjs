@@ -205,38 +205,45 @@ async function checkVoiceTabCopy(chromium) {
     const name = await page.locator('.voice-toggle').first().getAttribute('aria-label')
     if (!name?.includes('MB')) failures.push(`ボタンのアクセシブル名にサイズが無い: ${name}`)
 
-    // 幅 320px・ルート 32px(最も狭く大きい)で、説明文の各行の先頭が行頭禁則の文字(、。）」など)でない
-    await page.setViewportSize({ width: 320, height: 1200 })
-    await page.evaluate(() => {
-      document.documentElement.style.fontSize = '32px'
-    })
-    // 文字サイズは開いた時点の値で文言を決めるので、タブを切り替えて作り直す
-    await page.getByRole('tab', { name: 'クレジット' }).click()
-    await page.getByRole('tab', { name: '音声' }).click()
-    const lineHeads = await page.evaluate(() => {
-      const heads = []
-      for (const p of document.querySelectorAll('.voice-section > p')) {
-        const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT)
-        let lastTop = null
-        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-          const text = node.textContent ?? ''
-          for (let i = 0; i < text.length; i++) {
-            if (/[\u200b\s]/.test(text[i])) continue
-            const range = document.createRange()
-            range.setStart(node, i)
-            range.setEnd(node, i + 1)
-            const rect = range.getClientRects()[0]
-            if (!rect) continue
-            if (lastTop === null || rect.top > lastTop + 2) heads.push(text[i])
-            lastTop = rect.top
+    // 行頭禁則: 幅 320px で、説明文・容量表記・ボタン・状態表示(表示用の span だけ。sr-only は見ない)の
+    // 各行の先頭が 、。）」 などでない。ルート 32px(最も狭く大きい)と 16px(通常。容量を丸ごと NBSP にした結果の確認)
+    const FORBIDDEN_AT_LINE_HEAD = /[、。，．,.：；:;！？!?）)」』】〉》〕］}…‥ー〜～々]/
+    const targets = '.voice-section p:not(.voice-status), .voice-section .voice-status-text, .voice-section button'
+    const collectLineHeads = () =>
+      page.evaluate((selector) => {
+        const heads = []
+        for (const el of document.querySelectorAll(selector)) {
+          const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+          let lastTop = null
+          for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.textContent ?? ''
+            for (let i = 0; i < text.length; i++) {
+              if (/[\u200b\s]/.test(text[i])) continue
+              const range = document.createRange()
+              range.setStart(node, i)
+              range.setEnd(node, i + 1)
+              const rect = range.getClientRects()[0]
+              if (!rect) continue
+              if (lastTop === null || rect.top > lastTop + 2) heads.push(text[i])
+              lastTop = rect.top
+            }
           }
         }
-      }
-      return heads
-    })
-    if (lineHeads.length < 5) failures.push(`行頭の文字を取れていない: ${lineHeads.join('')}`)
-    const bad = lineHeads.filter((c) => /[、。，．,.：；:;！？!?）)」』】〉》〕］}…‥ー〜～々]/.test(c))
-    if (bad.length > 0) failures.push(`行頭禁則の文字が行頭に出ている: ${bad.join('')}`)
+        return heads
+      }, targets)
+    await page.setViewportSize({ width: 320, height: 2000 })
+    for (const [fontSize, minHeads] of [['32px', 24], ['16px', 12]]) {
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+      }, fontSize)
+      // 文字サイズは開いた時点の値で文言を決めるので、タブを切り替えて作り直す
+      await page.getByRole('tab', { name: 'クレジット' }).click()
+      await page.getByRole('tab', { name: '音声' }).click()
+      const heads = await collectLineHeads()
+      if (heads.length < minHeads) failures.push(`${fontSize}: 行頭の文字を取れていない(${heads.length}): ${heads.join('')}`)
+      const bad = heads.filter((c) => FORBIDDEN_AT_LINE_HEAD.test(c))
+      if (bad.length > 0) failures.push(`${fontSize}: 行頭禁則の文字が行頭に出ている: ${bad.join('')}`)
+    }
     await page.evaluate(() => {
       document.documentElement.style.fontSize = ''
     })
