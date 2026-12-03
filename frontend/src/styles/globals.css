@@ -356,18 +356,22 @@ body {
   display: flex;
   flex: none;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
 
+/* 見出しは語の途中で折らない(折るのは caregiverTitle が入れた位置だけ)。
+   「閉じる」と並んで入りきらない幅では、ボタンが見出しの下へ回る */
 .caregiver-header h1 {
   min-width: 0;
   font-size: 1.25rem;
+  word-break: keep-all;
+  line-break: strict;
 }
 
 .caregiver-button,
-.caregiver-tab,
-.app-links a {
+.caregiver-tab {
   min-height: 48px;
   padding: 8px 16px;
   border: 2px solid var(--ff-border);
@@ -386,8 +390,7 @@ body {
 }
 
 .caregiver-button:hover,
-.caregiver-tab:hover,
-.app-links a:hover {
+.caregiver-tab:hover {
   background: var(--ff-selected-bg);
 }
 
@@ -466,39 +469,53 @@ body {
   padding-left: 1.6em;
 }
 
-.app-links {
+.app-links,
+.app-about-facts {
   display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+  flex-direction: column;
+  gap: 16px;
   list-style: none;
 }
 
-/* 3 つのリンクは横 1 段に収める。狭い幅では先に左右の余白を詰め、文字は 12px より小さくしない。
-   52px は画面の左右の余白、リンクの間隔、枠線の合計。21.3 は 3 つのラベルの全角換算の文字数と余裕 */
+/* 見出しがリンク。枠や背景は付けず、下線で押せると分かるようにする(当たり判定は 48px 以上) */
 .app-links a {
-  --link-padding: clamp(2px, calc(2px + (100vw - 320px) * 0.04), 16px);
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  padding-inline: var(--link-padding);
-  font-size: clamp(
-    max(12px, 0.75rem),
-    calc((100vw - 52px - 6 * var(--link-padding)) / 21.3),
-    max(12px, 1rem)
-  );
+  min-height: 48px;
+  color: var(--ff-text);
+  font-weight: 700;
+  text-decoration: underline;
   text-underline-offset: 0.15em;
+  touch-action: manipulation;
 }
 
-/* 狭い幅では、ラベルの長さに応じた列幅で 1 段の左右をタブにそろえる */
-@media (max-width: 480px) {
-  .app-links li {
-    display: flex;
-    flex: 1 0 auto;
-  }
+.app-links a:hover {
+  background: var(--ff-selected-bg);
+}
 
-  .app-links a {
-    flex: 1;
-  }
+.app-about-facts dt {
+  font-weight: 700;
+}
+
+.app-about-facts dd {
+  margin: 0;
+  margin-inline-start: 1.5rem;
+}
+
+/* 見出しより一段インデントした説明文。12px 未満にしない */
+.app-desc {
+  margin-inline-start: 1.5rem;
+  color: var(--ff-text-dim);
+  font-size: max(12px, 0.875rem);
+  word-break: normal;
+  word-break: auto-phrase;
+  line-break: strict;
+}
+
+/* 値(利用回数・バージョン)は説明文より濃く */
+.app-usage-count,
+.app-version {
+  color: var(--ff-text);
 }
 
 .app-facts > div {
