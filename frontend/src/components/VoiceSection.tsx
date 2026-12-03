@@ -3,6 +3,24 @@ import { getBuiltinVoice } from '../lib/voice/builtin-voice'
 import { VOICE_MANIFEST, assetsFor, totalBytes } from '../lib/voice/manifest'
 import { formatBytes, statusText } from '../lib/voice/voice-state'
 import type { VoiceState } from '../lib/voice/voice-state'
+import {
+  creditsButtonLabel,
+  creditsButtonName,
+  failedNote,
+  outdatedNote,
+  retryButtonLabel,
+  retryButtonName,
+  startButtonLabel,
+  startButtonName,
+  statusDisplay,
+  stopButtonLabel,
+  stopButtonName,
+  sizeLine,
+  updateButtonLabel,
+  updateButtonName,
+  voiceDescription,
+  voiceHeading,
+} from '../lib/voice/voice-copy'
 
 interface VoiceSectionProps {
   /** 「クレジット」タブへ移る */
@@ -11,7 +29,7 @@ interface VoiceSectionProps {
 
 /**
  * 「音声」タブ。ダウンロードした声(piper-plus)の有効/無効、端末内データの容量と削除。
- * 取得中・準備中・失敗は、声(SpeechManager の案内)と、ここの短い状態表示で伝える。
+ * ダウンロード中・準備中・失敗は、声(SpeechManager の案内)と、ここの短い状態表示で伝える。
  */
 export default function VoiceSection(props: VoiceSectionProps) {
   const voice = getBuiltinVoice()
@@ -39,7 +57,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
   })
 
   const kind = () => state().kind
-  // 取得中・準備中は押せない。disabled にするとフォーカスが外れるので、aria-disabled で無効にする
+  // ダウンロード中・準備中は押せない。disabled にするとフォーカスが外れるので、aria-disabled で無効にする
   const busy = () => kind() === 'fetching' || kind() === 'loading' || (state() as { updating?: unknown }).updating != null
   const enabled = () => kind() !== 'off'
   const outdated = () => {
@@ -47,26 +65,31 @@ export default function VoiceSection(props: VoiceSectionProps) {
     return s.kind === 'ready' && s.outdated
   }
 
+  const sizeOf = (voiceId: string) => formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, voiceId)))
+
+  // 折り返し位置の指定(「|」)は voice-copy.ts。ZWSP がアクセシブル名に混ざらないよう、
+  // 区切りを入れたボタンには区切りなしの aria-label を付ける(phrase-break.ts の方針)
   return (
     <div class="caregiver-item voice-section">
-      <h2>ダウンロードして使う声</h2>
-      <p>
-        ブラウザ標準の声のかわりに、声のデータ<span class="voice-nowrap">（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, VOICE_MANIFEST.voices[0].id)))}）</span>をダウンロードして、端末の中で作る声（つくよみちゃん）で読み上げます。通信量にご注意ください。
-      </p>
+      <h2>{voiceHeading}</h2>
+      {/* 説明は声を選ぶ前の共通文。声は今 1 つだけなので先頭の声の容量を出す(声が増えたら選択式にする) */}
+      <p>{voiceDescription(sizeOf(VOICE_MANIFEST.voices[0].id))}</p>
       <For each={VOICE_MANIFEST.voices}>
         {(entry) => (
           <div class="voice-card">
             <p class="voice-name">{entry.name}</p>
-            <p class="voice-size">
-              ダウンロードするデータ: <span class="voice-nowrap">{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}</span>
-            </p>
+            <p class="voice-size">{sizeLine(sizeOf(entry.id))}</p>
             <p class="voice-credit">{entry.creditLine}</p>
             <p class="voice-credit-note">
               クレジットと禁止事項の全文は「クレジット」タブにあります。
             </p>
-            <button type="button" class="caregiver-button voice-credits-link" aria-label="クレジットを見る" onClick={props.onShowCredits}>
-              <span class="voice-nowrap">クレジットを</span>
-              <span class="voice-nowrap">見る</span>
+            <button
+              type="button"
+              class="caregiver-button voice-credits-link"
+              aria-label={creditsButtonName}
+              onClick={props.onShowCredits}
+            >
+              {creditsButtonLabel}
             </button>
             <div class="voice-actions">
               <Show
@@ -75,10 +98,10 @@ export default function VoiceSection(props: VoiceSectionProps) {
                   <button
                     type="button"
                     class="caregiver-button voice-toggle"
-                    aria-label="もう一度ダウンロードする"
+                    aria-label={retryButtonName}
                     onClick={() => void voice.enable(entry.id)}
                   >
-                    <span class="voice-nowrap">もう一度</span><span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">する</span>
+                    {retryButtonLabel}
                   </button>
                 }
               >
@@ -86,50 +109,37 @@ export default function VoiceSection(props: VoiceSectionProps) {
                   type="button"
                   class="caregiver-button voice-toggle"
                   aria-disabled={busy()}
-                  aria-label={
-                    enabled()
-                      ? 'ダウンロードした声を使わない'
-                      : `声をダウンロードして使う（${formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）`
-                  }
+                  aria-label={enabled() ? stopButtonName : startButtonName(sizeOf(entry.id))}
                   onClick={() => {
                     if (busy()) return
                     if (enabled()) voice.disable()
                     else void voice.enable(entry.id)
                   }}
                 >
-                  {enabled()
-                    ? <><span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">した声を</span><span class="voice-nowrap">使わない</span></>
-                    : (
-                      <>
-                        <span class="voice-nowrap">声を</span>
-                        <span class="voice-nowrap">ダウンロード</span>
-                        <span class="voice-nowrap">して使う</span>
-                        <span class="voice-nowrap">（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）</span>
-                      </>
-                    )}
+                  {enabled() ? stopButtonLabel : startButtonLabel(sizeOf(entry.id))}
                 </button>
               </Show>
               <Show when={kind() === 'failed'}>
                 <button
                   type="button"
                   class="caregiver-button voice-disable"
-                  aria-label="ダウンロードした声を使わない"
+                  aria-label={stopButtonName}
                   onClick={() => voice.disable()}
                 >
-                  <span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">した声を</span><span class="voice-nowrap">使わない</span>
+                  {stopButtonLabel}
                 </button>
               </Show>
               <Show when={outdated()}>
                 <button
                   type="button"
                   class="caregiver-button voice-update"
-                  aria-label="更新をダウンロードし直す"
+                  aria-label={updateButtonName}
                   aria-disabled={busy()}
                   onClick={() => {
                     if (!busy()) void voice.enable(entry.id)
                   }}
                 >
-                  <span class="voice-nowrap">更新を</span><span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">し直す</span>
+                  {updateButtonLabel}
                 </button>
               </Show>
             </div>
@@ -137,17 +147,13 @@ export default function VoiceSection(props: VoiceSectionProps) {
         )}
       </For>
       <p class="voice-status" role="status" aria-live="polite">
-        状態: <span class="voice-status-text">{statusText(state())}</span>
+        状態: <span class="voice-status-text">{statusDisplay(statusText(state()))}</span>
       </p>
       <Show when={outdated()}>
-        <p class="voice-outdated">
-          更新があります。<span class="voice-nowrap">「更新を</span><span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">し直す」</span>を押すと更新します。<span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">し直す</span>までは、いまの声を使い続けます。
-        </p>
+        <p class="voice-outdated">{outdatedNote}</p>
       </Show>
       <Show when={kind() === 'failed'}>
-        <p class="voice-failed">
-          失敗したときは、標準の声で読み上げを続けます。<span class="voice-nowrap">「もう一度</span><span class="voice-nowrap">ダウンロード</span><span class="voice-nowrap">する」</span>で、やり直せます。
-        </p>
+        <p class="voice-failed">{failedNote}</p>
       </Show>
       <dl class="app-facts">
         <div>

@@ -1,9 +1,9 @@
-// 内蔵の声のマニフェスト。アプリにビルド時に固定で持たせる(資産とアプリの組を食い違わせないため)。
+// ダウンロードした声のマニフェスト。アプリにビルド時に固定で持たせる(資産とアプリの組を食い違わせないため)。
 // 資産はバージョン付きの不変 URL に置く(#80)。ファイルを差し替えるときは、その資産の path のバージョンを
-// 上げ、サイズと SHA-256 を書き換える。端末内は資産ごと(URL とハッシュ)に持つので、変えた資産だけが取り直しになる。
+// 上げ、サイズと SHA-256 を書き換える。端末内は資産ごと(URL とハッシュ)に持つので、変えた資産だけがダウンロードし直しになる。
 // 声を足すときは voices に 1 件足す。声ごとに、規約の確認(#77)と「クレジット」タブへのクレジット追記が要る。
 
-/** 取得元の既定のベース URL。VITE_VOICE_BASE_URL で差し替えられる(開発・検証はローカルの静的サーバー) */
+/** ダウンロード元の既定のベース URL。VITE_VOICE_BASE_URL で差し替えられる(開発・検証はローカルの静的サーバー) */
 export const DEFAULT_VOICE_BASE_URL = 'https://voice.llll-ll.com'
 
 export interface VoiceAsset {
@@ -21,11 +21,11 @@ export interface VoiceEntry {
   name: string
   /** 声ごとの資産(モデル・設定) */
   assets: VoiceAsset[]
-  /** 内蔵の声を有効にする画面に出す 1 行のクレジット */
+  /** ダウンロードした声を有効にする画面に出す 1 行のクレジット */
   creditLine: string
   /** 声の規約の URL */
   termsUrl: string
-  /** モデルの URL(取得元のベース URL を除いた、assets 内のモデルの path) */
+  /** モデルの URL(ダウンロード元のベース URL を除いた、assets 内のモデルの path) */
   modelPath: string
   /** 設定ファイル(モデルの URL + ".json")の path */
   configPath: string
@@ -109,12 +109,12 @@ export function assetsFor(manifest: VoiceManifest, voiceId: string): VoiceAsset[
   return voice ? [...manifest.engine, ...voice.assets] : []
 }
 
-/** 取得するデータの合計サイズ(バイト) */
+/** ダウンロードするデータの合計サイズ(バイト) */
 export function totalBytes(assets: VoiceAsset[]): number {
   return assets.reduce((sum, asset) => sum + asset.bytes, 0)
 }
 
-/** 取得元のベース URL。https のみ(開発用に、手元の 127.0.0.1・localhost だけ http も可)。空や不正な値は既定に戻す。末尾の / は除く */
+/** ダウンロード元のベース URL。https のみ(開発用に、手元の 127.0.0.1・localhost だけ http も可)。空や不正な値は既定に戻す。末尾の / は除く */
 export function resolveBaseUrl(envValue: string | undefined): string {
   const value = (envValue ?? '').trim()
   const ok =
@@ -135,7 +135,7 @@ export function validateManifest(manifest: VoiceManifest): string[] {
     if (!/^[a-z0-9][a-z0-9._/-]*$/.test(asset.path) || asset.path.includes('..')) {
       problems.push(`${owner}: path が不正: ${asset.path}`)
     }
-    // 同じ URL で中身だけ変えると、端末内の旧版を壊す(取得中に旧版が使えなくなる)。path にバージョン(/v1/ など)を必ず含める
+    // 同じ URL で中身だけ変えると、端末内の旧版を壊す(ダウンロード中に旧版が使えなくなる)。path にバージョン(/v1/ など)を必ず含める
     if (!/\/v\d+\//.test(asset.path)) problems.push(`${owner}: path にバージョン(/v<数字>/)がない: ${asset.path}`)
     if (seen.has(asset.path)) problems.push(`${owner}: path が重複: ${asset.path}`)
     seen.add(asset.path)

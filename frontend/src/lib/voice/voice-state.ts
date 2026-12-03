@@ -1,21 +1,21 @@
-// 内蔵の声の状態と、読み上げの経路の判定・短い文言。DOM に依存しない。
+// ダウンロードした声の状態と、読み上げの経路の判定・短い文言。DOM に依存しない。
 
 export type VoiceState =
   | { kind: 'off' }
   | { kind: 'fetching'; doneBytes: number; totalBytes: number }
   | { kind: 'loading' }
-  /** outdated: 端末内の資産がいまのアプリの版より古い(旧版のまま使っている)。updating: 新版を取得している間の進み */
+  /** outdated: 端末内の資産がいまのアプリの版より古い(旧版のまま使っている)。updating: 新版をダウンロードしている間の進み */
   | { kind: 'ready'; outdated: boolean; updating: { doneBytes: number; totalBytes: number } | null }
   | { kind: 'failed'; reason: 'missing' | 'unsupported' | 'error' | 'busy' }
 
-/** 読み上げに使う経路。builtin は内蔵の声、standard はブラウザ標準の声 */
+/** 読み上げに使う経路。builtin はダウンロードした声、standard はブラウザ標準の声 */
 export interface BackendChoice {
   backend: 'builtin' | 'standard'
   /** 標準の声に落ちていることを、これから 1 回伝えるか */
   announceFallback: boolean
 }
 
-/** 内蔵の声が使えるときだけ内蔵、それ以外(未取得・取得中・読み込み中・失敗)は標準の声で続ける */
+/** ダウンロードした声が使えるときだけ builtin(ダウンロードした声)、それ以外(未ダウンロード・ダウンロード中・読み込み中・失敗)は標準の声で続ける */
 export function chooseBackend(state: VoiceState, fallbackNoticed: boolean): BackendChoice {
   if (state.kind === 'ready') return { backend: 'builtin', announceFallback: false }
   if (state.kind === 'off') return { backend: 'standard', announceFallback: false }
@@ -47,11 +47,11 @@ export function announcementFor(prev: VoiceState, next: VoiceState): string | nu
   }
 }
 
+const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)}`
+
 /** 進み具合「55 / 111 MB」。狭い幅でも途中で割れないよう、間は割れない空白(U+00A0) */
 const progress = (done: number, total: number): string =>
   `（${mb(done)}\u00A0/\u00A0${mb(total)}\u00A0MB）`
-
-const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)}`
 
 /** 画面に出す最小の状態表示 */
 export function statusText(state: VoiceState): string {

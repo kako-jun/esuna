@@ -6,6 +6,7 @@
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
 // - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは4つ(クレジットが「このアプリ」の左)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
+// - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 
 import {
   activateCell,
@@ -182,10 +183,39 @@ async function checkCaregiverTabs(chromium) {
   })
 }
 
+async function checkVoiceTabCopy(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await activateCell(page, 7) // 設定
+    await waitForCell(page, '介助者')
+    await activateCell(page, await cellNumber(page, '介助者メニュー'))
+    await waitForCell(page, 'を開く')
+    await activateCell(page, await cellNumber(page, 'を開く'))
+    await page.waitForSelector('[role="tablist"]')
+    await page.getByRole('tab', { name: '音声' }).click()
+
+    // 折り返し位置の ZWSP は画面の文字には出ないので取り除いてから比べる
+    const text = async (selector) =>
+      ((await page.locator(selector).first().textContent()) ?? '').replace(/\u200b/g, '').replace(/\u00a0/g, ' ').trim()
+    const panel = await text('#caregiver-tabpanel')
+    if (!panel.includes('ダウンロードして使う声')) failures.push('音声タブに見出し「ダウンロードして使う声」が無い')
+    if (panel.includes('内蔵')) failures.push('音声タブに「内蔵」が出ている')
+    const button = await text('.voice-toggle')
+    if (!/^声をダウンロードして使う（約 [\d.]+ MB）$/.test(button)) failures.push(`ボタンの文言が違う: ${button}`)
+    const name = await page.locator('.voice-toggle').first().getAttribute('aria-label')
+    if (!name?.includes('MB')) failures.push(`ボタンのアクセシブル名にサイズが無い: ${name}`)
+
+    await page.getByRole('tab', { name: 'クレジット' }).click()
+    const heading = await text('.caregiver-credits h2')
+    if (heading !== 'ダウンロードした声のクレジット') failures.push(`クレジットの見出しが違う: ${heading}`)
+    if ((await text('#caregiver-tabpanel')).includes('内蔵の声は')) failures.push('クレジットタブに「内蔵の声は」が出ている')
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
     { name: 'settings-and-help', run: checkSettingsAndHelp },
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
+    { name: 'voice-tab-copy', run: checkVoiceTabCopy },
   ],
 )
