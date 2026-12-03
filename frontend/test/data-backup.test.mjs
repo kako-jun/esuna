@@ -197,11 +197,14 @@ describe('範囲外・悪意のある値の拒否（保存されない・今の�
     assertRejectedAndUntouched({ progress: [{ ...prog, type: 'unknown' }] })
   })
   test('weather.city は URL に入る記号・長すぎる値を拒否', () => {
-    for (const city of ['Tokyo&appid=x', 'a/b', 'Tokyo?x=1', '', 'a'.repeat(51), '<script>', 'Tokyo#']) {
+    for (const city of ['Tokyo&appid=x', 'a/b', 'Tokyo?x=1', 'a'.repeat(51), '<script>', 'Tokyo#', 'Tokyo,', ',JP', 'a,b,c,d', 'Tokyo, JP&x=1']) {
       assertRejectedAndUntouched({ settings: { weather: { city } } })
     }
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: "St. John's" } } })).ok, true)
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '東京' } } })).ok, true)
+    // カンマ付き(都市,国)と、空(未設定)は通る。設定画面と同じ規則
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: 'Tokyo,JP' } } })).ok, true)
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '' } } })).ok, true)
   })
   test('data の URL は http/https だけ・ID は形式を見る', () => {
     const fav = (data) => ({ favorites: [{ id: 'f', type: 'podcast', title: 'x', data }] })

@@ -9,6 +9,7 @@
 
 import { pickSubKeys, replaceSubKeys } from './storage-root.ts'
 import type { EsunaStore } from './storage-root.ts'
+import { CITY_MAX_LENGTH, isValidCity } from './weather-city.ts'
 
 /** 書き出した JSON であることを示す識別子。他アプリの JSON を取り込まないための印 */
 export const BACKUP_APP = 'esuna'
@@ -83,7 +84,7 @@ export const LIMITS = {
   // 0 は無音になり、本人が自力で戻せないので許さない
   volume: [0.1, 1],
   playDurationMinutes: [1, 60],
-  cityMaxLength: 50,
+  cityMaxLength: CITY_MAX_LENGTH,
   favoritesMax: 500,
   progressMax: 50,
   timersMax: 100,
@@ -92,8 +93,6 @@ export const LIMITS = {
 const CONTENT_TYPES = ['novel', 'podcast', 'radio', 'rss-news', 'hatena'] as const
 const FAVORITE_TYPES = ['podcast', 'novel', 'rss-feed', '5ch-board', '5ch-thread'] as const
 const PROGRESS_TYPES = ['novel', 'podcast', 'rss-article', '5ch-thread'] as const
-/** 都市名: 文字・空白・ピリオド・ハイフン・アポストロフィだけ（URL にそのまま入る値なので記号は許さない） */
-const CITY_RE = /^[\p{L}][\p{L} .'-]*$/u
 
 /** 値があるときだけ検査して out に入れる。落ちたら false */
 function take<T>(
@@ -150,7 +149,8 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
     take(o, f, 'vibration', bool),
   )
   const weather = sub(v, 'weather', (o, f) =>
-    take(o, f, 'city', (x) => pattern(x, CITY_RE, LIMITS.cityMaxLength)) &&
+    // 地域の規則は設定画面と同じ（空は未設定）
+    take(o, f, 'city', (x) => (isValidCity(x) ? x : FAIL)) &&
     take(o, f, 'enabled', bool),
   )
   if (speech === FAIL || ui === FAIL || weather === FAIL) return FAIL

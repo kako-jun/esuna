@@ -25,7 +25,7 @@ export interface AppSettings {
   }
   // 天気予報設定
   weather: {
-    city: string // 都市名（例: Tokyo）
+    city: string // 地域（例: Tokyo,JP）。空は未設定で、天気を読み上げない
     enabled: boolean
   }
 }
@@ -47,7 +47,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     vibration: true,
   },
   weather: {
-    city: 'Tokyo',
+    city: '',
     enabled: true,
   },
 }

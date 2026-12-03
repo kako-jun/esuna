@@ -137,7 +137,7 @@ export default function App() {
       if (settings.ui.speakWeatherOnStart && settings.weather.enabled) {
         try {
           const weather = await fetchWeather(settings.weather.city)
-          message += getWeatherText(weather) + '。'
+          if (weather) message += getWeatherText(weather) + '。'
         } catch (error) {
           console.error('Weather fetch error:', error)
         }

@@ -12,21 +12,19 @@ export interface WeatherData {
   windSpeed: number;
 }
 
-export async function fetchWeather(city: string): Promise<WeatherData> {
-  const apiKey = import.meta.env.VITE_OPENWEATHER_API_KEY;
-
+/**
+ * 天気を取得する。API キーが無い・地域が未設定のときは null（天気は読み上げない）。
+ * 取得に失敗したときは例外を投げる。呼び出し側は、失敗の理由を読み上げに混ぜない
+ */
+export async function fetchWeather(
+  city: string,
+  apiKey: string | undefined = import.meta.env?.VITE_OPENWEATHER_API_KEY,
+): Promise<WeatherData | null> {
   if (!apiKey) {
-    console.warn('OpenWeather API key not found, returning dummy data');
-    return {
-      city,
-      temperature: 22,
-      tempMax: 25,
-      tempMin: 18,
-      description: '晴れ',
-      humidity: 60,
-      windSpeed: 3,
-    };
+    console.warn('OpenWeather API key not found, skipping weather')
+    return null
   }
+  if (!city) return null
 
   try {
     const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=ja`;

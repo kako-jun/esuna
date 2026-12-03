@@ -8,6 +8,7 @@
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
+// - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
@@ -365,6 +366,31 @@ async function checkDataTab(chromium) {
   })
 }
 
+/** 「使用準備」タブの天気の地域: 既定は未設定・不正は保存されない・保存して再読み込みしても残る・空で未設定に戻る */
+async function checkWeatherRegion(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await openCaregiverMenu(page)
+    const status = () => page.locator('#weather-status').textContent()
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}').settings?.weather?.city)
+    if (!(await status())?.includes('設定していません')) failures.push('未設定の案内が出ていない')
+    if ((await page.inputValue('#weather-city')) !== '') failures.push('既定が空欄でない')
+    await page.fill('#weather-city', 'Tokyo&x=1')
+    await page.click('.weather-save')
+    if (!(await status())?.includes('カンマ')) failures.push('不正な地域のエラーが出ていない')
+    if (await saved()) failures.push('不正な地域が保存された')
+    await page.fill('#weather-city', 'Tokyo,JP')
+    await page.click('.weather-save')
+    if (!(await status())?.includes('保存しました')) failures.push('保存の案内が出ていない')
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    if ((await page.inputValue('#weather-city')) !== 'Tokyo,JP') failures.push('再読み込み後に地域が残っていない')
+    await page.fill('#weather-city', '')
+    await page.click('.weather-save')
+    if ((await saved()) !== '') failures.push('空欄で未設定に戻らない')
+  })
+}
+
 async function checkVoiceTabCopy(chromium) {
   return withPage(chromium, async (page, failures) => {
     await activateCell(page, 7) // 設定
@@ -551,6 +577,7 @@ await runChecks(
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
     { name: 'caregiver-tab-arrows', run: checkCaregiverTabArrows },
     { name: 'data-tab', run: checkDataTab },
+    { name: 'weather-region', run: checkWeatherRegion },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },
