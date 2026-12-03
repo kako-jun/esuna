@@ -6,6 +6,7 @@ import {
   CREDIT_NOTATION_TITLE,
   APP_PROHIBITIONS_LEAD,
   CREDIT_LINES,
+  THIRD_PARTY_LICENSES,
   TSUKUYOMI_CORPUS,
   TSUKUYOMI_CREDIT_LEAD,
   TSUKUYOMI_PROHIBITIONS,
@@ -13,7 +14,7 @@ import {
 } from '../lib/voice/credits'
 
 /**
- * 「クレジット」タブ。つくよみちゃんのクレジット(テンプレート 1)・禁止事項。第三者ライセンスは「ライセンス」タブ(LicensesSection)。
+ * 「クレジット」タブ。つくよみちゃんのクレジット(テンプレート 1)・禁止事項・第三者ライセンス。
  * 文字は小さく・薄くしない(規約で、読みづらい表示は禁止されている)。
  */
 export default function AboutSection() {
@@ -54,6 +55,35 @@ export default function AboutSection() {
         <ul class="credit-list">
           <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
         </ul>
+      </section>
+
+      <section aria-labelledby="credits-third-title">
+        <h2 id="credits-third-title">第三者ライセンス</h2>
+        <p>内蔵の声は、次のソフトウェアを使っています。</p>
+        <For each={THIRD_PARTY_LICENSES}>
+          {(item) => (
+            <details class="license-item">
+              <summary>
+                {item.name}（{item.license}）
+              </summary>
+              <p>{item.role}</p>
+              <p>
+                <For each={item.copyright}>
+                  {(line) => (
+                    <>
+                      {line}
+                      <br />
+                    </>
+                  )}
+                </For>
+                <a href={item.url} target="_blank" rel="noopener noreferrer">
+                  {item.url}
+                </a>
+              </p>
+              <pre class="license-text">{item.text}</pre>
+            </details>
+          )}
+        </For>
       </section>
     </div>
   )

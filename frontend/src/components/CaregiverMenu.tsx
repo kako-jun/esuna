@@ -7,7 +7,6 @@ import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
 import VoiceSection from './VoiceSection'
 import AboutSection from './AboutSection'
-import LicensesSection from './LicensesSection'
 import {
   APP_RELEASE_DATE,
   AUTHOR_SITE_URL,
@@ -23,7 +22,6 @@ const TABS = [
   { id: 'setup', label: '使用準備' },
   { id: 'voice', label: '音声' },
   { id: 'credits', label: 'クレジット' },
-  { id: 'licenses', label: 'ライセンス' },
   { id: 'about', label: 'このアプリ' },
 ] as const
 
@@ -146,9 +144,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </Show>
         <Show when={tab() === 'credits'}>
           <AboutSection />
-        </Show>
-        <Show when={tab() === 'licenses'}>
-          <LicensesSection />
         </Show>
         <Show when={tab() === 'about'}>
           <ul class="app-links">
