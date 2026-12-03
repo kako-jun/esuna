@@ -1,0 +1,380 @@
+// 内蔵の声の再生側。合成(重い)と再生を、世代番号で守りながら順番に回す。
+// - stop() や割り込みの speak で世代番号が進むと、それ以前の合成結果は届いても再生しない
+// - 文ごとに分けて合成し、次の文は再生中に先読みして合成する(待ち時間を減らす)
+// - 合成や再生に失敗したら、失敗した文と残りを onFailure に渡す(標準の声で続けるのは呼び出し側)
+// DOM・ONNX には触れない。合成と音の出力は deps から受け取る(単体テストでは偽物を渡す)。
+import { SYNTH_PARAMS } from './manifest.ts'
+
+export interface SynthesizedAudio {
+  samples: Float32Array
+  sampleRate: number
+}
+
+/** AudioContext の、使う部分だけの型 */
+export interface AudioContextLike {
+  readonly state: string
+  readonly destination: unknown
+  resume(): Promise<void>
+  suspend(): Promise<void>
+  createBuffer(channels: number, length: number, sampleRate: number): {
+    getChannelData(channel: number): Float32Array
+  }
+  createBufferSource(): {
+    buffer: unknown
+    playbackRate: { value: number }
+    onended: (() => void) | null
+    connect(node: unknown): unknown
+    start(): void
+    stop(): void
+    disconnect(): void
+  }
+  createGain(): {
+    gain: { value: number }
+    connect(node: unknown): unknown
+    disconnect(): void
+  }
+}
+
+export interface PlayerDeps {
+  /** lengthScale を指定して 1 文を合成する。isStale() が true になった要求は、始める前に捨てる */
+  synthesize(
+    text: string,
+    params: { lengthScale: number },
+    isStale: () => boolean,
+  ): Promise<SynthesizedAudio>
+  getContext(): AudioContextLike
+  /** 合成待ちが長いとき(音がまだ出ないとき)に呼ぶ。出力が始まったら onAudioStart が呼ばれる */
+  onSlow?: () => void
+  onAudioStart?: () => void
+  /** 失敗した文と、まだ読んでいない残りの文 */
+  onFailure?: (texts: string[], error: unknown) => void
+  /** 合成の完了後・再生の開始前などで、イベントループへ 1 回戻る(待っている入力を先に処理させる)。省略時は setTimeout(0) */
+  yieldToEventLoop?: () => Promise<void>
+  slowMs?: number
+  /** AudioContext が動かない(ユーザー操作の前など)と判断するまでの時間 */
+  resumeTimeoutMs?: number
+}
+
+export interface PlayOptions {
+  /** 話速の倍率(1 が既定)。lengthScale を割って反映する */
+  rate: number
+  /** 音の高さの倍率(1 が既定)。再生の playbackRate に掛け、話速は lengthScale で補正する */
+  pitch: number
+  volume: number
+}
+
+interface Segment {
+  text: string
+  options: PlayOptions
+  audio?: Promise<SynthesizedAudio>
+  /** この文の合成にかかった時間(ms)。完了後に入る */
+  synthMs?: number
+}
+
+/** 音声の出力が使えない(ユーザー操作の前で AudioContext が動かないなど)。恒久の失敗ではなく、次の操作で再試行できる */
+export class AudioBlockedError extends Error {
+  constructor() {
+    super('音声の出力が使えません')
+    this.name = 'AudioBlockedError'
+  }
+}
+
+export class StaleError extends Error {
+  constructor() {
+    super('stale')
+    this.name = 'StaleError'
+  }
+}
+
+const RECENT_RATES = 3
+
+/** 1 回の合成に渡す文の最大の長さ。これを超える文は読点などで分ける(長文の途切れ対策) */
+export const MAX_SEGMENT_CHARS = 60
+
+/** 文を、合成しやすい長さに分ける。句点・感嘆符・疑問符・改行で切り、長い文は読点か長さで切る */
+export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS): string[] {
+  const sentences = text
+    .replace(/\r\n?/g, '\n')
+    .split(/(?<=[。！？!?\n])/)
+    .map((s) => s.trim())
+    .filter((s) => /[\p{L}\p{N}]/u.test(s))
+  const out: string[] = []
+  for (const sentence of sentences) {
+    if ([...sentence].length <= max) {
+      out.push(sentence)
+      continue
+    }
+    let rest = [...sentence]
+    while (rest.length > max) {
+      let cut = -1
+      for (let i = max - 1; i >= Math.floor(max / 2); i--) {
+        if ('、，,'.includes(rest[i])) {
+          cut = i + 1
+          break
+        }
+      }
+      if (cut < 0) cut = max
+      const piece = rest.slice(0, cut).join('').trim()
+      if (/[\p{L}\p{N}]/u.test(piece)) out.push(piece)
+      rest = rest.slice(cut)
+    }
+    const tail = rest.join('').trim()
+    if (/[\p{L}\p{N}]/u.test(tail)) out.push(tail)
+  }
+  return out
+}
+
+/** 話速・高さの倍率から、合成の lengthScale と再生の playbackRate を決める */
+export function playbackParams(options: PlayOptions): { lengthScale: number; playbackRate: number } {
+  const pitch = Math.min(2, Math.max(0.5, options.pitch || 1))
+  const rate = Math.min(4, Math.max(0.25, options.rate || 1))
+  const playbackRate = SYNTH_PARAMS.playbackRate * pitch
+  // 再生で playbackRate 倍速になる分を、合成の長さで打ち消す(基準は 1.4 倍の長さ)
+  const lengthScale = (SYNTH_PARAMS.baseLengthScale / SYNTH_PARAMS.playbackRate) * playbackRate / rate
+  return { lengthScale, playbackRate }
+}
+
+export class BuiltinPlayer {
+  private deps: PlayerDeps
+  /** 世代番号。stop() と割り込みで進む。古い世代の結果は再生しない */
+  private generation = 0
+  private queue: Segment[] = []
+  private running = false
+  private active = false
+  private paused = false
+  private currentSource: { stop(): void; onended: (() => void) | null; disconnect(): void } | null = null
+  private currentGain: { disconnect(): void } | null = null
+  private finishCurrent: (() => void) | null = null
+  /** 直近の文の、文字あたりの合成時間(ms) */
+  private recentRates: number[] = []
+  /** 直近の再生の記録(検証用) */
+  lastPlayback: { samples: number; sampleRate: number; playbackRate: number; volume: number } | null = null
+
+  constructor(deps: PlayerDeps) {
+    this.deps = deps
+  }
+
+  /** 合成待ち・音の開始・失敗の通知先を差し替える */
+  setHandlers(handlers: Pick<PlayerDeps, 'onSlow' | 'onAudioStart' | 'onFailure'>): void {
+    this.deps = { ...this.deps, ...handlers }
+  }
+
+  get currentGeneration(): number {
+    return this.generation
+  }
+
+  isActive(): boolean {
+    return this.active
+  }
+
+  isPaused(): boolean {
+    return this.paused
+  }
+
+  /** texts を読む。interrupt なら、いまの読み上げとキューを捨ててから読む */
+  play(texts: string[], options: PlayOptions, interrupt: boolean): void {
+    if (interrupt) this.halt()
+    const segments: Segment[] = []
+    for (const text of texts) {
+      for (const piece of splitForSynthesis(text)) segments.push({ text: piece, options })
+    }
+    if (segments.length === 0) return
+    this.queue.push(...segments)
+    this.active = true
+    if (!this.running) void this.run(this.generation)
+  }
+
+  stop(): void {
+    this.halt()
+  }
+
+  pause(): void {
+    if (!this.active || this.paused) return
+    this.paused = true
+    void this.deps.getContext().suspend().catch(() => {})
+  }
+
+  resume(): void {
+    if (!this.paused) return
+    this.paused = false
+    void this.deps.getContext().resume().catch(() => {})
+  }
+
+  /** 世代を進め、いまの音を止め、キューを空にする */
+  private halt(): void {
+    this.generation++
+    this.queue = []
+    this.active = false
+    this.running = false
+    const wasPaused = this.paused
+    this.paused = false
+    this.releaseCurrent()
+    if (wasPaused) void this.deps.getContext().resume().catch(() => {})
+  }
+
+  private releaseCurrent(): void {
+    const source = this.currentSource
+    this.currentSource = null
+    if (source) {
+      source.onended = null
+      try {
+        source.stop()
+      } catch {
+        // すでに止まっている
+      }
+      source.disconnect()
+    }
+    this.currentGain?.disconnect()
+    this.currentGain = null
+    const finish = this.finishCurrent
+    this.finishCurrent = null
+    finish?.()
+  }
+
+  private ensureAudio(segment: Segment, generation: number): Promise<SynthesizedAudio> {
+    if (!segment.audio) {
+      const { lengthScale } = playbackParams(segment.options)
+      const started = Date.now()
+      const promise = this.deps.synthesize(segment.text, { lengthScale }, () => generation !== this.generation)
+      promise.then(
+        () => {
+          segment.synthMs = Date.now() - started
+          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)
+          this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
+          if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+        },
+        () => {},
+      )
+      // 世代が替わって捨てた要求の失敗が、未処理の拒否にならないようにする
+      promise.catch(() => {})
+      segment.audio = promise
+    }
+    return segment.audio
+  }
+
+  private async run(generation: number): Promise<void> {
+    this.running = true
+    try {
+      while (generation === this.generation) {
+        const segment = this.queue.shift()
+        if (!segment) break
+        let slowTimer: ReturnType<typeof setTimeout> | null = null
+        let slowCalled = false
+        const audioPromise = this.ensureAudio(segment, generation)
+        if (this.deps.onSlow) {
+          slowTimer = setTimeout(() => {
+            if (generation === this.generation) {
+              slowCalled = true
+              this.deps.onSlow?.()
+            }
+          }, this.deps.slowMs ?? 1500)
+        }
+        let audio: SynthesizedAudio
+        try {
+          audio = await audioPromise
+        } catch (error) {
+          if (slowTimer) clearTimeout(slowTimer)
+          if (generation !== this.generation) return
+          this.fail([segment.text, ...this.queue.map((s) => s.text)], error, generation)
+          return
+        }
+        if (slowTimer) clearTimeout(slowTimer)
+        if (generation !== this.generation) return
+        // 合成の完了直後に鳴らし始めず、いちどイベントループへ戻る。合成の間に積まれた入力
+        // (停止・割り込み)を先に処理させ、割り込まれた文が鳴り始めないようにする
+        await this.yieldNow()
+        if (generation !== this.generation) return
+        if (slowCalled) this.deps.onAudioStart?.()
+        const playing = this.playBuffer(audio, segment.options, generation)
+        // 次の文の先読み合成は、再生を始めたあと、ぎりぎり間に合う時刻まで遅らせる。
+        // 合成は途中で止められないので、先読みの最中に割り込まれると、新しい文は先読みが終わるまで待たされる。
+        // 再生の終わりの手前(直近の合成時間の 2 倍 + 余裕)から始めれば、その待ちが起きる時間を短くできる
+        const durationMs = (audio.samples.length / audio.sampleRate / playbackParams(segment.options).playbackRate) * 1000
+        const next = this.queue[0]
+        const lookaheadDelay = next ? Math.max(0, durationMs - this.estimateSynthMs(next) * 2 - 150) : 0
+        void this.yieldNow()
+          .then(() => (lookaheadDelay > 0 ? new Promise<void>((resolve) => setTimeout(resolve, lookaheadDelay)) : undefined))
+          .then(() => {
+            if (generation !== this.generation) return
+            const next = this.queue[0]
+            if (next) this.ensureAudio(next, generation)
+          })
+        try {
+          await playing
+        } catch (error) {
+          if (generation !== this.generation) return
+          this.fail([segment.text, ...this.queue.map((s) => s.text)], error, generation)
+          return
+        }
+      }
+    } finally {
+      if (generation === this.generation) {
+        this.running = false
+        if (this.queue.length === 0) this.active = false
+      }
+    }
+  }
+
+  /** 次の文の合成時間の見積もり。直近 3 文のうち一番遅い、文字あたりの時間 × その文の長さ(重い文の次で途切れないように) */
+  private estimateSynthMs(segment: Segment): number {
+    const worst = this.recentRates.length > 0 ? Math.max(...this.recentRates) : 0
+    return worst * Math.max(1, [...segment.text].length)
+  }
+
+  private yieldNow(): Promise<void> {
+    return this.deps.yieldToEventLoop ? this.deps.yieldToEventLoop() : new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  private fail(texts: string[], error: unknown, generation: number): void {
+    if (generation !== this.generation) return
+    this.queue = []
+    this.active = false
+    this.running = false
+    this.deps.onFailure?.(texts, error)
+  }
+
+  private async playBuffer(audio: SynthesizedAudio, options: PlayOptions, generation: number): Promise<void> {
+    const ctx = this.deps.getContext()
+    if (ctx.state === 'suspended' && !this.paused) {
+      const timeout = this.deps.resumeTimeoutMs ?? 1000
+      await Promise.race([
+        ctx.resume().catch(() => {}),
+        new Promise<void>((resolve) => setTimeout(resolve, timeout)),
+      ])
+      if (generation !== this.generation) return
+      if ((ctx.state as string) !== 'running') throw new AudioBlockedError()
+    }
+    const { playbackRate } = playbackParams(options)
+    const buffer = ctx.createBuffer(1, audio.samples.length, audio.sampleRate)
+    buffer.getChannelData(0).set(audio.samples)
+    const source = ctx.createBufferSource()
+    source.buffer = buffer
+    source.playbackRate.value = playbackRate
+    const gain = ctx.createGain()
+    gain.gain.value = Math.min(1, Math.max(0, options.volume))
+    source.connect(gain)
+    gain.connect(ctx.destination)
+    this.currentSource = source
+    this.currentGain = gain
+    this.lastPlayback = {
+      samples: audio.samples.length,
+      sampleRate: audio.sampleRate,
+      playbackRate,
+      volume: gain.gain.value,
+    }
+    await new Promise<void>((resolve) => {
+      this.finishCurrent = resolve
+      source.onended = () => {
+        this.finishCurrent = null
+        resolve()
+      }
+      source.start()
+    })
+    if (this.currentSource === source) {
+      this.currentSource = null
+      this.currentGain = null
+      source.disconnect()
+      gain.disconnect()
+    }
+  }
+}

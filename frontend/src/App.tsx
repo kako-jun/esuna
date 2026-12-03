@@ -22,6 +22,7 @@ import AutoplaySettings from './components/AutoplaySettings'
 import AutoplayPlayer from './components/AutoplayPlayer'
 import CaregiverMenu from './components/CaregiverMenu'
 import { SpeechManager } from './lib/speech'
+import { getBuiltinVoice } from './lib/voice/builtin-voice'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
 import { fetchWeather, getCurrentTimeText, getWeatherText, getGreeting } from './lib/weather'
@@ -104,6 +105,8 @@ export default function App() {
     })
     setSpeechVolume(settings.speech.volume)
     setSpeechPitch(settings.speech.pitch)
+    // 内蔵の声を有効にしてあれば、端末内の資産から読み込む(取得は有効にしたときだけ。ここでは取らない)
+    void getBuiltinVoice().initFromSettings()
 
     store.setAutoNavigation(settings.ui.autoNavigation)
     store.setVibration(settings.ui.vibration)
