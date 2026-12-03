@@ -19,7 +19,7 @@ export default function FavoritesList(props: FavoritesListProps) {
     const allFavorites = getFavorites();
     setFavorites(allFavorites);
     setTimeout(() => {
-      if (allFavorites.length === 0) { props.speech.speak('お気に入りはまだ登録されていません。コンテンツを閲覧中にお気に入りに追加できます'); }
+      if (allFavorites.length === 0) { props.speech.speak('お気に入りはまだ登録されていません。青空文庫の作品一覧と、Podcast の番組一覧の6番で追加できます'); }
       else { props.speech.speak(`お気に入り、${allFavorites.length}件が登録されています`); setTimeout(() => speakFavorite(), 2000); }
     }, 500);
   });

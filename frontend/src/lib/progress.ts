@@ -2,7 +2,7 @@
  * 続きから再生（進捗管理）
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type ProgressType = 'novel' | 'podcast' | 'rss-article' | '5ch-thread'
 

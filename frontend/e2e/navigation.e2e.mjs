@@ -9,10 +9,12 @@
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
+// - favorites-and-progress: 青空文庫・Podcast の一覧の6番でお気に入りの追加・解除 → 再読み込み後も一覧から開ける / 読み進めた位置が自動記録され「続きから」で再開 / 書き出し→全消去→取り込みで戻る(外部 API はモック。E2E_SHOT_DIR で画面を保存)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
 import {
   activateCell,
+  cellTexts,
   launchBrowser,
   openApp,
   reportShot,
@@ -544,6 +546,169 @@ async function checkVoiceButtonAlign(chromium) {
   })
 }
 
+// お気に入りと続きから(#107): 作品一覧・番組一覧の 6 番で追加・解除でき、読み進めた位置が自動で記録され、
+// 再読み込みのあとも一覧から開ける・続きから再開できる。書き出し→全消去→取り込みでも戻る。
+// 外部 API はモックする。E2E_SHOT_DIR を指定すると、各段階の画面を PNG で保存する。
+async function checkFavoritesAndProgress(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    const SECTIONS = ['第一章', '第二章', '第三章', '第四章'].map((title) => ({ title, content: `${title}の本文です。` }))
+    const EPISODES = [1, 2, 3, 4].map((n) => ({ id: `e${n}`, title: `第${n}回`, description: `第${n}回の説明`, pub_date: '2026-01-01', duration: 600 }))
+    await page.route('**/api/novels/content*', (route) =>
+      route.fulfill({ json: { title: 'テスト作品', author: 'テスト', content: '', sections: SECTIONS } }),
+    )
+    await page.route('**/api/podcasts/episodes*', (route) => route.fulfill({ json: EPISODES }))
+
+    const shotDir = process.env.E2E_SHOT_DIR
+    const shot = async (name) => {
+      if (!shotDir) return
+      const fs = await import('node:fs')
+      fs.mkdirSync(shotDir, { recursive: true })
+      await page.screenshot({ path: `${shotDir}/${name}.png` })
+    }
+    const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
+    // 取り込みは項目の並びを正規化して書くので、キーの順を除いて比べる
+    const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
+    const cell = async (needle) => {
+      const n = await cellNumber(page, needle)
+      if (n === 0) throw new Error(`マス「${needle}」が見つからない`)
+      return n
+    }
+    const press = async (needle) => activateCell(page, await cell(needle))
+    const goHome = async () => {
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+    }
+    // 3 番(次へ)を、目的の文字が中央に出るまで 1 回ずつ押す(選ぶ→実行の状態に依らず確実に進める)
+    const stepNext = async (needle) => {
+      for (let i = 0; i < 8; i++) {
+        const center = ((await cellTexts(page))[4] ?? '').replace(/[\s\u200b]+/g, '')
+        if (center.includes(needle)) return
+        await page.keyboard.press('3')
+        await page.waitForTimeout(400)
+      }
+      throw new Error(`「${needle}」まで進めない`)
+    }
+    // 6 番を、ラベルが目的の文字に変わるまで 1 回ずつ押す
+    const flipFavorite = async (needle) => {
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press('6')
+        await page.waitForTimeout(400)
+        const label = ((await cellTexts(page))[5] ?? '').replace(/[\s\u200b]+/g, '')
+        if (label.includes(needle)) return
+      }
+      throw new Error(`6 番が「${needle}」にならない`)
+    }
+    const toNovelList = async () => {
+      await press('青空文庫')
+      await waitForCell(page, 'お気に入り')
+    }
+    const toTools = async (name) => {
+      await press('保存/補助')
+      await waitForCell(page, name)
+      await press(name)
+    }
+
+    // (a) 青空文庫: 追加 → 再読み込み → お気に入り一覧に出る → 開ける
+    await toNovelList()
+    await waitForCell(page, 'お気に入りに追加')
+    await shot('01-novel-list-add')
+    await activateCell(page, 6)
+    await waitForCell(page, 'お気に入りから外す')
+    await shot('02-novel-list-remove')
+    let st = await store()
+    if (st.favorites?.length !== 1 || st.favorites[0].type !== 'novel' || !st.favorites[0].data?.fileId) failures.push(`お気に入りが保存されていない: ${JSON.stringify(st.favorites)}`)
+    await goHome()
+    await toTools('お気に入り')
+    await waitForCell(page, '戻る')
+    const favTitle = st.favorites[0].title
+    await waitForCell(page, favTitle)
+    await shot('03-favorites-list')
+    await activateCell(page, 5) // 開く
+    await waitForCell(page, '第一章', 8000)
+    await shot('04-novel-opened-from-favorite')
+
+    // (c) 読み進める → 位置が記録される → 再読み込み → 続きから再開
+    await stepNext('第三章')
+    st = await store()
+    if (st.progress?.[0]?.currentIndex !== 2 || st.progress[0].totalCount !== 4) failures.push(`位置が記録されていない: ${JSON.stringify(st.progress)}`)
+    await goHome()
+    await toTools('続きから')
+    await waitForCell(page, '戻る')
+    await shot('05-continue-list')
+    await activateCell(page, 5)
+    await waitForCell(page, '第三章', 8000)
+    await shot('06-novel-resumed')
+    // 再読み込み(6 番)でも位置を保つ
+    await press('再取得')
+    await waitForCell(page, '第三章', 8000)
+
+    // (b) 解除: お気に入り一覧からの削除
+    await goHome()
+    await toTools('お気に入り')
+    await waitForCell(page, favTitle)
+    await press('削除')
+    await page.waitForTimeout(300)
+    st = await store()
+    if ((st.favorites ?? []).length !== 0) failures.push('お気に入り一覧から削除できない')
+
+    // Podcast: 追加(6 番)・位置の記録・続きから
+    await goHome()
+    await press('Podcast/ラジオ')
+    await waitForCell(page, 'Podcast')
+    await press('Podcast')
+    await waitForCell(page, 'お気に入りに追加')
+    await flipFavorite('お気に入りから外す')
+    await flipFavorite('お気に入りに追加') // 解除
+    await flipFavorite('お気に入りから外す') // 追加し直す
+    st = await store()
+    if (st.favorites?.length !== 1 || st.favorites[0].type !== 'podcast' || !st.favorites[0].data?.feedUrl) failures.push(`Podcast のお気に入りが保存されていない: ${JSON.stringify(st.favorites)}`)
+    await activateCell(page, 5) // エピソード画面
+    await waitForCell(page, '第1回', 8000)
+    await stepNext('第3回')
+    st = await store()
+    const pod = (st.progress ?? []).find((p) => p.type === 'podcast')
+    if (pod?.currentIndex !== 2) failures.push(`エピソードの位置が記録されていない: ${JSON.stringify(st.progress)}`)
+
+    // (d) 書き出し → 全消去 → 取り込みで、お気に入りと続きからが戻る
+    await goHome()
+    await openCaregiverMenu(page)
+    await page.getByRole('tab', { name: 'データ' }).click()
+    const before = await store()
+    const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.data-export').click()])
+    const file = await download.path()
+    await page.evaluate(() => localStorage.setItem('esuna', '{}'))
+    await page.locator('.data-file-input').setInputFiles(file)
+    await page.waitForSelector('.data-confirm')
+    await Promise.all([page.waitForEvent('load'), page.locator('.data-confirm-yes').click()])
+    await page.waitForSelector('[role="gridcell"]')
+    const after = await store()
+    for (const key of ['favorites', 'progress']) {
+      if (!before[key]?.length) failures.push(`書き出し前に ${key} が空`)
+      if (canon(after[key]) !== canon(before[key])) failures.push(`取り込みで ${key} が戻らない: ${canon(before[key])} -> ${canon(after[key])}`)
+    }
+    await toTools('続きから')
+    await waitForCell(page, '戻る')
+    await shot('07-continue-after-import')
+
+    // 狭い幅・大きい文字でも、追加ボタンが崩れない
+    for (const [width, fontSize, tag] of [[390, '16px', '390'], [320, '32px', '320-32']]) {
+      await page.setViewportSize({ width, height: 800 })
+      await goHome()
+      await page.evaluate((size) => { document.documentElement.style.fontSize = size }, fontSize)
+      await toNovelList()
+      await page.waitForTimeout(300)
+      const m = await page.evaluate(() => {
+        const cells = [...document.querySelectorAll('[role="gridcell"]')]
+        const over = (c) => c.scrollWidth - c.clientWidth
+        // 320px・文字 32px では、横の列(幅 68px)は既存の「作品の紹介」「何番目の作品」もはみ出す。それより悪くしない
+        return { over: over(cells[5]), limit: Math.max(0, over(cells[3]), over(cells[6])), overY: cells[5].scrollHeight - cells[5].clientHeight, text: cells[5].textContent }
+      })
+      if (m.over > m.limit + 1 || m.overY > 1) failures.push(`${width}px/${fontSize}: 追加ボタンの文字が既存のマスよりはみ出す: ${JSON.stringify(m)}`)
+      await shot(`08-novel-list-${tag}`)
+    }
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
@@ -555,5 +720,6 @@ await runChecks(
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },
     { name: 'install-button-align', run: checkInstallButtonAlign },
+    { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
   ],
 )

@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
+import { batch, createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import { useAppStore } from '../lib/store'
 import { fetchPodcastEpisodes } from '../lib/api-client'
@@ -11,6 +11,7 @@ import {
   failureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { saveProgress } from '../lib/progress'
 
 interface PodcastPlayerProps {
   speech: SpeechManager
@@ -25,6 +26,22 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   createEffect(() => setUpdateBusy('podcast', isPlaying()))
   onCleanup(() => { setUpdateBusy('podcast', false) })
   let audioRef: HTMLAudioElement | null = null
+
+  // エピソードを開く・移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）
+  createEffect(() => {
+    const podcast = store.state.selectedPodcast
+    const episodes = store.state.podcastEpisodes
+    const index = store.state.currentEpisodeIndex
+    if (!podcast || episodes.length === 0) return
+    saveProgress({
+      id: podcast.id,
+      type: 'podcast',
+      title: podcast.title,
+      currentIndex: index,
+      totalCount: episodes.length,
+      data: podcast,
+    })
+  })
 
   onMount(() => {
     if (store.state.podcastEpisodes.length === 0 && store.state.selectedPodcast) {
@@ -49,10 +66,19 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     setError(null)
     try {
       const episodes = await fetchPodcastEpisodes(selectedPodcast.feedUrl, 10)
-      store.setPodcastEpisodes(episodes)
+      let resumed: number | null = null
+      batch(() => {
+        const resume = store.state.resumeEpisodeIndex
+        store.setPodcastEpisodes(episodes)
+        if (resume !== null && episodes.length > 0) {
+          resumed = Math.min(Math.max(resume, 0), episodes.length - 1)
+          store.setCurrentEpisodeIndex(resumed)
+        }
+        store.setResumeEpisodeIndex(null)
+      })
       setTimeout(() => {
         props.speech.speak(
-          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。最新のエピソードから説明します`,
+          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから説明します` : '最新のエピソードから説明します'}。見た位置は自動で記録され、保存と補助の続きからで再開できます`,
         )
         setTimeout(() => speakEpisode(), 2000)
       }, 500)

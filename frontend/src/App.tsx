@@ -855,9 +855,8 @@ export default function App() {
                   case 'novel':
                     if (progress.data?.authorId && progress.data?.fileId) {
                       store.setSelectedNovel(progress.data)
-                      setTimeout(() => {
-                        store.setCurrentSectionIndex(progress.currentIndex)
-                      }, 100)
+                      // 本文の取得が終わったあとに、NovelReader がこの区切りへ移る
+                      store.setResumeSectionIndex(progress.currentIndex)
                       navigateTo('novel-content')
                       speechManager()!.speak(
                         `青空文庫の「${progress.title}」を途中から開きます。${progress.currentIndex + 1}番目の区切りからです`,
@@ -870,9 +869,8 @@ export default function App() {
                   case 'podcast':
                     if (progress.data?.feedUrl) {
                       store.setSelectedPodcast(progress.data)
-                      setTimeout(() => {
-                        store.setCurrentEpisodeIndex(progress.currentIndex)
-                      }, 100)
+                      // エピソードの取得が終わったあとに、PodcastPlayer がこの回へ移る
+                      store.setResumeEpisodeIndex(progress.currentIndex)
                       navigateTo('podcast-episodes')
                       speechManager()!.speak(
                         `Podcast「${progress.title}」の続きから再生します。${progress.currentIndex + 1}番目のエピソードからです`,

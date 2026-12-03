@@ -2,7 +2,7 @@
  * お気に入り・ブックマーク管理
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | '5ch-board' | '5ch-thread'
 
@@ -92,4 +92,25 @@ export function clearAllFavorites(): void {
  */
 export function getFavoritesByType(type: FavoriteType): Favorite[] {
   return getFavorites().filter((f) => f.type === type)
+}
+
+/**
+ * 同じ種類・題名のお気に入りを探す（なければ null）
+ */
+export function findFavorite(type: FavoriteType, title: string): Favorite | null {
+  return getFavorites().find((f) => f.type === type && f.title === title) ?? null
+}
+
+/**
+ * お気に入りの追加と解除を切り替える。戻り値は切り替え後に登録されているか。
+ * すでに同じ種類・題名があるときは解除し、なければ追加する（二重には入れない）
+ */
+export function toggleFavorite(favorite: Omit<Favorite, 'id' | 'addedAt'>): boolean {
+  const existing = findFavorite(favorite.type, favorite.title)
+  if (existing) {
+    removeFavorite(existing.id)
+    return false
+  }
+  addFavorite(favorite)
+  return true
 }

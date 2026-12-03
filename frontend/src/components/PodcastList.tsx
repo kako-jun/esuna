@@ -5,6 +5,7 @@ import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { findFavorite, toggleFavorite } from '../lib/favorites';
 
 interface PodcastListProps {
   speech: SpeechManager;
@@ -15,6 +16,13 @@ interface PodcastListProps {
 export default function PodcastList(props: PodcastListProps) {
   const store = useAppStore();
   const [currentIndex, setCurrentIndex] = createSignal(0);
+  // 追加・解除のたびに、ラベルを今の状態へ合わせる
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0);
+  const isFavoriteNow = () => {
+    favoriteVersion();
+    const podcast = POPULAR_PODCASTS[currentIndex()];
+    return podcast ? findFavorite('podcast', podcast.title) !== null : false;
+  };
 
   onMount(() => {
     setTimeout(() => {
@@ -65,7 +73,23 @@ export default function PodcastList(props: PodcastListProps) {
           props.onSelectPodcast();
         },
       },
-      { label: '', action: () => {} },
+      {
+        ...(isFavoriteNow()
+          ? wrappedLabel('お気に|入りから\n外す')
+          : wrappedLabel('お気に|入りに\n追加')),
+        action: () => {
+          const podcast = POPULAR_PODCASTS[currentIndex()];
+          if (!podcast) return;
+          const added = toggleFavorite({ type: 'podcast', title: podcast.title, description: podcast.category, data: podcast });
+          setFavoriteVersion(favoriteVersion() + 1);
+          props.speech.speak(
+            added
+              ? `${podcast.title} をお気に入りに追加しました。保存と補助のお気に入りから開けます`
+              : `${podcast.title} をお気に入りから外しました`,
+            { interrupt: true },
+          );
+        },
+      },
       { ...wrappedLabel('何番目の\n番組'), action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
       { label: '停止', action: () => { props.speech.stop(); } },
       createGuideAction('Podcast番組一覧', props.speech, () => actionList),

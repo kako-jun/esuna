@@ -1,6 +1,7 @@
-import { createSignal, onMount } from 'solid-js'
+import { batch, createEffect, createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { fetchNovelContent } from '../lib/api-client'
+import type { NovelContent } from '../lib/api-client'
 import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
@@ -12,6 +13,7 @@ import {
   retryFailureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { saveProgress } from '../lib/progress'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -22,6 +24,37 @@ export default function NovelReader(props: NovelReaderProps) {
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
+
+  // 区切りを開く・移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）
+  createEffect(() => {
+    const novel = store.state.selectedNovel
+    const content = store.state.novelContent
+    const index = store.state.currentSectionIndex
+    if (!novel || !content || content.sections.length === 0) return
+    saveProgress({
+      id: novel.id,
+      type: 'novel',
+      title: novel.title,
+      currentIndex: index,
+      totalCount: content.sections.length,
+      data: novel,
+    })
+  })
+
+  // 本文の取得が終わったあとに、続きから再開する区切りを反映する。反映した番号を返す（なければ null）
+  const applyContent = (content: NovelContent): number | null => {
+    let resumed: number | null = null
+    batch(() => {
+      const resume = store.state.resumeSectionIndex
+      store.setNovelContent(content)
+      if (resume !== null && content.sections.length > 0) {
+        resumed = Math.min(Math.max(resume, 0), content.sections.length - 1)
+        store.setCurrentSectionIndex(resumed)
+      }
+      store.setResumeSectionIndex(null)
+    })
+    return resumed
+  }
 
   onMount(() => {
     if (!store.state.novelContent && store.state.selectedNovel) {
@@ -42,10 +75,10 @@ export default function NovelReader(props: NovelReaderProps) {
     setError(null)
     try {
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
-      store.setNovelContent(content)
+      const resumed = applyContent(content)
       setTimeout(() => {
         props.speech.speak(
-          `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。最初から読み上げます`,
+          `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。読んだ位置は自動で記録され、保存と補助の続きからで再開できます`,
         )
         setTimeout(() => speakSection(), 2000)
       }, 500)
@@ -76,11 +109,13 @@ export default function NovelReader(props: NovelReaderProps) {
     props.speech.speak('再読み込みします')
     setLoading(true)
     setError(null)
+    // 再読み込みでも今の区切りを保つ
+    if (store.state.novelContent) store.setResumeSectionIndex(store.state.currentSectionIndex)
     store.setNovelContent(null)
     try {
       await new Promise((resolve) => setTimeout(resolve, 500))
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
-      store.setNovelContent(content)
+      applyContent(content)
       props.speech.speak('再読み込みしました')
     } catch (err) {
       console.error('Failed to reload novel:', err)
