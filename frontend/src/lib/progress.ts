@@ -80,6 +80,19 @@ export function clampResumeIndex(resume: number | null | undefined, count: numbe
 }
 
 /**
+ * 今ある保存位置が、再開に使える（件数の範囲内の）ものか。
+ * 範囲外（例: 50 で 4 区切り）は使えない扱いにして、丸めた位置で保存し直す
+ */
+export function hasUsableProgress(existing: Pick<Progress, 'currentIndex'> | null, count: number): boolean {
+  return (
+    existing !== null &&
+    Number.isInteger(existing.currentIndex) &&
+    existing.currentIndex >= 0 &&
+    existing.currentIndex < count
+  )
+}
+
+/**
  * 開いただけでは、前回の保存位置を上書きしない（利用者が区切り・回を動かしたときに更新する）。
  * baseline は開いた時点の番号、moved は一度でも動かしたか、hasExisting は保存位置が既にあるか
  */

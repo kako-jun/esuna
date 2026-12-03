@@ -221,3 +221,21 @@ describe('store: 別作品を開くと再開位置が消える', () => {
     assert.equal(store.state.resumeEpisodeIndex, null)
   })
 })
+
+describe('範囲外の保存位置', () => {
+  test('件数の範囲内だけが再開に使える(範囲外は丸めて保存し直す対象)', () => {
+    assert.equal(prog.hasUsableProgress({ currentIndex: 2 }, 4), true)
+    assert.equal(prog.hasUsableProgress({ currentIndex: 3 }, 4), true)
+    assert.equal(prog.hasUsableProgress({ currentIndex: 4 }, 4), false)
+    assert.equal(prog.hasUsableProgress({ currentIndex: 50 }, 4), false)
+    assert.equal(prog.hasUsableProgress({ currentIndex: -1 }, 4), false)
+    assert.equal(prog.hasUsableProgress({ currentIndex: 1.5 }, 4), false)
+    assert.equal(prog.hasUsableProgress(null, 4), false)
+  })
+  test('50 で 4 区切り: 丸めた 3 で開き、使えない保存位置なので保存し直す', () => {
+    const resumed = prog.clampResumeIndex(50, 4)
+    assert.equal(resumed, 3)
+    const usable = prog.hasUsableProgress({ currentIndex: 50 }, 4)
+    assert.deepEqual(prog.decideProgressSave(resumed, resumed, false, usable), { save: true, moved: false })
+  })
+})

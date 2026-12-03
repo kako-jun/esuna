@@ -18,6 +18,7 @@ import {
   clampResumeIndex,
   decideProgressSave,
   getProgress,
+  hasUsableProgress,
   progressNotice,
   saveProgress,
 } from '../lib/progress'
@@ -44,7 +45,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const content = store.state.novelContent
     const index = store.state.currentSectionIndex
     if (!novel || !content || content.sections.length === 0) return
-    const decision = decideProgressSave(index, baseline, moved, getProgress('novel', novel.id) !== null)
+    const decision = decideProgressSave(index, baseline, moved, hasUsableProgress(getProgress('novel', novel.id), content.sections.length))
     moved = decision.moved
     if (!decision.save) {
       lastSaved = true
@@ -63,9 +64,20 @@ export default function NovelReader(props: NovelReaderProps) {
   // 取得を始めた作品が、取得が終わった今も選ばれていて、この画面がまだ開いているか。
   // 画面を離れたあと・別の作品を開いたあとに、古い結果が共有の状態へ入らないようにする
   let disposed = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
   onCleanup(() => {
     disposed = true
+    timers.forEach(clearTimeout)
+    timers.clear()
   })
+  // 画面を離れたあとに、案内や本文の読み上げが動かないように、タイマーは離れたら止める
+  const later = (fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timers.delete(t)
+      if (!disposed) fn()
+    }, ms)
+    timers.add(t)
+  }
   const stillSelected = (novelId: string) => !disposed && store.state.selectedNovel?.id === novelId
 
   // 本文の取得が終わったあとに、続きから再開する区切りを反映する。反映した番号を返す（なければ null）
@@ -103,11 +115,11 @@ export default function NovelReader(props: NovelReaderProps) {
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
       if (!stillSelected(selectedNovel.id)) return
       const resumed = applyContent(content)
-      setTimeout(() => {
+      later(() => {
         props.speech.speak(
           `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。${progressNotice(lastSaved)}`,
         )
-        setTimeout(() => speakSection(), 2000)
+        later(() => speakSection(), 2000)
       }, 500)
     } catch (err) {
       console.error('Failed to load novel:', err)
@@ -179,7 +191,7 @@ export default function NovelReader(props: NovelReaderProps) {
         store.state.currentSectionIndex < store.state.novelContent.sections.length - 1
       ) {
         store.nextSection()
-        setTimeout(speakSection, 100)
+        later(speakSection, 100)
       } else {
         props.speech.speak('最後の区切りです')
       }
@@ -234,7 +246,7 @@ export default function NovelReader(props: NovelReaderProps) {
         action: () => {
           if (store.state.currentSectionIndex > 0) {
             store.prevSection()
-            setTimeout(speakSection, 100)
+            later(speakSection, 100)
           } else {
             props.speech.speak('最初の区切りです')
           }
@@ -248,7 +260,7 @@ export default function NovelReader(props: NovelReaderProps) {
             store.state.currentSectionIndex < store.state.novelContent.sections.length - 1
           ) {
             store.nextSection()
-            setTimeout(speakSection, 100)
+            later(speakSection, 100)
           } else {
             props.speech.speak('最後の区切りです')
           }
