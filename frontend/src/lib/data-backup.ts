@@ -149,8 +149,9 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
     take(o, f, 'vibration', bool),
   )
   const weather = sub(v, 'weather', (o, f) =>
-    // 地域の規則は設定画面と同じ（空は未設定）
-    take(o, f, 'city', (x) => (isValidCity(x) ? x : FAIL)) &&
+    // 地域の規則は設定画面と同じ（空は未設定）。設定画面は前後の空白を除いて保存するので、
+    // 取り込みも除いてから検査する（空白だけは未設定になる）
+    take(o, f, 'city', (x) => (typeof x === 'string' && isValidCity(x.trim()) ? x.trim() : FAIL)) &&
     take(o, f, 'enabled', bool),
   )
   if (speech === FAIL || ui === FAIL || weather === FAIL) return FAIL

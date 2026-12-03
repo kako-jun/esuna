@@ -377,6 +377,7 @@ async function checkWeatherRegion(chromium) {
     await page.fill('#weather-city', 'Tokyo&x=1')
     await page.click('.weather-save')
     if (!(await status())?.includes('カンマ')) failures.push('不正な地域のエラーが出ていない')
+    if (!(await page.evaluate(() => document.activeElement?.id === 'weather-city'))) failures.push('エラー後に入力欄へフォーカスが戻っていない')
     if (await saved()) failures.push('不正な地域が保存された')
     await page.fill('#weather-city', 'Tokyo,JP')
     await page.click('.weather-save')
@@ -388,6 +389,12 @@ async function checkWeatherRegion(chromium) {
     await page.fill('#weather-city', '')
     await page.click('.weather-save')
     if ((await saved()) !== '') failures.push('空欄で未設定に戻らない')
+    // 旧版の既定だった Tokyo が保存されている端末は、未設定として開く
+    await page.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ settings: { weather: { city: 'Tokyo', enabled: true } } })))
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    if ((await page.inputValue('#weather-city')) !== '') failures.push('旧データの Tokyo が未設定になっていない')
   })
 }
 

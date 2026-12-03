@@ -784,7 +784,7 @@ body {
   display: none;
 }
 
-/* 誤りは色だけでなく、枠の太さと先頭の語でも分かるようにする */
+/* 誤りは色を使わず、太い枠で囲んで知らせる（入力欄の下に出て、入力欄へフォーカスも戻る） */
 .weather-status--error {
   padding: 8px 12px;
   border: 3px solid var(--ff-border);

@@ -9,8 +9,14 @@ test('未設定(空)・都市名・都市,国は通る', () => {
 })
 
 test('URL を壊す記号・形の崩れ・長すぎる値・文字以外は通らない', () => {
-  for (const v of ['Tokyo&appid=x', 'a/b', 'Tokyo?x=1', 'Tokyo#', '<script>', 'Tokyo,', ',JP', 'a,b,c,d', ' Tokyo', '123', 'a'.repeat(CITY_MAX_LENGTH + 1), null, 5]) {
+  for (const v of ['Tokyo&appid=x', 'a/b', 'Tokyo?x=1', 'Tokyo#', '<script>', 'Tokyo,', ',JP', 'a,b,c,d', ' Tokyo', '123', 'a=b', '100%', 'Tokyo\nJP', 'Tokyo\u0000', 'Tokyo\t', ' ', '   ', 'Tokyo, JP', 'Ｔｏｋｙｏ,ＪＰ'.replace(',', '&'), 'a'.repeat(CITY_MAX_LENGTH + 1), null, 5]) {
     assert.equal(isValidCity(v), false, String(v))
   }
   assert.equal(isValidCity('a'.repeat(CITY_MAX_LENGTH)), true)
+})
+
+test('分解形のアクセント(結合文字)・全角の文字は通る', () => {
+  assert.equal(isValidCity('Cafe\u0301'), true)
+  assert.equal(isValidCity('São Paulo,BR'), true)
+  assert.equal(isValidCity('Ｔｏｋｙｏ'), true)
 })

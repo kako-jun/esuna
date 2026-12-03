@@ -17,12 +17,16 @@ export default function WeatherSection() {
   const [status, setStatus] = createSignal(currentText(city()))
   const [error, setError] = createSignal(false)
 
+  let inputEl: HTMLInputElement | undefined
+
   const save = (event: Event) => {
     event.preventDefault()
-    const value = input().trim()
+    const value = input().trim().normalize('NFC')
     if (!isValidCity(value)) {
       setError(true)
       setStatus(CITY_ERROR_MESSAGE)
+      // 入力し直せるよう、入力欄へフォーカスを戻す（読み上げ・スイッチ操作のため）
+      inputEl?.focus()
       return
     }
     updateSetting('weather', { city: value })
@@ -43,6 +47,7 @@ export default function WeatherSection() {
       </label>
       <input
         id="weather-city"
+        ref={inputEl}
         class="weather-input"
         type="text"
         value={input()}

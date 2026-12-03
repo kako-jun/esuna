@@ -64,10 +64,14 @@ export const loadSettings = (): AppSettings => {
 
     const parsed = stored as Record<string, any>
     // デフォルト値とマージ（新しい設定項目が追加された場合のため）
+    const weather = { ...DEFAULT_SETTINGS.weather, ...parsed.weather }
+    // 旧版の既定は Tokyo で、選ぶ画面が無かった。設定を一度でも保存した端末に残る Tokyo は、
+    // 本人が選んだ値ではないので未設定に戻す（使いたいときは Tokyo,JP などで入れ直す）
+    if (weather.city === 'Tokyo') weather.city = ''
     return {
       speech: { ...DEFAULT_SETTINGS.speech, ...parsed.speech },
       ui: { ...DEFAULT_SETTINGS.ui, ...parsed.ui },
-      weather: { ...DEFAULT_SETTINGS.weather, ...parsed.weather },
+      weather,
     }
   } catch (error) {
     console.error('Failed to load settings:', error)

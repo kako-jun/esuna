@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { afterEach, test } from 'node:test'
-import { fetchWeather, getWeatherText } from '../src/lib/weather.ts'
+import { fetchWeather, getWeatherSentence, getWeatherText } from '../src/lib/weather.ts'
 
 const realFetch = globalThis.fetch
 afterEach(() => {
@@ -60,4 +60,43 @@ test('取得に失敗したときは例外を投げる(ダミーを返さない)
     throw new Error('offline')
   })
   await assert.rejects(fetchWeather('Tokyo', 'key'))
+}))
+
+const okJson = (body) => () => ({ ok: true, json: async () => body })
+
+test('応答の欠落・形違い・JSON 不正は例外(ダミーや「不明」で埋めない)', quiet(async () => {
+  const { wind, ...noWind } = BODY
+  const { main, ...noMain } = BODY
+  for (const body of [noWind, noMain, { ...BODY, weather: [] }, { ...BODY, weather: [{}] }, { ...BODY, main: { ...BODY.main, temp: '11' } }, { ...BODY, name: undefined }, null]) {
+    mockFetch(okJson(body))
+    await assert.rejects(fetchWeather('Tokyo', 'key'), JSON.stringify(body))
+  }
+  mockFetch(() => ({ ok: true, json: async () => { throw new SyntaxError('bad json') } }))
+  await assert.rejects(fetchWeather('Tokyo', 'key'))
+}))
+
+test('応答が返らないときは、上限の時間で例外にする', quiet(async () => {
+  let aborted = false
+  globalThis.fetch = (_url, init) =>
+    new Promise((_resolve, reject) => {
+      init.signal.addEventListener('abort', () => {
+        aborted = true
+        reject(new DOMException('aborted', 'AbortError'))
+      })
+    })
+  const started = Date.now()
+  await assert.rejects(fetchWeather('Tokyo', 'key', 30))
+  assert.equal(aborted, true)
+  assert.ok(Date.now() - started < 1000)
+}))
+
+test('getWeatherSentence: 天気なしの場合は null（失敗・時間切れ・キー無し・未設定）。成功は文', quiet(async () => {
+  mockFetch(() => ({ ok: false, status: 500, json: async () => ({}) }))
+  assert.equal(await getWeatherSentence('Tokyo', 'key'), null)
+  globalThis.fetch = (_url, init) => new Promise((_r, reject) => init.signal.addEventListener('abort', () => reject(new Error('abort'))))
+  assert.equal(await getWeatherSentence('Tokyo', 'key', 20), null)
+  assert.equal(await getWeatherSentence('Tokyo', undefined), null)
+  assert.equal(await getWeatherSentence('', 'key'), null)
+  mockFetch(okJson(BODY))
+  assert.match(await getWeatherSentence('Tokyo', 'key'), /^Tokyoの天気は曇り/)
 }))

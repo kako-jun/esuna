@@ -205,6 +205,9 @@ describe('範囲外・悪意のある値の拒否（保存されない・今の�
     // カンマ付き(都市,国)と、空(未設定)は通る。設定画面と同じ規則
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: 'Tokyo,JP' } } })).ok, true)
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '' } } })).ok, true)
+    // 設定画面と同じく、前後の空白は除く。空白だけは未設定になる
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '  Tokyo,JP ' } } })).data.settings.weather.city, 'Tokyo,JP')
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '   ' } } })).data.settings.weather.city, '')
   })
   test('data の URL は http/https だけ・ID は形式を見る', () => {
     const fav = (data) => ({ favorites: [{ id: 'f', type: 'podcast', title: 'x', data }] })
