@@ -9,7 +9,7 @@ globalThis.window = {
   speechSynthesis: {
     onvoiceschanged: null,
     getVoices: () => [{ lang: 'ja-JP', name: 'ja' }],
-    speak: (u) => spoken.push({ text: u.text, rate: u.rate, volume: u.volume }),
+    speak: (u) => spoken.push({ text: u.text, rate: u.rate, pitch: u.pitch, volume: u.volume }),
     cancel: () => { cancels++; },
     pause() {}, resume() {}, speaking: false, paused: false,
   },
@@ -135,5 +135,31 @@ describe('SpeechManager の経路選択', () => {
     new SpeechManager(b);
     b.announce('更新があります');
     assert.deepEqual(spoken.map((s) => s.text), ['更新があります']);
+  });
+
+  test('ピッチは、ダウンロードした声が有効な間は標準に固定。保存した値は変えず、使うのをやめると元のピッチに戻る(#119)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'off' });
+    const m = new SpeechManager(b);
+    m.setDefaults({ pitch: 0.7 });
+    m.speak('一');
+    assert.equal(spoken.at(-1).pitch, 0.7);
+    // 準備中・失敗(標準の声で読む)でも、有効な間は標準
+    b.set({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    m.speak('二');
+    assert.equal(spoken.at(-1).text, '二');
+    assert.equal(spoken.at(-1).pitch, 1);
+    b.set({ kind: 'failed', reason: 'error' });
+    m.speak('三');
+    assert.equal(spoken.at(-1).pitch, 1);
+    // ダウンロードした声で再生するときは、ピッチを渡さない(取り込みで 0.5〜2 が入っていても使われない)
+    b.set(READY);
+    m.speak('四', { pitch: 1.5 });
+    assert.equal(b.played.at(-1).o.pitch, undefined);
+    assert.equal(b.played.at(-1).o.rate, 1);
+    // 使うのをやめると、保存していた元のピッチで読む
+    b.set({ kind: 'off' });
+    m.speak('五');
+    assert.equal(spoken.at(-1).pitch, 0.7);
   });
 });

@@ -37,7 +37,7 @@ export const LABELS = {
   },
   // 設定メニューの行き先
   settings: { audio: '音声の設定', caregiver: '介助者メニュー', caregiverOpen: 'を開く' },
-  audioSettings: { speed: '速度設定' },
+  audioSettings: { speed: '速度設定', volume: '音量', pitch: 'ピッチ' },
   // 画面の中の操作
   timerCreate: 'タイマーを作る',
   autoplayTime: '再生時間と開始の画面へ',
@@ -77,8 +77,8 @@ export const SCREEN_MARKERS = {
   help: ['=操作方法'],
   'autoplay-player': ['今の内容と残り時間'],
   settings: ['=音声の設定', '=介助者メニュー'],
-  'audio-settings': ['=速度設定', 'ピッチ'],
-  speed: ['=0.5倍速'],
+  'audio-settings': ['速度設定', 'ピッチ'],
+  speed: ['0.5倍速'],
   'caregiver-confirm': ['=介助者メニューを開く'],
   news: ['はてなブックマーク 人気'],
   'sns-hub': ['Mastodon', 'Bluesky'],

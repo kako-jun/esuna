@@ -60,8 +60,6 @@ export interface PlayerDeps {
 export interface PlayOptions {
   /** 話速の倍率(1 が既定)。lengthScale を割って反映する */
   rate: number
-  /** 音の高さの倍率(1 が既定)。再生の playbackRate に掛け、話速は lengthScale で補正する */
-  pitch: number
   volume: number
 }
 
@@ -168,11 +166,14 @@ export function pauseMsBefore(breakBefore: BreakBefore, rate: number): number {
   return (SYNTH_PARAMS.sentencePauseMs * factor) / clampRate(rate)
 }
 
-/** 話速・高さの倍率から、合成の lengthScale と再生の playbackRate を決める */
-export function playbackParams(options: PlayOptions): { lengthScale: number; playbackRate: number } {
-  const pitch = Math.min(2, Math.max(0.5, options.pitch || 1))
+/**
+ * 話速の倍率から、合成の lengthScale と再生の playbackRate を決める。
+ * ダウンロードした声は、ピッチを標準に固定する(設定の値や取り込んだ値があっても使わない)。
+ * 低・高は聞き取りやすさを落とすため(#119)。再生倍率は常に標準
+ */
+export function playbackParams(options: Pick<PlayOptions, 'rate'>): { lengthScale: number; playbackRate: number } {
   const rate = clampRate(options.rate)
-  const playbackRate = SYNTH_PARAMS.playbackRate * pitch
+  const playbackRate = SYNTH_PARAMS.playbackRate
   // 再生で playbackRate 倍速になる分を、合成の長さで打ち消す(基準は 1.4 倍の長さ)
   const lengthScale = (SYNTH_PARAMS.baseLengthScale / SYNTH_PARAMS.playbackRate) * playbackRate / rate
   return { lengthScale, playbackRate }
