@@ -83,6 +83,26 @@ npm test
 
 Node.js の `--experimental-strip-types` を使うので、22.6 以上が必要（CI は 22）。
 
+#### 実ブラウザ e2e（Playwright）
+`frontend/e2e/` に、本番ビルド（`vite build` の `dist/`）を静的配信して Chromium で踏む e2e がある。dev サーバーは使わない。
+```bash
+cd frontend
+npx playwright install chromium   # 初回のみ
+npm run build                     # dist/ を作る（変更したら毎回）
+npm run e2e                       # 全 suite
+npm run e2e:navigation            # 起動・グリッド操作での画面遷移
+npm run e2e:pwa-update            # PWA 更新（SW を差し替えた版へ更新 → 案内 → reload。初回は再起動しない。録音中・入力中・読み上げ中は待つ）
+npm run e2e:recorder              # フェイクマイクで録音 → 停止 → 保存、停止失敗でもマイクを解放
+```
+- `E2E_ONLY=検査名,…` でその suite 内の検査だけ実行、`E2E_REPORT_DIR=dir` で失敗時のスクリーンショットを保存、`PLAYWRIGHT_CHROMIUM_PATH` で Chromium の実行ファイルを指定できる
+- CI は suite ごとに matrix で並列実行し、失敗時は `e2e-report-<suite>` を artifact に上げる
+- 録音は Chromium の `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`（`e2e/lib.mjs`）でフェイクマイクを使う
+- suite 名の正本は `e2e/suites.mjs`。`package.json` の `e2e:<suite>`・CI の matrix との一致は `test/e2e-suites.test.mjs`（`npm test`）が検査する。suite を足すときは 3 か所を揃える
+- サーバーは OS 任せのポート（`127.0.0.1:0`）で立てるので、別の e2e と並走しても衝突しない。起動・ブラウザ起動の失敗は検査の失敗として記録される
+- 待ち時間は `src/lib/pwa-update.ts` の定数（`OVERLAY_DELAY_MS` / `FALLBACK_RELOAD_MS` / `DEFER_CHECK_INTERVAL_MS`）から導く。`pwa-update.ts` を直接 import するため、e2e は `node --experimental-strip-types` で実行する（`npm run e2e*` は設定済み）
+- **読み上げは e2e では本物を使わない**。Linux の headless では `speechSynthesis.speaking` が固着しうるので、`speaking` は `window.__e2eSpeaking`（既定 false）、`pending` は常に false に固定している。`defer-speaking` は `__e2eSpeaking=true` の間に更新が先送りされ、false に戻すと進むことだけを見る。**読み上げ固着時の上限（`MAX_SPEECH_BUSY_MS`）と、実際の speechSynthesis の観測は e2e の範囲外**で、単体テスト `test/pwa-update.test.mjs` の「5分未満は busy、上限で busy とみなさない、止まればリセット」「コントローラ経由: 固着した読み上げは上限後に進む」「別キー busy 中も読み上げを観測し続け…」が担保する
+- PWA 更新は、テスト用サーバー（`e2e/lib.mjs`）が `/sw.js` の末尾を版ごとに変えて返し、ブラウザに「新しい SW」と見せる
+
 ---
 
 ### バックエンド
@@ -386,7 +406,7 @@ try {
 
 ### 2. プルリクエスト
 1. `main` ブランチにPR作成
-2. CI（frontend は tsc + vite build + npm test、backend は型チェック + npm test）が通ることを確認
+2. CI（frontend は tsc + vite build + npm test、e2e は Playwright の suite 別 matrix、backend は型チェック + npm test）が通ることを確認
 3. マージ → CF Pages に自動デプロイ
 
 ### 3. バックエンドデプロイ

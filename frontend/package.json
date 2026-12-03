@@ -7,7 +7,11 @@
     "dev": "vite",
     "build": "vite build && node --input-type=commonjs -e \"const f=require('fs'),p='dist/sw.js';f.writeFileSync(p,f.readFileSync(p,'utf-8').replace('__BUILD_DATE__',new Date(Date.now()+9*36e5).toISOString().split('T')[0]))\" && node scripts/check-dist-size.mjs",
     "preview": "vite preview",
-    "test": "node --experimental-strip-types --test test/*.test.mjs"
+    "test": "node --experimental-strip-types --test test/*.test.mjs",
+    "e2e": "node e2e/run-all.mjs",
+    "e2e:navigation": "node --experimental-strip-types e2e/navigation.e2e.mjs",
+    "e2e:pwa-update": "node --experimental-strip-types e2e/pwa-update.e2e.mjs",
+    "e2e:recorder": "node --experimental-strip-types e2e/recorder.e2e.mjs"
   },
   "dependencies": {
     "hls.js": "^1.6.16",
@@ -16,6 +20,7 @@
     "solid-js": "^1.9.0"
   },
   "devDependencies": {
+    "playwright": "^1.65.2",
     "typescript": "^5.7.0",
     "vite": "^6.0.0",
     "vite-plugin-solid": "^2.11.0"
