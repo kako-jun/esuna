@@ -9,13 +9,13 @@ const shown = (c) => c.label.replace(/[|\n]/g, '');
 const lines = (c) => c.label.split('\n').length;
 
 describe('音量・ピッチ・速さのいまの値の表示は、設定と一致する(#119)', () => {
-  test('速さ: 0.5〜2.0 倍のどれでも、いまの倍率が「速度設定：値」で出る(1 行。取り込みの 1.25 もそのまま)', () => {
+  test('速さ: 0.5〜2.0 倍のどれでも、いまの倍率が「速度設定／値」で出る(速度設定の下に値。取り込みの 1.25 もそのまま)', () => {
     for (const { rate } of A.SPEED_PRESETS) {
-      assert.equal(shown(A.speedCell(rate)), `速度設定：${rate}倍`);
+      assert.equal(shown(A.speedCell(rate)), `速度設定\u3000${rate}倍`);
       assert.equal(lines(A.speedCell(rate)), 1);
       assert.ok(A.speedCell(rate).spoken.includes(`${rate}倍`), `${rate}`);
     }
-    assert.equal(shown(A.speedCell(1.25)), '速度設定：1.25倍');
+    assert.equal(shown(A.speedCell(1.25)), '速度設定\u30001.25倍');
   });
 
   test('速度設定の画面: いまの倍速にだけ「いま」が付く(色に頼らない)', () => {
@@ -59,9 +59,9 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
 
   test('ダウンロードした声: ピッチの設定は出さず、標準に固定の案内を文字と声で出す', () => {
     assert.equal(A.PITCH_FIXED_NOTICE, 'ダウンロードした声では、ピッチは標準に固定されます');
-    assert.equal(A.pitchFixedCell().label, 'ピッチ：\n標準固定');
+    assert.equal(A.pitchFixedCell().label, 'ピッチ：\n標準\n固定');
     const fixed = A.nextValuesCell(1, 0.7, true);
-    assert.ok(shown(fixed).includes('ダウンロード声はピッチ標準固定'));
+    assert.ok(shown(fixed).includes('この声はピッチは標準固定'));
     assert.ok(!shown(fixed).includes('ピッチを押すと'));
     assert.ok(shown(fixed).includes('音量を押すと小'));
     // 声では、決めた文の全文を読む
@@ -81,10 +81,10 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
 });
 
 describe('ダウンロードした声の状態の監視(App の配線)', () => {
-  const make = (pitch, initialEnabled = false) => {
+  const make = (pitch, initialKind = 'off') => {
     const log = { announced: 0, enabled: [] };
     const w = A.createBuiltinWatcher({
-      initialEnabled,
+      initialKind,
       getPitch: () => pitch,
       setEnabled: (e) => log.enabled.push(e),
       announce: () => { log.announced++; },
@@ -106,33 +106,32 @@ describe('ダウンロードした声の状態の監視(App の配線)', () => {
     w.onState('fetching');
     w.onState('ready');
     assert.equal(log.announced, 1);
-    // やめて、もう一度有効にすれば、また 1 回
     w.onState('off');
     w.onState('fetching');
     assert.equal(log.announced, 2);
+  });
+  test('復元が失敗したあとに有効にし直す(failed→fetching)と鳴る', () => {
+    const { w, log } = make(0.7);
+    w.onState('loading');
+    w.onState('failed');
+    w.finishRestore();
+    assert.equal(log.announced, 0);
+    w.onState('fetching');
+    assert.equal(log.announced, 1);
+  });
+  test('失敗から自動で準備し直す(failed→loading)・準備完了後の失敗では鳴らさない', () => {
+    const { w, log } = make(0.7);
+    w.finishRestore();
+    w.onState('failed');
+    w.onState('loading');
+    w.onState('ready');
+    w.onState('failed');
+    assert.equal(log.announced, 0);
   });
   test('保存ピッチが標準なら、有効にしても鳴らさない', () => {
     const { w, log } = make(1);
     w.finishRestore();
     w.onState('fetching');
     assert.equal(log.announced, 0);
-  });
-});
-
-describe('ピッチ固定の通知を鳴らす条件', () => {
-  test('有効にする操作で、保存ピッチが標準以外のときだけ 1 回鳴る', () => {
-    assert.equal(A.shouldAnnouncePitchFixed(false, false, true, 0.7), true);
-    assert.equal(A.shouldAnnouncePitchFixed(false, false, true, 1.5), true);
-  });
-  test('起動時の復元(restoring)では鳴らさない', () => {
-    assert.equal(A.shouldAnnouncePitchFixed(true, false, true, 0.7), false);
-  });
-  test('保存ピッチが標準なら鳴らさない', () => {
-    assert.equal(A.shouldAnnouncePitchFixed(false, false, true, 1), false);
-  });
-  test('すでに有効・無効にしたときは鳴らさない(2 回目以降の遷移を含む)', () => {
-    assert.equal(A.shouldAnnouncePitchFixed(false, true, true, 0.7), false);
-    assert.equal(A.shouldAnnouncePitchFixed(false, true, false, 0.7), false);
-    assert.equal(A.shouldAnnouncePitchFixed(false, false, false, 0.7), false);
   });
 });

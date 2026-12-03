@@ -45,7 +45,9 @@ export function rateName(rate: number): string {
  */
 export function speedCell(rate: number): CellText {
   return {
-    label: `速度設定：|${rateName(rate)}`,
+    // 「速度設定」は 4 字で中央のマスの幅いっぱいになる(文字特大)ので「：」は付けない(「：」だけ行頭に残る割れを防ぐ)。
+    // 全角の空白で区切る: 幅があれば 1 行(横向きの低いマスに収まる)、なければ空白で 2 行に分かれる
+    label: `速度設定\u3000${rateName(rate)}`,
     spoken: `速度設定、いまは${rateName(rate)}`,
   }
 }
@@ -94,7 +96,7 @@ export function pitchCell(pitch: number): CellText {
 /** ダウンロードした声が有効なときの、ピッチのマス(設定は出さず、標準に固定) */
 export function pitchFixedCell(): CellText {
   return {
-    label: 'ピッチ：\n標準固定',
+    label: 'ピッチ：\n標準\n固定',
     spoken: 'ピッチは標準に固定されています',
   }
 }
@@ -106,45 +108,51 @@ export function pitchFixedCell(): CellText {
 export function nextValuesCell(volume: number, pitch: number, fixed: boolean): CellText {
   const nextVol = volumeName(nextVolume(volume))
   const nextVolSpoken = volumeName(nextVolume(volume), true)
-  const volLine = `音量を|押すと${nextVol}`
+  const volLine = `音量を|押すと|${nextVol}`
   const volSpoken = `音量を押すと${nextVolSpoken}になります`
   if (fixed) {
     return {
-      label: `ダウンロード声は\nピッチ|標準固定\n${volLine}`,
+      label: `この声は|ピッチは\n標準固定\n${volLine}`,
       spoken: `${PITCH_FIXED_NOTICE}。${volSpoken}`,
     }
   }
   const nextP = nextPitch(pitch).name
   return {
-    label: `${volLine}\nピッチを|押すと${nextP}`,
+    label: `${volLine}\nピッチを|押すと|${nextP}`,
     spoken: `${volSpoken}。ピッチを押すと${nextP}になります`,
   }
 }
 
-/** 文字を足す側が使う: 声で伝える、ダウンロードした声が有効になったときの案内を鳴らすか。起動時の復元では鳴らさず、有効化の操作のとき、保存ピッチが標準以外のときだけ */
-export function shouldAnnouncePitchFixed(restoring: boolean, wasEnabled: boolean, nowEnabled: boolean, pitch: number): boolean {
-  return !restoring && !wasEnabled && nowEnabled && !same(pitch, 1)
+/**
+ * ダウンロードした声を使う操作が始まったときだけ、ピッチ固定の案内を鳴らすか。
+ * 使っていない・失敗から、ダウンロード中・準備中に入ったとき(ユーザーの有効化の操作)で、保存ピッチが標準以外のとき。
+ * 起動時の復元では鳴らさない。復元が失敗したあとの再有効化(失敗→ダウンロード中)では鳴らす
+ */
+export function shouldAnnouncePitchFixed(restoring: boolean, prevKind: string, nextKind: string, pitch: number): boolean {
+  if (restoring || same(pitch, 1)) return false
+  const from = prevKind === 'off' || prevKind === 'failed'
+  const to = nextKind === 'fetching' || nextKind === 'loading'
+  return from && to && !(prevKind === 'failed' && nextKind === 'loading')
 }
 
 /**
- * ダウンロードした声の状態の変化を見て、有効かどうかを画面に伝え、有効にする操作のときだけピッチ固定の案内を鳴らす。
+ * ダウンロードした声の状態の変化を見て、有効かどうか(使っていない以外)を画面に伝え、有効にする操作のときだけピッチ固定の案内を鳴らす。
  * 起動時の復元(finishRestore を呼ぶまで)では鳴らさない
  */
 export function createBuiltinWatcher(opts: {
-  initialEnabled: boolean
+  initialKind: string
   getPitch: () => number
   setEnabled: (enabled: boolean) => void
   announce: () => void
 }): { onState: (kind: string) => void; finishRestore: () => void } {
   let restoring = true
-  let enabled = opts.initialEnabled
+  let kind = opts.initialKind
   return {
-    onState(kind) {
-      const now = kind !== 'off'
-      const was = enabled
-      enabled = now
-      opts.setEnabled(now)
-      if (shouldAnnouncePitchFixed(restoring, was, now, opts.getPitch())) opts.announce()
+    onState(next) {
+      const prev = kind
+      kind = next
+      opts.setEnabled(next !== 'off')
+      if (shouldAnnouncePitchFixed(restoring, prev, next, opts.getPitch())) opts.announce()
     },
     finishRestore() {
       restoring = false

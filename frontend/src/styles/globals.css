@@ -166,11 +166,13 @@ body {
   padding: 0;
 }
 
-/* ラベルの下に小さく添える短い文字(GridAction.badge)。ラベルは普通の大きさのまま、行を詰めて高さを増やさない */
+/* ラベルに添える短い文字(GridAction.badge)。幅に余裕があればラベルと同じ行、狭ければ下に小さく折り返す。高さをほとんど増やさない */
 .grid-item-stack {
   display: flex;
-  flex-direction: column;
-  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: baseline;
+  column-gap: 0.3em;
   white-space: inherit;
 }
 .grid-item-badge {

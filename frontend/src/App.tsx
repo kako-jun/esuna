@@ -120,7 +120,7 @@ export default function App() {
     // ダウンロードした声を有効にする操作をしたとき、保存したピッチが標準以外なら、標準に固定したことを声で伝える
     // (保存した値は書き換えない。標準の声に戻すと、元のピッチで読む)。起動時の復元(下の initFromSettings)では鳴らさない
     const watcher = createBuiltinWatcher({
-      initialEnabled: builtinEnabled(),
+      initialKind: getBuiltinVoice().getState().kind,
       getPitch: speechPitch,
       setEnabled: setBuiltinEnabled,
       announce: () => speechManager()?.speak(PITCH_FIXED_NOTICE, { interrupt: false }),
@@ -486,7 +486,7 @@ export default function App() {
       },
       // 中央のマスに、押すと変わる次の値を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。
       // ダウンロードした声が有効なときは、標準に固定の案内も出る。押すと声で読む
-      { ...cell(note), action: () => speechManager()?.speak(note.spoken) },
+      { ...cell(note), fullInGuide: true, action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       {

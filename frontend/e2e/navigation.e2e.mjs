@@ -16,6 +16,7 @@
 // - favorites-edge-cases: 保存に失敗したときラベルを変えない / 保存位置があるのに開き直しても上書きしない / 取得中に戻って別の作品を開いても古い結果が入らない
 // - layout-rules: docs/layout/layout.json を読み、全画面を巡って位置の規則(1=戻る・9=画面案内。段階ごとに有効化)を確かめる
 // - audio-settings-values: 音声の設定の速さ・音量・ピッチと、速度設定の「いま」が、保存した設定と一致して画面に出る(低・標準・高、0.5〜2.0 倍)/次の値は中央に常に出て、押すと回る/ダウンロードした声が有効な間はピッチを出さず標準に固定の案内を出し、保存値は書き換えない/320px・390px で切れない
+// - pitch-fixed-notice: 保存ピッチが低のまま、起動時の復元ではピッチ固定の案内が鳴らず、復元失敗のあと「もう一度ダウンロードする」を押したときだけ 1 回鳴る(App の配線)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
 import { LABELS } from './labels.mjs'
@@ -530,9 +531,12 @@ async function checkWeatherSpeech(chromium) {
 
 const squashText = (s) => (s ?? '').replace(/[\s\u200b]+/g, '')
 
-// 音声の設定の画面で、切れてよいセルの数の上限(main の測定値。決まったら埋める)
-// 文字 16px は縦長・横向きとも 0、24px は main と同じ(320px 幅 2、390px 幅 1、横向き 568 は 0)
-const CLIP_LIMIT = (width, fontPx) => (fontPx === 24 ? { 320: 2, 390: 1, 568: 0 }[width] : 0)
+// 切れてよいセルの数の上限 = この変更の前の main の測定値(音声の設定の画面 / 速度設定の画面。幅 → 文字の大きさ → 数)。
+// 文字 16px はどちらも 0。main を超えたら失敗する(悪化ゼロ)
+const CLIP_LIMITS = {
+  audio: { 320: { 16: 0, 24: 2, 32: 2 }, 390: { 16: 0, 24: 1, 32: 2 }, 568: { 16: 0, 24: 0, 32: 3 } },
+  speed: { 320: { 16: 0, 24: 1, 32: 3 }, 390: { 16: 0, 24: 0, 32: 1 }, 568: { 16: 0, 24: 0, 32: 1 } },
+}
 
 async function checkAudioSettingsValues(chromium) {
   const failures = []
@@ -590,7 +594,7 @@ async function checkAudioSettingsValues(chromium) {
     // 3) 速さ: 0.5〜2.0 倍の表示が設定と一致し、速度設定の画面でいまの倍速にだけ「いま」が出る
     for (const rate of [0.5, 0.7, 1, 1.5, 2]) {
       await openAudio({ rate })
-      await has(`速度設定：${rate}倍`, `速さ ${rate}`)
+      await has(`速度設定${rate}倍`, `速さ ${rate}`)
       await pressLabel(page, LABELS.audioSettings.speed)
       await waitForCell(page, '0.5倍速')
       const t = await texts()
@@ -606,12 +610,12 @@ async function checkAudioSettingsValues(chromium) {
       if (marked.length !== 1 || !marked[0].startsWith('1.5倍速')) failures.push(`1.5倍速を選んだ後の「いま」が移っていない: ${JSON.stringify(t)}`)
       if ((await saved()).rate !== 1.5) failures.push(`選んだ倍速が保存されていない: ${(await saved()).rate}`)
       await activateCell(page, 1)
-      await has('速度設定：1.5倍', '戻った後の速さ')
+      await has('速度設定1.5倍', '戻った後の速さ')
     }
 
     // 4) ダウンロードした声が有効(この dist では端末内に無く、準備に失敗した状態。使っていない以外)の間は、ピッチを出さず標準に固定
     await openAudio({ pitch: 0.7, builtinVoice: 'tsukuyomi-chan' })
-    await has('ダウンロード声はピッチ標準固定', '内蔵の声の案内')
+    await has('この声はピッチは標準固定', '内蔵の声の案内')
     await has('ピッチ：標準固定', '内蔵の声のピッチのマス')
     await lacks('ピッチ：低', '内蔵の声')
     await lacks('ピッチを押すと', '内蔵の声')
@@ -627,24 +631,79 @@ async function checkAudioSettingsValues(chromium) {
     await openAudio({ volume: 0.8, pitch: 1.2, rate: 1.25 })
     await has('音量：80%', '取り込みの音量')
     await has('ピッチ：1.2', '取り込みのピッチ')
-    await has('速度設定：1.25倍', '取り込みの速さ')
+    await has('速度設定1.25倍', '取り込みの速さ')
 
-    // 6) 切れ(セルの scrollWidth/scrollHeight とセルの大きさの比較)。縦長 320・390、横向き 568x320 × 文字 16・24px。
-    //    切れるセルは、基準(この変更の前の main)以下。main の測定は Issue #119 に表で残してある。
-        for (const [width, height] of [[320, 640], [390, 780], [568, 320]]) {
-      for (const fontPx of [16, 24]) {
-        await page.setViewportSize({ width, height })
+    // 6) 切れ(セルの scrollWidth/scrollHeight とセルの大きさの比較)。縦長 320・390、横向き 568x320 × 文字 16・24・32px ×
+    //    音声の設定(低・取り込み・ダウンロードした声)と速度設定(0.5〜2.0 倍)。切れるセルは main 以下
+    const clippedCells = () =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[role="gridcell"]')].filter((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
+      )
+    for (const [width, height] of [[320, 640], [390, 844], [568, 320]]) {
+      await page.setViewportSize({ width, height })
+      for (const fontPx of [16, 24, 32]) {
+        const setFont = async () => {
+          await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px` }, fontPx)
+          await page.waitForTimeout(250)
+        }
         for (const speech of [{ pitch: 0.7, rate: 1.5, volume: 0.5 }, { volume: 0.8, pitch: 1.2, rate: 1.25 }, { pitch: 0.7, builtinVoice: 'tsukuyomi-chan' }]) {
           await openAudio(speech)
-          await page.evaluate((px) => { document.documentElement.style.fontSize = `${px}px` }, fontPx)
-          await page.waitForTimeout(300)
-          const clipped = await page.evaluate(() =>
-            [...document.querySelectorAll('[role="gridcell"]')].filter((c) => c.scrollHeight > c.clientHeight + 1 || c.scrollWidth > c.clientWidth + 1).map((c) => c.textContent),
-          )
-          if (clipped.length > CLIP_LIMIT(width, fontPx)) failures.push(`${width}x${height}・${fontPx}px ${JSON.stringify(speech)}: マスから文字があふれた: ${JSON.stringify(clipped)}`)
+          await setFont()
+          const clipped = await clippedCells()
+          if (clipped.length > CLIP_LIMITS.audio[width][fontPx]) failures.push(`${width}x${height}・${fontPx}px 音声の設定 ${JSON.stringify(speech)}: main より多くのマスが切れた: ${JSON.stringify(clipped)}`)
+        }
+        for (const rate of [0.5, 0.7, 1, 1.5, 2]) {
+          await openAudio({ rate })
+          await pressLabel(page, LABELS.audioSettings.speed)
+          await waitForCell(page, '0.5倍速')
+          await setFont()
+          const clipped = await clippedCells()
+          if (clipped.length > CLIP_LIMITS.speed[width][fontPx]) failures.push(`${width}x${height}・${fontPx}px 速度設定 ${rate}倍: main より多くのマスが切れた: ${JSON.stringify(clipped)}`)
         }
       }
     }
+  } catch (error) {
+    failures.push(`例外: ${error.message}`)
+  } finally {
+    await browser?.close()
+    await stopServer(server)
+  }
+  return failures
+}
+
+// ダウンロードした声の有効化の案内(App の配線)。保存ピッチが低のまま、起動時の復元では鳴らさず、
+// 復元が失敗したあと(この dist には声のデータが無い)にユーザーが「もう一度ダウンロードする」を押したときだけ 1 回鳴る
+async function checkPitchFixedNotice(chromium) {
+  const failures = []
+  let server
+  let browser
+  try {
+    server = await startServer()
+    browser = await launchBrowser(chromium)
+    const page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
+    await page.addInitScript(() => {
+      localStorage.setItem('esuna', JSON.stringify({ settings: { speech: { rate: 1, pitch: 0.7, volume: 1, voice: null, builtinVoice: 'tsukuyomi-chan' } } }))
+      window.__spoken = []
+      const ss = window.speechSynthesis
+      const orig = ss.speak.bind(ss)
+      ss.speak = (u) => {
+        window.__spoken.push(u.text)
+        return orig(u)
+      }
+    })
+    await openApp(page, server.port)
+    await page.waitForFunction(() => window.__spoken.some((t) => t.includes('ようこそ')), null, { timeout: 10000 })
+    await page.waitForTimeout(1500)
+    const notice = () => page.evaluate(() => window.__spoken.filter((t) => t.includes('ピッチは標準に固定されます')).length)
+    if ((await notice()) !== 0) failures.push('起動時の復元で、ピッチ固定の案内が鳴った')
+    // 復元は失敗(声のデータが端末内に無い)。介助者メニューの音声タブで、もう一度ダウンロードする
+    await openCaregiverMenu(page)
+    await page.getByRole('tab', { name: '音声' }).click()
+    await page.getByRole('button', { name: 'もう一度ダウンロードする' }).click()
+    await page.waitForFunction(() => window.__spoken.some((t) => t.includes('ピッチは標準に固定されます')), null, { timeout: 8000 }).catch(() => {})
+    await page.waitForTimeout(500)
+    if ((await notice()) !== 1) failures.push(`有効にする操作のあと、ピッチ固定の案内が 1 回鳴らない: ${await notice()} 回`)
   } catch (error) {
     failures.push(`例外: ${error.message}`)
   } finally {
@@ -1312,6 +1371,7 @@ await runChecks(
     { name: 'weather-region', run: checkWeatherRegion },
     { name: 'weather-speech', run: checkWeatherSpeech },
     { name: 'audio-settings-values', run: checkAudioSettingsValues },
+    { name: 'pitch-fixed-notice', run: checkPitchFixedNotice },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },

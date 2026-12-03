@@ -29,7 +29,9 @@ export interface GridAction {
   spokenLabel?: string;
   /** 画面の折り返し位置を書き手が指定した(wrappedLabel の「|」) */
   authoredBreaks?: boolean;
-  /** ラベルの下に小さく添える短い文字(例: 速度設定のいま選ばれている倍速の「いま」)。色だけに頼らず文字で示し、マスの高さをほとんど増やさない */
+  /** 画面案内で、中央(5)のラベルが長くても省略せず全文を読む(次の値の案内など、省くと伝わらないもの) */
+  fullInGuide?: boolean;
+  /** ラベルに添える短い文字(例: 速度設定のいま選ばれている倍速の「いま」)。色だけに頼らず文字で示し、マスの高さをほとんど増やさない */
   badge?: string;
   action: () => void;
   status?: 'default' | 'unimplemented';
