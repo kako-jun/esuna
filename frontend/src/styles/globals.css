@@ -356,13 +356,18 @@ body {
   display: flex;
   flex: none;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: 12px;
 }
 
+/* 見出しは語の途中で折らない(折るのは caregiverTitle が入れた位置だけ)。
+   「閉じる」と並んで入りきらない幅では、ボタンが見出しの下へ回る */
 .caregiver-header h1 {
   min-width: 0;
   font-size: 1.25rem;
+  word-break: keep-all;
+  line-break: strict;
 }
 
 .caregiver-button,
