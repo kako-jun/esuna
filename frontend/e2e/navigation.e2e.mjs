@@ -173,13 +173,25 @@ async function checkCaregiverTabs(chromium) {
       failures.push(`利用回数・バージョンの見出しが違う: ${facts.map((f) => f.name).join()}`)
     }
     for (const f of facts) {
-      if (f.dds.length !== 1) failures.push(`${f.name}: dd が 1 つでない(${f.dds.length})`)
-      if (f.dds.some((d) => d.isDesc)) failures.push(`${f.name}: 説明文(dd.app-desc)が残っている`)
+      if (f.dds.length !== 1 || f.dds[0].isDesc) failures.push(`${f.name}: dd は値 1 つだけで説明文(app-desc)なしのはず(dd ${f.dds.length} 個)`)
       for (const d of f.dds) {
         if (!d.below) failures.push(`${f.name}: dd が見出しの下に出ていない`)
         if (d.indent < 16) failures.push(`${f.name}: dd のインデントが 16px 未満(${d.indent}px)`)
         if (d.size < 12) failures.push(`${f.name}: dd が 12px 未満(${d.size}px)`)
       }
+    }
+
+    // リンク項目のまとまりと利用回数・バージョンの間は、素の gap より広い(余白 1.5em を上乗せしている)
+    const spacing = await page.evaluate(() => {
+      const lastLi = [...document.querySelectorAll('.app-links > li')].at(-1)
+      const facts = document.querySelector('.app-about-facts')
+      return {
+        distance: facts.getBoundingClientRect().top - lastLi.getBoundingClientRect().bottom,
+        gap: parseFloat(getComputedStyle(document.querySelector('.caregiver-tabpanel')).rowGap),
+      }
+    })
+    if (!(spacing.distance > spacing.gap + 1)) {
+      failures.push(`リンク項目と利用回数の間が素の gap(${spacing.gap}px)より広くない(${spacing.distance}px)`)
     }
   })
 }
