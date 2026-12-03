@@ -736,3 +736,24 @@ body {
   opacity: 0.6;
   cursor: not-allowed;
 }
+
+/* タブ内の操作ボタン(声のダウンロード・クレジットを見る・インストール)は左右中央に置く。
+   幅いっぱいに広がるボタン(.voice-actions 内)は幅いっぱいのまま、文字だけ中央 */
+.caregiver-tabpanel .caregiver-button {
+  align-self: center;
+  text-align: center;
+}
+
+.voice-actions {
+  justify-content: center;
+}
+
+/* 破壊的な操作の「端末内のデータを削除」は、中央の操作ボタンから離して右端に置く */
+.voice-section .voice-delete {
+  align-self: flex-end;
+}
+
+/* 折り返さず横に並ぶ複数ボタンは、中央寄せ(align-self:center)に負けず同じ高さにそろえる */
+.voice-actions .caregiver-button {
+  align-self: stretch;
+}
