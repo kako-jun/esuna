@@ -1,6 +1,6 @@
 import { createSignal } from 'solid-js'
 import { loadSettings, updateSetting } from '../lib/storage'
-import { CITY_ERROR_MESSAGE, CITY_MAX_LENGTH, isValidCity } from '../lib/weather-city'
+import { CITY_ERROR_MESSAGE, CITY_MAX_LENGTH, isValidCity, normalizeCity } from '../lib/weather-city'
 
 const currentText = (city: string) =>
   city === ''
@@ -21,7 +21,7 @@ export default function WeatherSection() {
 
   const save = (event: Event) => {
     event.preventDefault()
-    const value = input().trim().normalize('NFC')
+    const value = normalizeCity(input())
     if (!isValidCity(value)) {
       setError(true)
       setStatus(CITY_ERROR_MESSAGE)
@@ -29,7 +29,7 @@ export default function WeatherSection() {
       inputEl?.focus()
       return
     }
-    updateSetting('weather', { city: value })
+    updateSetting('weather', { city: value, cityChosen: true })
     setCity(value)
     setInput(value)
     setError(false)

@@ -9,7 +9,7 @@
 
 import { pickSubKeys, replaceSubKeys } from './storage-root.ts'
 import type { EsunaStore } from './storage-root.ts'
-import { CITY_MAX_LENGTH, isValidCity } from './weather-city.ts'
+import { CITY_MAX_LENGTH, isValidCity, normalizeCity } from './weather-city.ts'
 
 /** 書き出した JSON であることを示す識別子。他アプリの JSON を取り込まないための印 */
 export const BACKUP_APP = 'esuna'
@@ -149,9 +149,15 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
     take(o, f, 'vibration', bool),
   )
   const weather = sub(v, 'weather', (o, f) =>
-    // 地域の規則は設定画面と同じ（空は未設定）。設定画面は前後の空白を除いて保存するので、
-    // 取り込みも除いてから検査する（空白だけは未設定になる）
-    take(o, f, 'city', (x) => (typeof x === 'string' && isValidCity(x.trim()) ? x.trim() : FAIL)) &&
+    // 地域の規則は設定画面と同じ（空は未設定）。設定画面は前後の空白を除き NFC にそろえて保存するので、
+    // 取り込みも同じ形にしてから検査し、その値を保存する（空白だけは未設定になる）
+    take(o, f, 'city', (x) => {
+      if (typeof x !== 'string') return FAIL
+      const city = normalizeCity(x)
+      return isValidCity(city) ? city : FAIL
+    }) &&
+    // 地域をこの版で選んだ印（storage.ts の移行の説明を参照）。印の無い取り込みデータは旧版のもの
+    take(o, f, 'cityChosen', bool) &&
     take(o, f, 'enabled', bool),
   )
   if (speech === FAIL || ui === FAIL || weather === FAIL) return FAIL

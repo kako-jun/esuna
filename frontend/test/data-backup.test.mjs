@@ -208,6 +208,10 @@ describe('範囲外・悪意のある値の拒否（保存されない・今の�
     // 設定画面と同じく、前後の空白は除く。空白だけは未設定になる
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '  Tokyo,JP ' } } })).data.settings.weather.city, 'Tokyo,JP')
     assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: '   ' } } })).data.settings.weather.city, '')
+    // 分解形のアクセントは NFC にそろえて保存する。見えない文字は拒否
+    assert.equal(backup.parseBackupJson(wrap({ settings: { weather: { city: 'Cafe\u0301' } } })).data.settings.weather.city, 'Caf\u00e9')
+    assertRejectedAndUntouched({ settings: { weather: { city: 'Tokyo\uFE0F' } } })
+    assertRejectedAndUntouched({ settings: { weather: { cityChosen: 'yes' } } })
   })
   test('data の URL は http/https だけ・ID は形式を見る', () => {
     const fav = (data) => ({ favorites: [{ id: 'f', type: 'podcast', title: 'x', data }] })
