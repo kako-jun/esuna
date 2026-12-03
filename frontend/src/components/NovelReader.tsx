@@ -153,6 +153,7 @@ export default function NovelReader(props: NovelReaderProps) {
     if (store.state.novelContent) store.setResumeSectionIndex(store.state.currentSectionIndex)
     store.setNovelContent(null)
     try {
+      // later を通さない: 読み上げではなく取得前の待ちで、離れたあとは直後の stillSelected が結果を捨てる
       await new Promise((resolve) => setTimeout(resolve, 500))
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
       if (!stillSelected(selectedNovel.id)) return

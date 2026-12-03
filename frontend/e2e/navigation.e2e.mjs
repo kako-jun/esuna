@@ -846,6 +846,17 @@ async function checkFavoritesEdgeCases(chromium) {
       }
       throw new Error(`キー ${key} で画面が変わらない`)
     }
+    // 5 番で開き(選ぶ→実行)、中央に本文・エピソードの題名(needle)が出た直後に 1 番で戻る。
+    // 開いたあとの待ちは 150ms だけ。案内の読み上げタイマー(500ms)が動く前に離れる
+    const openAndLeaveQuickly = async (needle) => {
+      await page.keyboard.press('5')
+      await page.waitForTimeout(150)
+      await page.keyboard.press('5')
+      await page.waitForFunction((n) => document.querySelector('[role="gridcell"]:nth-child(5)')?.textContent.includes(n), needle, { timeout: 5000, polling: 'raf' })
+      await page.keyboard.press('1')
+      await page.waitForTimeout(100)
+      await page.keyboard.press('1')
+    }
     const pressUntilCenter = async (key, needle) => {
       for (let i = 0; i < 8; i++) {
         if ((await center()).includes(needle)) return
@@ -970,18 +981,16 @@ async function checkFavoritesEdgeCases(chromium) {
     const stay = await page.evaluate(() => window.__spoken.join('|'))
     if (!stay.includes('開きました') || !stay.includes('丙一の本文')) failures.push(`対照: 離れないのに案内・本文が読み上げられない: ${stay}`)
     await pressUntilCenter('1', 'こころ')
-    // 本番: 開いて内容が出たらすぐ(500ms 以内)戻る
-    await page.evaluate(() => { window.__spoken.length = 0 })
-    await page.keyboard.press('5')
-    await page.waitForTimeout(150)
-    await page.keyboard.press('5')
-    await page.waitForFunction(() => document.querySelector('[role="gridcell"]:nth-child(5)')?.textContent.includes('丙'), null, { timeout: 5000 })
-    await page.keyboard.press('1')
-    await page.waitForTimeout(150)
-    await page.keyboard.press('1')
-    await page.waitForTimeout(3500)
-    const leaked = await page.evaluate(() => window.__spoken.filter((t) => t.includes('開きました') || t.includes('の本文です')))
-    if (leaked.length > 0) failures.push(`離れた画面で読み上げが動いた: ${leaked.join('|')}`)
+    // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
+    await openAndLeaveQuickly('丙')
+    // 本当に読み本文の画面を離れた(一覧に戻った)ことを、画面のラベルで確かめる
+    await waitForCell(page, 'お気に入りに追加', 3000)
+    if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
+    await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
+    await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
+    // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
+    const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
+    if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
 
     // 6) 本文の再取得(6 番)でも、今の区切りを保つ(以前の保存位置が範囲外でも丸めて再開)
     await page.unroute('**/api/novels/content*')
@@ -990,6 +999,19 @@ async function checkFavoritesEdgeCases(chromium) {
       n6++
       if (n6 > 1) await new Promise((r) => setTimeout(r, 800))
       await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk('戊') } })
+    })
+    // 保存のたびに、こころの保存位置を記録する(開いた直後に別の値で上書きされないかを見る)
+    await page.addInitScript(() => {
+      window.__progressWrites = {}
+      const orig = Storage.prototype.setItem
+      Storage.prototype.setItem = function (k, v) {
+        if (k === 'esuna') {
+          try {
+            for (const p of JSON.parse(v).progress ?? []) (window.__progressWrites[p.id] ??= []).push(p.currentIndex)
+          } catch {}
+        }
+        return orig.call(this, k, v)
+      }
     })
     await page.evaluate(() => {
       const st = JSON.parse(localStorage.getItem('esuna') ?? '{}')
@@ -1007,6 +1029,9 @@ async function checkFavoritesEdgeCases(chromium) {
     await page.waitForTimeout(300)
     let st6 = (await store()).progress?.find((p) => p.id === '773_14560')
     if (st6?.currentIndex !== 3) failures.push(`範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(st6)}`)
+    // 保存の経過: 50 のまま・0 への上書きを挟まず、丸めた 3 が書かれる(ここまでに書かれた値が 3 だけ)
+    const writes6 = await page.evaluate(() => window.__progressWrites['773_14560'])
+    if (JSON.stringify(writes6) !== '[3]') failures.push(`開いた直後の保存の経過が [3] でない: ${JSON.stringify(writes6)}`)
     // 2 つ前へ戻って、再取得
     for (let i = 0; i < 8 && !(await center()).includes('戊二'); i++) {
       await page.keyboard.press('2')
@@ -1023,6 +1048,50 @@ async function checkFavoritesEdgeCases(chromium) {
     if (!(await center()).includes('戊二')) failures.push(`再取得で今の区切りが保たれない: ${await center()}`)
     st6 = (await store()).progress?.find((p) => p.id === '773_14560')
     if (st6?.currentIndex !== 1) failures.push(`再取得のあと保存位置が変わった: ${JSON.stringify(st6)}`)
+
+    // 7) Podcast: 取得完了の直後に戻っても、離れた画面で読み上げない
+    const EP = ['壱', '弐', '参', '四'].map((n) => ({ id: `e${n}`, title: `回${n}`, description: `回${n}の説明`, pub_date: '2026-01-01', duration: 600 }))
+    await page.route('**/api/podcasts/episodes*', (route) => route.fulfill({ json: EP }))
+    await page.evaluate(() => localStorage.removeItem('esuna'))
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await activateCell(page, await cellNumber(page, 'Podcast/ラジオ'))
+    await waitForCell(page, 'Podcast')
+    await activateCell(page, await cellNumber(page, 'Podcast'))
+    await waitForCell(page, 'お気に入りに追加')
+    // 対照: 離れなければ、案内が読み上げられる
+    await pressUntilCenterChanges('5')
+    await waitForCell(page, '回壱', 8000)
+    await page.waitForTimeout(3200)
+    const stayP = await page.evaluate(() => window.__spoken.join('|'))
+    if (!stayP.includes('読み込みました')) failures.push(`Podcast 対照: 離れないのに案内が読み上げられない: ${stayP}`)
+    await pressUntilCenterChanges('1')
+    await waitForCell(page, 'お気に入りに追加', 3000)
+    await openAndLeaveQuickly('回')
+    await waitForCell(page, 'お気に入りに追加', 3000)
+    await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
+    await page.waitForTimeout(3500)
+    const afterP = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('読み込みました') || t.includes('エピソード 1') || t.includes('の説明')))
+    if (afterP.length > 0) failures.push(`Podcast: 離れた画面で読み上げが動いた: ${afterP.join('|')}`)
+
+    // 8) Podcast: 範囲外の保存位置(50 で 4 回)は丸めて開き、保存し直す。途中で別の値を書かない
+    await page.evaluate(() => {
+      const pod = { id: 'nhk-news', title: 'NHKラジオニュース', description: 'x', feedUrl: 'https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml', category: 'ニュース' }
+      localStorage.setItem('esuna', JSON.stringify({ progress: [{ id: 'nhk-news', type: 'podcast', title: 'NHKラジオニュース', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: pod }] }))
+    })
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await activateCell(page, await cellNumber(page, '保存/補助'))
+    await waitForCell(page, '続きから')
+    await activateCell(page, await cellNumber(page, '続きから'))
+    await waitForCell(page, '戻る')
+    await pressUntilCenterChanges('5')
+    await waitForCell(page, '回四', 8000)
+    await page.waitForTimeout(300)
+    const stP = (await store()).progress?.find((p) => p.id === 'nhk-news')
+    if (stP?.currentIndex !== 3) failures.push(`Podcast: 範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(stP)}`)
+    const writesP = await page.evaluate(() => window.__progressWrites['nhk-news'])
+    if (JSON.stringify(writesP) !== '[3]') failures.push(`Podcast: 開いた直後の保存の経過が [3] でない: ${JSON.stringify(writesP)}`)
   })
 }
 
