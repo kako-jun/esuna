@@ -43,7 +43,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 | `1`–`9` | Select grid position directly |
 | Arrow keys | Move between positions |
 | `Enter` | Confirm |
-| `Escape` | Stop speech |
+| `Escape` | Stop speech (planned: Escape / gamepad B will mean Back, #104 stage 2) |
 
 ### 9-Grid Layout
 
