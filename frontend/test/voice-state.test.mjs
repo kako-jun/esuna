@@ -10,11 +10,11 @@ describe('読み上げの経路の判定(フォールバック)', () => {
     assert.deepEqual(chooseBackend({ kind: 'off' }, false), { backend: 'standard', announceFallback: false });
   });
 
-  test('準備ができているときだけ内蔵の声', () => {
+  test('準備ができているときだけダウンロードした声', () => {
     assert.deepEqual(chooseBackend({ kind: 'ready' }, false), { backend: 'builtin', announceFallback: false });
   });
 
-  test('取得中・準備中・失敗は標準の声で続け、「標準の声で読んでいます」を 1 回だけ伝える', () => {
+  test('ダウンロード中・準備中・失敗は標準の声で続け、「標準の声で読んでいます」を 1 回だけ伝える', () => {
     for (const state of [
       { kind: 'fetching', doneBytes: 0, totalBytes: 10 },
       { kind: 'loading' },
@@ -31,9 +31,9 @@ describe('読み上げの経路の判定(フォールバック)', () => {
 describe('状態の変化の案内と表示', () => {
   const fetching = { kind: 'fetching', doneBytes: 1, totalBytes: 2 };
   test('取得開始・準備完了・失敗は声で伝え、同じ状態の更新は伝えない', () => {
-    assert.equal(announcementFor({ kind: 'off' }, fetching), '内蔵の声を取得しています');
+    assert.equal(announcementFor({ kind: 'off' }, fetching), '声をダウンロードしています');
     assert.equal(announcementFor(fetching, { ...fetching, doneBytes: 2 }), null);
-    assert.equal(announcementFor({ kind: 'loading' }, { kind: 'ready' }), '内蔵の声の準備ができました');
+    assert.equal(announcementFor({ kind: 'loading' }, { kind: 'ready' }), 'ダウンロードした声の準備ができました');
     assert.match(announcementFor(fetching, { kind: 'failed', reason: 'error' }), /標準の声で読みます/);
     assert.match(announcementFor({ kind: 'off' }, { kind: 'failed', reason: 'missing' }), /見つかりません/);
     assert.equal(announcementFor(fetching, { kind: 'loading' }), null);
@@ -42,7 +42,7 @@ describe('状態の変化の案内と表示', () => {
 
   test('画面の状態表示は短い', () => {
     assert.equal(statusText({ kind: 'off' }), '使っていません');
-    assert.equal(statusText({ kind: 'fetching', doneBytes: 55_000_000, totalBytes: 111_000_000 }), '取得中 49%（55 / 111 MB）');
+    assert.equal(statusText({ kind: 'fetching', doneBytes: 55_000_000, totalBytes: 111_000_000 }), 'ダウンロード中 49%（55 / 111 MB）');
     assert.equal(statusText({ kind: 'ready' }), '使えます');
     assert.equal(statusText({ kind: 'failed', reason: 'unsupported' }), 'この端末では使えません');
     assert.equal(formatBytes(111_000_000), '約 111.0 MB');

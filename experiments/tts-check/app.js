@@ -411,7 +411,7 @@ function buildReport() {
   const e = state.env;
   const L = [];
   const date = new Date().toISOString();
-  L.push(`## Esuna 内蔵読み上げ 実機検証 (${date})`);
+  L.push(`## Esuna ダウンロードした声の読み上げ 実機検証 (${date})`);
   L.push(`UA: ${e.ua}`);
   L.push(`deviceMemory: ${e.deviceMemory ?? "取得不可"}GB / コア数: ${e.cores ?? "?"} / 画面: ${e.viewport}`);
   L.push(`通信: ${e.connection ?? "取得不可"}`);

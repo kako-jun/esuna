@@ -1,6 +1,6 @@
-# tts-check: 内蔵読み上げの実機検証ページ（Issue #78）
+# tts-check: ダウンロードした声の読み上げの実機検証ページ（Issue #78）
 
-Esuna 本体とは無関係の、静的な計測用ページ。Pixel などの手元の端末のブラウザで URL を開いて、内蔵読み上げ（piper-plus + つくよみちゃん）のメモリ・速度・キャッシュを測る。インストール不要。`frontend/` `backend/` のビルドや Cloudflare Pages のデプロイには含まれない。
+Esuna 本体とは無関係の、静的な計測用ページ。Pixel などの手元の端末のブラウザで URL を開いて、ダウンロードした声の読み上げ（piper-plus + つくよみちゃん）のメモリ・速度・キャッシュを測る。インストール不要。`frontend/` `backend/` のビルドや Cloudflare Pages のデプロイには含まれない。
 
 構成は #79 の結論どおり: piper-plus 0.9.1 / ONNX Runtime Web 1.22.0（jsep なし）/ 日本語専用の config（`language_id_map={"ja":0}`, `num_languages=1`）/ pinyin・cmudict を取らない。合成は `lengthScale=1.2473, noiseScale=0.2, noiseW=0.3`、再生は `AudioBufferSourceNode.playbackRate=0.8909`。
 
@@ -28,7 +28,7 @@ Esuna 本体とは無関係の、静的な計測用ページ。Pixel などの�
 
 ```bash
 cd experiments/tts-check
-./setup-assets.sh                    # assets/ に集める（無圧縮で約111.6MB。npm とモデルの取得。git 管理外）
+./setup-assets.sh                    # assets/ に集める（無圧縮で約111.6MB。npm とモデルのダウンロード。git 管理外）
 timeout 3600 python3 serve.py 8765   # 既定は 127.0.0.1 のみ。常駐するので timeout で包み、終わったら止める
 ```
 

@@ -21,7 +21,7 @@ export default function AboutSection() {
   return (
     <div class="caregiver-item caregiver-credits">
       <section aria-labelledby="credits-voice-title">
-        <h2 id="credits-voice-title">内蔵の声のクレジット</h2>
+        <h2 id="credits-voice-title">ダウンロードした声のクレジット</h2>
         <p>{TSUKUYOMI_CREDIT_LEAD}</p>
         <p>
           ■{TSUKUYOMI_CORPUS.label}
@@ -59,7 +59,7 @@ export default function AboutSection() {
 
       <section aria-labelledby="credits-third-title">
         <h2 id="credits-third-title">第三者ライセンス</h2>
-        <p>内蔵の声は、次のソフトウェアを使っています。</p>
+        <p>ダウンロードした声は、次のソフトウェアを使っています。</p>
         <For each={THIRD_PARTY_LICENSES}>
           {(item) => (
             <details class="license-item">

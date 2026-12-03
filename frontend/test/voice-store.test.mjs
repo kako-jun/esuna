@@ -267,7 +267,7 @@ describe('版の切り替えと削除', () => {
     assert.equal(await store.storedBytes(deps), expected);
   });
 
-  test('deleteAll は内蔵の声のキャッシュだけをすべて削除し、他のキャッシュは触らない', async () => {
+  test('deleteAll はダウンロードした声のキャッシュだけをすべて削除し、他のキャッシュは触らない', async () => {
     const caches = makeCaches();
     await caches.open('esuna-2026-12-02');
     await caches.open('esuna-voice-v1');

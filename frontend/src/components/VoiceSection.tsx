@@ -49,17 +49,16 @@ export default function VoiceSection(props: VoiceSectionProps) {
 
   return (
     <div class="caregiver-item voice-section">
-      <h2>内蔵の声</h2>
+      <h2>ダウンロードして使う声</h2>
       <p>
-        ブラウザ標準の声のかわりに、端末の中で作る声（つくよみちゃん）で読み上げます。
-        使うには、最初に下のデータを取得します。通信量にご注意ください。
+        ブラウザ標準の声のかわりに、声のデータ（{formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, VOICE_MANIFEST.voices[0].id)))}）をダウンロードして、端末の中で作る声（つくよみちゃん）で読み上げます。通信量にご注意ください。
       </p>
       <For each={VOICE_MANIFEST.voices}>
         {(entry) => (
           <div class="voice-card">
             <p class="voice-name">{entry.name}</p>
             <p class="voice-size">
-              取得するデータ: {formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}
+              ダウンロードするデータ: {formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}
             </p>
             <p class="voice-credit">{entry.creditLine}</p>
             <p class="voice-credit-note">
@@ -77,7 +76,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
                     class="caregiver-button voice-toggle"
                     onClick={() => void voice.enable(entry.id)}
                   >
-                    もう一度取得する
+                    もう一度ダウンロードする
                   </button>
                 }
               >
@@ -91,12 +90,14 @@ export default function VoiceSection(props: VoiceSectionProps) {
                     else void voice.enable(entry.id)
                   }}
                 >
-                  {enabled() ? '内蔵の声を使わない' : '内蔵の声を使う'}
+                  {enabled()
+                    ? 'ダウンロードした声を使わない'
+                    : `声をダウンロードして使う（${formatBytes(totalBytes(assetsFor(VOICE_MANIFEST, entry.id)))}）`}
                 </button>
               </Show>
               <Show when={kind() === 'failed'}>
                 <button type="button" class="caregiver-button voice-disable" onClick={() => voice.disable()}>
-                  内蔵の声を使わない
+                  ダウンロードした声を使わない
                 </button>
               </Show>
               <Show when={outdated()}>
@@ -108,7 +109,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
                     if (!busy()) void voice.enable(entry.id)
                   }}
                 >
-                  更新を取り直す
+                  更新をダウンロードし直す
                 </button>
               </Show>
             </div>
@@ -120,12 +121,12 @@ export default function VoiceSection(props: VoiceSectionProps) {
       </p>
       <Show when={outdated()}>
         <p class="voice-outdated">
-          更新があります。「更新を取り直す」を押すと取り直します。取り直すまでは、いまの声を使い続けます。
+          更新があります。「更新をダウンロードし直す」を押すと更新します。ダウンロードし直すまでは、いまの声を使い続けます。
         </p>
       </Show>
       <Show when={kind() === 'failed'}>
         <p class="voice-failed">
-          失敗したときは、標準の声で読み上げを続けます。「もう一度取得する」で取り直せます。
+          失敗したときは、標準の声で読み上げを続けます。「もう一度ダウンロードする」で、やり直せます。
         </p>
       </Show>
       <dl class="app-facts">
