@@ -648,7 +648,7 @@ describe('間の持ち越しの境界(#122)', () => {
   test('合成の失敗のあとの新しい読み上げの先頭には、間が入らない(onFailure の中で始めても)', async () => {
     const h = makeHarness();
     await playFirstAndEnd(h, '一。二。');
-    h.player.setHandlers({ onFailure: () => h.player.play(['三。'], OPTS, false) });
+    h.player.setHandlers({ onFailure: () => h.player.play(['三。四。'], OPTS, false) });
     h.setNow(dur(2205) + 0.1);
     h.calls[1].reject(new Error('boom'));
     await waitUntil(() => h.calls[2]);
@@ -657,21 +657,23 @@ describe('間の持ち越しの境界(#122)', () => {
     assert.equal(h.sources[1].when, dur(2205) + 0.1);
   });
 
-  test('AudioContext が使えず失敗したあとの新しい読み上げの先頭には、間が入らない', async () => {
+  test('AudioContext が使えず失敗したあとの新しい読み上げの先頭には、間が入らない(onFailure の中で 2 文積んでも)', async () => {
     const h = makeHarness({ resumeTimeoutMs: 10 });
     await playFirstAndEnd(h, '一。二。');
     const ctx = h.player.deps.getContext();
     const realResume = ctx.resume;
     h.setState('suspended');
     ctx.resume = () => new Promise(() => {});
+    h.player.setHandlers({
+      onFailure: () => {
+        ctx.resume = realResume;
+        h.setState('running');
+        h.setNow(dur(2205) + 0.1);
+        h.player.play(['三。四。'], OPTS, false);
+      },
+    });
     h.calls[1].resolve(2205);
-    await tick(60);
-    assert.equal(h.events.filter((e) => Array.isArray(e)).length, 1, '失敗として渡される');
-    ctx.resume = realResume;
-    h.setState('running');
-    h.setNow(dur(2205) + 0.1);
-    h.player.play(['三。'], OPTS, false);
-    await waitUntil(() => h.calls[2]);
+    await waitUntil(() => h.calls[2], 3000);
     h.calls[2].resolve(2205);
     await waitUntil(() => h.sources[1]);
     assert.equal(h.sources[1].when, dur(2205) + 0.1);
