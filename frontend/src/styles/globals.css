@@ -499,9 +499,12 @@ body {
 /* 見出しより一段インデントした説明文。12px 未満にしない */
 .app-desc,
 .app-about-facts dd {
-  margin-inline-start: 1.5em;
+  margin-inline-start: 1.5rem;
   color: var(--ff-text-dim);
   font-size: max(12px, 0.875rem);
+  word-break: normal;
+  word-break: auto-phrase;
+  line-break: strict;
 }
 
 .app-about-facts dd:not(.app-desc) {
