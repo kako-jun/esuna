@@ -866,232 +866,257 @@ async function checkFavoritesEdgeCases(chromium) {
       throw new Error(`「${needle}」にならない`)
     }
 
-    // 1) 保存に失敗したとき: 6 番のラベルは変わらず、お気に入りは増えない
-    const nCell = await cellNumber(page, '青空文庫')
-    await activateCell(page, nCell)
-    await waitForCell(page, 'お気に入りに追加')
-    await page.evaluate(() => {
-      Storage.prototype.setItem = () => {
-        throw new DOMException('quota', 'QuotaExceededError')
+    // 各段階は名前つきで失敗を積み、あとの段階も続けて実行する(素の待ちの例外で止めない)
+    const step = async (name, run) => {
+      try {
+        await run()
+      } catch (error) {
+        failures.push(`${name}: ${String(error.message).split('\n')[0]}`)
       }
+    }
+
+    // 1) 保存に失敗したとき: 6 番のラベルは変わらず、お気に入りは増えない
+    await step('保存失敗', async () => {
+      const nCell = await cellNumber(page, '青空文庫')
+      await activateCell(page, nCell)
+      await waitForCell(page, 'お気に入りに追加')
+      await page.evaluate(() => {
+        Storage.prototype.setItem = () => {
+          throw new DOMException('quota', 'QuotaExceededError')
+        }
+      })
+      await page.keyboard.press('6')
+      await page.waitForTimeout(400)
+      await page.keyboard.press('6')
+      await page.waitForTimeout(500)
+      if (!(await label6()).includes('お気に入りに追加')) failures.push(`保存失敗なのにラベルが変わった: ${await label6()}`)
+      await page.evaluate(() => {
+        delete Storage.prototype.setItem
+      })
+      if ((await store()).favorites !== undefined) failures.push('保存失敗なのにお気に入りが入った')
     })
-    await page.keyboard.press('6')
-    await page.waitForTimeout(400)
-    await page.keyboard.press('6')
-    await page.waitForTimeout(500)
-    if (!(await label6()).includes('お気に入りに追加')) failures.push(`保存失敗なのにラベルが変わった: ${await label6()}`)
-    await page.evaluate(() => {
-      delete Storage.prototype.setItem
-    })
-    if ((await store()).favorites !== undefined) failures.push('保存失敗なのにお気に入りが入った')
 
     // 2) 保存位置があるとき、開き直しただけでは上書きしない(こころ: 3 つ目で止めて戻り、開き直す)
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    calls = 1 // 以降のモックは即返す
-    await activateCell(page, await cellNumber(page, '青空文庫'))
-    await waitForCell(page, 'お気に入りに追加')
-    await pressUntilCenterChanges('5')
-    await waitForCell(page, '心一', 8000)
-    for (let i = 0; i < 8; i++) {
-      if ((await center()).includes('心三')) break
-      await page.keyboard.press('3')
-      await page.waitForTimeout(400)
-    }
-    if (!(await center()).includes('心三')) failures.push('心三まで進めない')
-    if ((await store()).progress?.[0]?.currentIndex !== 2) failures.push('位置 2 が記録されていない')
-    await pressUntilCenter('1', 'こころ') // 戻る(一覧へ)
-    await pressUntilCenterChanges('5') // 開き直す
-    await waitForCell(page, '心一', 8000)
-    await page.waitForTimeout(500)
-    const again = (await store()).progress?.find((p) => p.id === '773_14560')
-    if (again?.currentIndex !== 2) failures.push(`開き直しただけで保存位置が上書きされた: ${JSON.stringify(again)}`)
+    await step('開き直しで保存位置が残る', async () => {
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      calls = 1 // 以降のモックは即返す
+      await activateCell(page, await cellNumber(page, '青空文庫'))
+      await waitForCell(page, 'お気に入りに追加')
+      await pressUntilCenterChanges('5')
+      await waitForCell(page, '心一', 8000)
+      for (let i = 0; i < 8; i++) {
+        if ((await center()).includes('心三')) break
+        await page.keyboard.press('3')
+        await page.waitForTimeout(400)
+      }
+      if (!(await center()).includes('心三')) failures.push('心三まで進めない')
+      if ((await store()).progress?.[0]?.currentIndex !== 2) failures.push('位置 2 が記録されていない')
+      await pressUntilCenter('1', 'こころ') // 戻る(一覧へ)
+      await pressUntilCenterChanges('5') // 開き直す
+      await waitForCell(page, '心一', 8000)
+      await page.waitForTimeout(500)
+      const again = (await store()).progress?.find((p) => p.id === '773_14560')
+      if (again?.currentIndex !== 2) failures.push(`開き直しただけで保存位置が上書きされた: ${JSON.stringify(again)}`)
+    })
 
     // 3) 取得中に戻って別の作品を開く: 古い結果が入らない
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await page.evaluate(() => localStorage.removeItem('esuna'))
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    calls = 0 // 1 回目を遅らせる
-    await activateCell(page, await cellNumber(page, '青空文庫'))
-    await waitForCell(page, 'お気に入りに追加')
-    await pressUntilCenterChanges('5') // こころを開く(取得中)
-    await waitForCell(page, '取得中', 3000)
-    // すぐ戻る(取得中の画面の中央にも「こころ」が出るので、一覧に戻って「取得中」が消えるまで押す)
-    for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
-      await page.keyboard.press('1')
-      await page.waitForTimeout(400)
-    }
-    if ((await center()).includes('取得中')) failures.push('取得中から戻れない')
-    await pressUntilCenter('3', '人間失格')
-    await pressUntilCenterChanges('5') // 人間失格を開く
-    await waitForCell(page, '失一', 8000)
-    await page.waitForTimeout(3500) // こころの遅い結果が届くのを待つ
-    const c = await center()
-    if (!c.includes('失一')) failures.push(`古い結果で本文が入れ替わった: ${c}`)
-    const ids = ((await store()).progress ?? []).map((p) => p.id)
-    if (ids.includes('773_14560')) failures.push(`取得中に戻った作品の位置が記録された: ${ids}`)
+    await step('取得中の競合(古い結果が新しい画面に入った／新しい結果が入らなかった)', async () => {
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await page.evaluate(() => localStorage.removeItem('esuna'))
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      calls = 0 // 1 回目を遅らせる
+      await activateCell(page, await cellNumber(page, '青空文庫'))
+      await waitForCell(page, 'お気に入りに追加')
+      await pressUntilCenterChanges('5') // こころを開く(取得中)
+      await waitForCell(page, '取得中', 3000)
+      // すぐ戻る(取得中の画面の中央にも「こころ」が出るので、一覧に戻って「取得中」が消えるまで押す)
+      for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
+        await page.keyboard.press('1')
+        await page.waitForTimeout(400)
+      }
+      if ((await center()).includes('取得中')) failures.push('取得中から戻れない')
+      await pressUntilCenter('3', '人間失格')
+      await pressUntilCenterChanges('5') // 人間失格を開く
+      await waitForCell(page, '失一', 8000)
+      await page.waitForTimeout(3500) // こころの遅い結果が届くのを待つ
+      const c = await center()
+      if (!c.includes('失一')) failures.push(`古い結果で本文が入れ替わった: ${c}`)
+      const ids = ((await store()).progress ?? []).map((p) => p.id)
+      if (ids.includes('773_14560')) failures.push(`取得中に戻った作品の位置が記録された: ${ids}`)
+    })
 
     // 4) 同じ作品を開き直す(A→取得中に戻る→A)。1 回目(遅い)ではなく、2 回目の結果だけが入る
-    await page.unroute('**/api/novels/content*')
-    let n4 = 0
-    await page.route('**/api/novels/content*', async (route) => {
-      const mine = ++n4
-      if (mine === 1) await new Promise((r) => setTimeout(r, 2500))
-      await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk(mine === 1 ? '甲' : '乙') } })
+    await step('同じ作品の開き直し', async () => {
+      await page.unroute('**/api/novels/content*')
+      let n4 = 0
+      await page.route('**/api/novels/content*', async (route) => {
+        const mine = ++n4
+        if (mine === 1) await new Promise((r) => setTimeout(r, 2500))
+        await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk(mine === 1 ? '甲' : '乙') } })
+      })
+      await page.evaluate(() => localStorage.removeItem('esuna'))
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await activateCell(page, await cellNumber(page, '青空文庫'))
+      await waitForCell(page, 'お気に入りに追加')
+      await pressUntilCenterChanges('5')
+      await waitForCell(page, '取得中', 3000)
+      for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
+        await page.keyboard.press('1')
+        await page.waitForTimeout(400)
+      }
+      await pressUntilCenterChanges('5') // 同じ作品をもう一度開く
+      await waitForCell(page, '乙一', 8000)
+      await page.waitForTimeout(3000) // 1 回目の遅い結果が届くのを待つ
+      if (!(await center()).includes('乙一')) failures.push(`同じ作品の開き直しで古い結果が入った: ${await center()}`)
     })
-    await page.evaluate(() => localStorage.removeItem('esuna'))
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await activateCell(page, await cellNumber(page, '青空文庫'))
-    await waitForCell(page, 'お気に入りに追加')
-    await pressUntilCenterChanges('5')
-    await waitForCell(page, '取得中', 3000)
-    for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
-      await page.keyboard.press('1')
-      await page.waitForTimeout(400)
-    }
-    await pressUntilCenterChanges('5') // 同じ作品をもう一度開く
-    await waitForCell(page, '乙一', 8000)
-    await page.waitForTimeout(3000) // 1 回目の遅い結果が届くのを待つ
-    if (!(await center()).includes('乙一')) failures.push(`同じ作品の開き直しで古い結果が入った: ${await center()}`)
 
     // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後の案内・2 秒後の本文)
-    await page.unroute('**/api/novels/content*')
-    await page.route('**/api/novels/content*', (route) =>
-      route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk('丙') } }),
-    )
-    await page.addInitScript(() => {
-      window.__spoken = []
-      const orig = window.speechSynthesis.speak.bind(window.speechSynthesis)
-      window.speechSynthesis.speak = (u) => {
-        window.__spoken.push(u.text)
-        return orig(u)
-      }
+    await step('離れた後の読み上げ', async () => {
+      await page.unroute('**/api/novels/content*')
+      await page.route('**/api/novels/content*', (route) =>
+        route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk('丙') } }),
+      )
+      await page.addInitScript(() => {
+        window.__spoken = []
+        const orig = window.speechSynthesis.speak.bind(window.speechSynthesis)
+        window.speechSynthesis.speak = (u) => {
+          window.__spoken.push(u.text)
+          return orig(u)
+        }
+      })
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await activateCell(page, await cellNumber(page, '青空文庫'))
+      await waitForCell(page, 'お気に入りに追加')
+      // 対照: 離れなければ、案内と本文が読み上げられる(スパイが効いている確認)
+      await pressUntilCenterChanges('5')
+      await waitForCell(page, '丙一', 8000)
+      await page.waitForTimeout(3200)
+      const stay = await page.evaluate(() => window.__spoken.join('|'))
+      if (!stay.includes('開きました') || !stay.includes('丙一の本文')) failures.push(`対照: 離れないのに案内・本文が読み上げられない: ${stay}`)
+      await pressUntilCenter('1', 'こころ')
+      // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
+      await openAndLeaveQuickly('丙')
+      // 本当に読み本文の画面を離れた(一覧に戻った)ことを、画面のラベルで確かめる
+      await waitForCell(page, 'お気に入りに追加', 3000)
+      if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
+      await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
+      await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
+      // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
+      const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
+      if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
     })
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await activateCell(page, await cellNumber(page, '青空文庫'))
-    await waitForCell(page, 'お気に入りに追加')
-    // 対照: 離れなければ、案内と本文が読み上げられる(スパイが効いている確認)
-    await pressUntilCenterChanges('5')
-    await waitForCell(page, '丙一', 8000)
-    await page.waitForTimeout(3200)
-    const stay = await page.evaluate(() => window.__spoken.join('|'))
-    if (!stay.includes('開きました') || !stay.includes('丙一の本文')) failures.push(`対照: 離れないのに案内・本文が読み上げられない: ${stay}`)
-    await pressUntilCenter('1', 'こころ')
-    // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
-    await openAndLeaveQuickly('丙')
-    // 本当に読み本文の画面を離れた(一覧に戻った)ことを、画面のラベルで確かめる
-    await waitForCell(page, 'お気に入りに追加', 3000)
-    if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
-    await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
-    await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
-    // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
-    const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
-    if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
 
     // 6) 本文の再取得(6 番)でも、今の区切りを保つ(以前の保存位置が範囲外でも丸めて再開)
-    await page.unroute('**/api/novels/content*')
-    let n6 = 0
-    await page.route('**/api/novels/content*', async (route) => {
-      n6++
-      if (n6 > 1) await new Promise((r) => setTimeout(r, 800))
-      await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk('戊') } })
-    })
-    // 保存のたびに、こころの保存位置を記録する(開いた直後に別の値で上書きされないかを見る)
-    await page.addInitScript(() => {
-      window.__progressWrites = {}
-      const orig = Storage.prototype.setItem
-      Storage.prototype.setItem = function (k, v) {
-        if (k === 'esuna') {
-          try {
-            for (const p of JSON.parse(v).progress ?? []) (window.__progressWrites[p.id] ??= []).push(p.currentIndex)
-          } catch {}
+    await step('範囲外の保存位置と再取得', async () => {
+      await page.unroute('**/api/novels/content*')
+      let n6 = 0
+      await page.route('**/api/novels/content*', async (route) => {
+        n6++
+        if (n6 > 1) await new Promise((r) => setTimeout(r, 800))
+        await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk('戊') } })
+      })
+      // 保存のたびに、こころの保存位置を記録する(開いた直後に別の値で上書きされないかを見る)
+      await page.addInitScript(() => {
+        window.__progressWrites = {}
+        const orig = Storage.prototype.setItem
+        Storage.prototype.setItem = function (k, v) {
+          if (k === 'esuna') {
+            try {
+              for (const p of JSON.parse(v).progress ?? []) (window.__progressWrites[p.id] ??= []).push(p.currentIndex)
+            } catch {}
+          }
+          return orig.call(this, k, v)
         }
-        return orig.call(this, k, v)
+      })
+      await page.evaluate(() => {
+        const st = JSON.parse(localStorage.getItem('esuna') ?? '{}')
+        st.progress = [{ id: '773_14560', type: 'novel', title: 'こころ', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: { id: '773_14560', title: 'こころ', author: '夏目漱石', authorId: '000148', fileId: '773_14560', url: 'https://www.aozora.gr.jp/cards/000148/files/773_14560.html' } }]
+        localStorage.setItem('esuna', JSON.stringify(st))
+      })
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await activateCell(page, await cellNumber(page, '保存/補助'))
+      await waitForCell(page, '続きから')
+      await activateCell(page, await cellNumber(page, '続きから'))
+      await waitForCell(page, '戻る')
+      await pressUntilCenterChanges('5') // 範囲外の保存位置(50)から開く → 最後の区切りに丸める
+      await waitForCell(page, '戊四', 8000)
+      await page.waitForTimeout(300)
+      let st6 = (await store()).progress?.find((p) => p.id === '773_14560')
+      if (st6?.currentIndex !== 3) failures.push(`範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(st6)}`)
+      // 保存の経過: 50 のまま・0 への上書きを挟まず、丸めた 3 が書かれる(ここまでに書かれた値が 3 だけ)
+      const writes6 = await page.evaluate(() => window.__progressWrites['773_14560'])
+      if (JSON.stringify(writes6) !== '[3]') failures.push(`開いた直後の保存の経過が [3] でない: ${JSON.stringify(writes6)}`)
+      // 2 つ前へ戻って、再取得
+      for (let i = 0; i < 8 && !(await center()).includes('戊二'); i++) {
+        await page.keyboard.press('2')
+        await page.waitForTimeout(400)
       }
+      if (!(await center()).includes('戊二')) failures.push('戊二まで戻れない')
+      for (let i = 0; i < 4 && !(await center()).includes('取得中'); i++) {
+        await page.keyboard.press('6')
+        await page.waitForTimeout(250)
+      }
+      await waitForCell(page, '取得中', 3000)
+      await waitForCell(page, '戊', 8000)
+      await page.waitForTimeout(500)
+      if (!(await center()).includes('戊二')) failures.push(`再取得で今の区切りが保たれない: ${await center()}`)
+      st6 = (await store()).progress?.find((p) => p.id === '773_14560')
+      if (st6?.currentIndex !== 1) failures.push(`再取得のあと保存位置が変わった: ${JSON.stringify(st6)}`)
     })
-    await page.evaluate(() => {
-      const st = JSON.parse(localStorage.getItem('esuna') ?? '{}')
-      st.progress = [{ id: '773_14560', type: 'novel', title: 'こころ', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: { id: '773_14560', title: 'こころ', author: '夏目漱石', authorId: '000148', fileId: '773_14560', url: 'https://www.aozora.gr.jp/cards/000148/files/773_14560.html' } }]
-      localStorage.setItem('esuna', JSON.stringify(st))
-    })
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await activateCell(page, await cellNumber(page, '保存/補助'))
-    await waitForCell(page, '続きから')
-    await activateCell(page, await cellNumber(page, '続きから'))
-    await waitForCell(page, '戻る')
-    await pressUntilCenterChanges('5') // 範囲外の保存位置(50)から開く → 最後の区切りに丸める
-    await waitForCell(page, '戊四', 8000)
-    await page.waitForTimeout(300)
-    let st6 = (await store()).progress?.find((p) => p.id === '773_14560')
-    if (st6?.currentIndex !== 3) failures.push(`範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(st6)}`)
-    // 保存の経過: 50 のまま・0 への上書きを挟まず、丸めた 3 が書かれる(ここまでに書かれた値が 3 だけ)
-    const writes6 = await page.evaluate(() => window.__progressWrites['773_14560'])
-    if (JSON.stringify(writes6) !== '[3]') failures.push(`開いた直後の保存の経過が [3] でない: ${JSON.stringify(writes6)}`)
-    // 2 つ前へ戻って、再取得
-    for (let i = 0; i < 8 && !(await center()).includes('戊二'); i++) {
-      await page.keyboard.press('2')
-      await page.waitForTimeout(400)
-    }
-    if (!(await center()).includes('戊二')) failures.push('戊二まで戻れない')
-    for (let i = 0; i < 4 && !(await center()).includes('取得中'); i++) {
-      await page.keyboard.press('6')
-      await page.waitForTimeout(250)
-    }
-    await waitForCell(page, '取得中', 3000)
-    await waitForCell(page, '戊', 8000)
-    await page.waitForTimeout(500)
-    if (!(await center()).includes('戊二')) failures.push(`再取得で今の区切りが保たれない: ${await center()}`)
-    st6 = (await store()).progress?.find((p) => p.id === '773_14560')
-    if (st6?.currentIndex !== 1) failures.push(`再取得のあと保存位置が変わった: ${JSON.stringify(st6)}`)
 
     // 7) Podcast: 取得完了の直後に戻っても、離れた画面で読み上げない
-    const EP = ['壱', '弐', '参', '四'].map((n) => ({ id: `e${n}`, title: `回${n}`, description: `回${n}の説明`, pub_date: '2026-01-01', duration: 600 }))
-    await page.route('**/api/podcasts/episodes*', (route) => route.fulfill({ json: EP }))
-    await page.evaluate(() => localStorage.removeItem('esuna'))
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await activateCell(page, await cellNumber(page, 'Podcast/ラジオ'))
-    await waitForCell(page, 'Podcast')
-    await activateCell(page, await cellNumber(page, 'Podcast'))
-    await waitForCell(page, 'お気に入りに追加')
-    // 対照: 離れなければ、案内が読み上げられる
-    await pressUntilCenterChanges('5')
-    await waitForCell(page, '回壱', 8000)
-    await page.waitForTimeout(3200)
-    const stayP = await page.evaluate(() => window.__spoken.join('|'))
-    if (!stayP.includes('読み込みました')) failures.push(`Podcast 対照: 離れないのに案内が読み上げられない: ${stayP}`)
-    await pressUntilCenterChanges('1')
-    await waitForCell(page, 'お気に入りに追加', 3000)
-    await openAndLeaveQuickly('回')
-    await waitForCell(page, 'お気に入りに追加', 3000)
-    await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
-    await page.waitForTimeout(3500)
-    const afterP = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('読み込みました') || t.includes('エピソード 1') || t.includes('の説明')))
-    if (afterP.length > 0) failures.push(`Podcast: 離れた画面で読み上げが動いた: ${afterP.join('|')}`)
+    await step('Podcast: 離れた後の読み上げ', async () => {
+      const EP = ['壱', '弐', '参', '四'].map((n) => ({ id: `e${n}`, title: `回${n}`, description: `回${n}の説明`, pub_date: '2026-01-01', duration: 600 }))
+      await page.route('**/api/podcasts/episodes*', (route) => route.fulfill({ json: EP }))
+      await page.evaluate(() => localStorage.removeItem('esuna'))
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await activateCell(page, await cellNumber(page, 'Podcast/ラジオ'))
+      await waitForCell(page, 'Podcast')
+      await activateCell(page, await cellNumber(page, 'Podcast'))
+      await waitForCell(page, 'お気に入りに追加')
+      // 対照: 離れなければ、案内が読み上げられる
+      await pressUntilCenterChanges('5')
+      await waitForCell(page, '回壱', 8000)
+      await page.waitForTimeout(3200)
+      const stayP = await page.evaluate(() => window.__spoken.join('|'))
+      if (!stayP.includes('読み込みました')) failures.push(`Podcast 対照: 離れないのに案内が読み上げられない: ${stayP}`)
+      await pressUntilCenterChanges('1')
+      await waitForCell(page, 'お気に入りに追加', 3000)
+      await openAndLeaveQuickly('回')
+      await waitForCell(page, 'お気に入りに追加', 3000)
+      await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
+      await page.waitForTimeout(3500)
+      const afterP = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('読み込みました') || t.includes('エピソード 1') || t.includes('の説明')))
+      if (afterP.length > 0) failures.push(`Podcast: 離れた画面で読み上げが動いた: ${afterP.join('|')}`)
+    })
 
     // 8) Podcast: 範囲外の保存位置(50 で 4 回)は丸めて開き、保存し直す。途中で別の値を書かない
-    await page.evaluate(() => {
-      const pod = { id: 'nhk-news', title: 'NHKラジオニュース', description: 'x', feedUrl: 'https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml', category: 'ニュース' }
-      localStorage.setItem('esuna', JSON.stringify({ progress: [{ id: 'nhk-news', type: 'podcast', title: 'NHKラジオニュース', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: pod }] }))
+    await step('Podcast: 範囲外の保存位置', async () => {
+      await page.evaluate(() => {
+        const pod = { id: 'nhk-news', title: 'NHKラジオニュース', description: 'x', feedUrl: 'https://www.nhk.or.jp/s-media/news/podcast/list/v1/all.xml', category: 'ニュース' }
+        localStorage.setItem('esuna', JSON.stringify({ progress: [{ id: 'nhk-news', type: 'podcast', title: 'NHKラジオニュース', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: pod }] }))
+      })
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await activateCell(page, await cellNumber(page, '保存/補助'))
+      await waitForCell(page, '続きから')
+      await activateCell(page, await cellNumber(page, '続きから'))
+      await waitForCell(page, '戻る')
+      await pressUntilCenterChanges('5')
+      await waitForCell(page, '回四', 8000)
+      await page.waitForTimeout(300)
+      const stP = (await store()).progress?.find((p) => p.id === 'nhk-news')
+      if (stP?.currentIndex !== 3) failures.push(`Podcast: 範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(stP)}`)
+      const writesP = await page.evaluate(() => window.__progressWrites['nhk-news'])
+      if (JSON.stringify(writesP) !== '[3]') failures.push(`Podcast: 開いた直後の保存の経過が [3] でない: ${JSON.stringify(writesP)}`)
     })
-    await page.reload()
-    await page.waitForSelector('[role="gridcell"]')
-    await activateCell(page, await cellNumber(page, '保存/補助'))
-    await waitForCell(page, '続きから')
-    await activateCell(page, await cellNumber(page, '続きから'))
-    await waitForCell(page, '戻る')
-    await pressUntilCenterChanges('5')
-    await waitForCell(page, '回四', 8000)
-    await page.waitForTimeout(300)
-    const stP = (await store()).progress?.find((p) => p.id === 'nhk-news')
-    if (stP?.currentIndex !== 3) failures.push(`Podcast: 範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(stP)}`)
-    const writesP = await page.evaluate(() => window.__progressWrites['nhk-news'])
-    if (JSON.stringify(writesP) !== '[3]') failures.push(`Podcast: 開いた直後の保存の経過が [3] でない: ${JSON.stringify(writesP)}`)
   })
 }
 
