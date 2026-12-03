@@ -23,7 +23,7 @@ const CONTENT_TYPES = {
  * server.swVersion を増やすと /sw.js の中身が変わる(末尾にコメントを足す)ので、
  * ブラウザには「新しい Service Worker」として見える。listen に失敗したら reject する。
  */
-export function startServer() {
+export function startServer(distDir = DIST_DIR) {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost')
     let pathname
@@ -34,9 +34,9 @@ export function startServer() {
       return
     }
     if (pathname.endsWith('/')) pathname += 'index.html'
-    const filePath = path.resolve(DIST_DIR, `.${path.posix.normalize(`/${pathname}`)}`)
+    const filePath = path.resolve(distDir, `.${path.posix.normalize(`/${pathname}`)}`)
     // dist/ の外(.. など)は配信しない
-    if (filePath !== DIST_DIR && !filePath.startsWith(DIST_DIR + path.sep)) {
+    if (filePath !== distDir && !filePath.startsWith(distDir + path.sep)) {
       res.writeHead(403).end()
       return
     }
@@ -47,7 +47,7 @@ export function startServer() {
         res.writeHead(404).end('not found')
         return
       }
-      target = path.join(DIST_DIR, 'index.html')
+      target = path.join(distDir, 'index.html')
     }
     const headers = {
       'Content-Type': CONTENT_TYPES[path.extname(target)] ?? 'application/octet-stream',

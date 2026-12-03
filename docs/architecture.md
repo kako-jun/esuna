@@ -133,7 +133,8 @@ frontend/src/
     ├── install.ts               # PWA インストールの状態と端末判定
     ├── idle-close.ts            # 無操作で自動的に閉じる時間の管理
     ├── useAutoNavigation.ts     # 自動ナビゲーションフック
-    └── weather.ts               # 天気予報取得
+    ├── weather.ts               # 天気予報取得（API キー無し・地域未設定は null）
+    └── weather-city.ts          # 天気の地域の入力規則（設定画面とデータ取り込みで共通）
 ```
 
 ### コンポーネント設計
@@ -280,7 +281,7 @@ POST /api/log
   "settings": {
     "speech": { "rate": 1.0, "pitch": 1.0, "volume": 1.0, "voice": "Google 日本語", "builtinVoice": null },
     "ui": { "theme": "default", "autoNavigation": false, "speakTimeOnStart": true, "speakWeatherOnStart": true },
-    "weather": { "city": "Tokyo", "enabled": true }
+    "weather": { "city": "", "enabled": true }
   },
   "favorites": [
     { "id": "podcast_1234", "type": "podcast", "title": "Rebuild", "data": {}, "addedAt": "2025-01-01T00:00:00Z" }

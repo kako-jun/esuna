@@ -25,8 +25,10 @@ export interface AppSettings {
   }
   // 天気予報設定
   weather: {
-    city: string // 都市名（例: Tokyo）
+    city: string // 地域（例: Tokyo,JP）。空は未設定で、天気を読み上げない
     enabled: boolean
+    // この版で地域を選んだ（保存した）印。旧版が保存した Tokyo と区別するために使う（loadSettings の移行を参照）
+    cityChosen?: boolean
   }
 }
 
@@ -47,7 +49,7 @@ const DEFAULT_SETTINGS: AppSettings = {
     vibration: true,
   },
   weather: {
-    city: 'Tokyo',
+    city: '',
     enabled: true,
   },
 }
@@ -64,10 +66,25 @@ export const loadSettings = (): AppSettings => {
 
     const parsed = stored as Record<string, any>
     // デフォルト値とマージ（新しい設定項目が追加された場合のため）
+    const weather = { ...DEFAULT_SETTINGS.weather, ...parsed.weather }
+    // 旧版の既定は Tokyo で、選ぶ画面が無かった。設定を一度でも保存した端末には Tokyo が残っている。
+    // 旧版のデータは weather.cityChosen（この版が保存時に付ける印）を持たないので、印が無くて Tokyo
+    // ちょうどのときだけ、本人が選んだ値ではないとして未設定に戻し、印を付けて書き戻す（1 回きり）。
+    // 印は weather の中に置く: 地域と一緒に書き出し・取り込みされ（data-backup が許可する）、
+    // 設定の形が変わらないので他の設定の保存で消えない。印のあるデータの Tokyo は、本人が入れた値として残す
+    if (parsed.weather?.cityChosen !== true && weather.city === 'Tokyo') {
+      weather.city = ''
+      weather.cityChosen = true
+      try {
+        setSubKey('settings', { ...parsed, weather: { ...parsed.weather, city: '', cityChosen: true } } as any)
+      } catch (error) {
+        console.error('Failed to migrate weather city:', error)
+      }
+    }
     return {
       speech: { ...DEFAULT_SETTINGS.speech, ...parsed.speech },
       ui: { ...DEFAULT_SETTINGS.ui, ...parsed.ui },
-      weather: { ...DEFAULT_SETTINGS.weather, ...parsed.weather },
+      weather,
     }
   } catch (error) {
     console.error('Failed to load settings:', error)

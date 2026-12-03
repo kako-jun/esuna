@@ -7,6 +7,7 @@ import DataSection from './DataSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
 import VoiceSection from './VoiceSection'
+import WeatherSection from './WeatherSection'
 import AboutSection from './AboutSection'
 import {
   APP_RELEASE_DATE,
@@ -270,6 +271,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       >
         <Show when={tab() === 'setup'}>
           <InstallSection />
+          <WeatherSection />
         </Show>
         <Show when={tab() === 'voice'}>
           <VoiceSection onShowCredits={() => selectTab('credits')} />

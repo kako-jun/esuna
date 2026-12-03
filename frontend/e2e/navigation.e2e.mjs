@@ -8,6 +8,8 @@
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
+// - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
+// - weather-speech: ダミーキーの別 dist＋天気 API のモックで、取得できたときだけ天気が読まれ、応答なし・時間切れ・不正 JSON・未設定では挨拶と時刻だけが読まれる
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 // - favorites-and-progress: 青空文庫・Podcast の一覧の6番でお気に入りの追加・解除 → 再読み込み後も一覧から開ける / 読み進めた位置が自動記録され「続きから」で再開 / 書き出し→全消去→取り込みで戻る(外部 API はモック。E2E_SHOT_DIR で画面を保存)
 // - favorites-edge-cases: 保存に失敗したときラベルを変えない / 保存位置があるのに開き直しても上書きしない / 取得中に戻って別の作品を開いても古い結果が入らない
@@ -366,6 +368,113 @@ async function checkDataTab(chromium) {
     }
     if (after.apiBaseUrl !== 'https://keep.example.test') failures.push('apiBaseUrl が変わった')
   })
+}
+
+/** 「使用準備」タブの天気の地域: 既定は未設定・不正は保存されない・保存して再読み込みしても残る・空で未設定に戻る */
+async function checkWeatherRegion(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await openCaregiverMenu(page)
+    const status = () => page.locator('#weather-status').textContent()
+    const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}').settings?.weather?.city)
+    if (!(await status())?.includes('設定していません')) failures.push('未設定の案内が出ていない')
+    if ((await page.inputValue('#weather-city')) !== '') failures.push('既定が空欄でない')
+    await page.fill('#weather-city', 'Tokyo&x=1')
+    await page.click('.weather-save')
+    if (!(await status())?.includes('カンマ')) failures.push('不正な地域のエラーが出ていない')
+    if (!(await page.evaluate(() => document.activeElement?.id === 'weather-city'))) failures.push('エラー後に入力欄へフォーカスが戻っていない')
+    if (await saved()) failures.push('不正な地域が保存された')
+    await page.fill('#weather-city', 'Tokyo,JP')
+    await page.click('.weather-save')
+    if (!(await status())?.includes('保存しました')) failures.push('保存の案内が出ていない')
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    if ((await page.inputValue('#weather-city')) !== 'Tokyo,JP') failures.push('再読み込み後に地域が残っていない')
+    await page.fill('#weather-city', '')
+    await page.click('.weather-save')
+    if ((await saved()) !== '') failures.push('空欄で未設定に戻らない')
+    // 新版で Tokyo を入れて保存したら、再読み込みしても Tokyo のまま
+    await page.fill('#weather-city', 'Tokyo')
+    await page.click('.weather-save')
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    if ((await page.inputValue('#weather-city')) !== 'Tokyo') failures.push('新版で保存した Tokyo が再読み込みで消えた')
+    // 旧版の既定だった Tokyo が保存されている端末は、未設定として開く
+    await page.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ settings: { weather: { city: 'Tokyo', enabled: true } } })))
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    if ((await page.inputValue('#weather-city')) !== '') failures.push('旧データの Tokyo が未設定になっていない')
+  })
+}
+
+/**
+ * App.tsx と天気の結線: ダミーの API キーでビルドした別の dist（一時ディレクトリ。リポの dist は触らない）で、
+ * 天気の API をモックし、起動時の読み上げ（speechSynthesis.speak の記録）を見る。
+ * 取得できたときだけ天気が入り、応答なし・遅延（時間切れ）・不正な JSON・未設定では、天気が入らず挨拶と時刻は読まれる
+ */
+async function checkWeatherSpeech(chromium) {
+  const failures = []
+  const fs = await import('node:fs')
+  const os = await import('node:os')
+  const path = await import('node:path')
+  const { spawnSync } = await import('node:child_process')
+  const root = path.resolve(new URL('..', import.meta.url).pathname)
+  const outDir = fs.mkdtempSync(path.join(os.tmpdir(), 'esuna-e2e-weather-'))
+  let server
+  let browser
+  try {
+    const build = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', outDir, '--emptyOutDir'], {
+      cwd: root,
+      env: { ...process.env, VITE_OPENWEATHER_API_KEY: 'dummy-key-for-e2e' },
+      encoding: 'utf8',
+    })
+    if (build.status !== 0) return [`ダミーキーのビルドに失敗: ${build.stderr.slice(-300)}`]
+    server = await startServer(outDir)
+    browser = await launchBrowser(chromium)
+    const ok = JSON.stringify({ name: 'Tokyo', main: { temp: 11.6, temp_max: 14.2, temp_min: 8.1, humidity: 50 }, weather: [{ description: '曇り' }], wind: { speed: 2 } })
+    const cases = [
+      { name: '取得できた', city: 'Tokyo,JP', answer: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: ok }), weather: true },
+      { name: '応答なし', city: 'Hang', answer: () => {}, weather: false },
+      { name: '遅延(時間切れ後)', city: 'Slow', answer: (route) => setTimeout(() => route.fulfill({ status: 200, contentType: 'application/json', body: ok }).catch(() => {}), 5000), weather: false },
+      { name: '不正な JSON', city: 'BadJson', answer: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: '{broken' }), weather: false },
+      { name: '地域が未設定', city: '', answer: (route) => route.fulfill({ status: 200, contentType: 'application/json', body: ok }), weather: false },
+    ]
+    await Promise.all(
+      cases.map(async (c) => {
+        const page = await browser.newPage({ viewport: { width: 390, height: 800 } })
+        try {
+          await page.addInitScript((city) => {
+            localStorage.setItem('esuna', JSON.stringify({ settings: { weather: { city, enabled: true, cityChosen: true } } }))
+            window.__spoken = []
+            const ss = window.speechSynthesis
+            const orig = ss.speak.bind(ss)
+            ss.speak = (u) => {
+              window.__spoken.push(u.text)
+              return orig(u)
+            }
+          }, c.city)
+          await page.route('https://api.openweathermap.org/**', c.answer)
+          await openApp(page, server.port)
+          // 起動 1 秒後に読み上げる。時間切れ(3 秒)を待つ
+          await page.waitForFunction(() => window.__spoken.some((t) => t.includes('ようこそ')), null, { timeout: 10000 })
+          const text = (await page.evaluate(() => window.__spoken)).find((t) => t.includes('ようこそ')) ?? ''
+          if (!/今日は\d+年\d+月\d+日/.test(text) || !/(おはよう|こんにちは|こんばんは)/.test(text)) failures.push(`${c.name}: 挨拶か時刻が読まれていない: ${text.slice(0, 60)}`)
+          if (text.includes('天気は') !== c.weather) failures.push(`${c.name}: 天気の有無が違う(期待 ${c.weather}): ${text.slice(0, 120)}`)
+        } finally {
+          await page.close()
+        }
+      }),
+    )
+  } catch (error) {
+    failures.push(`例外: ${error.message}`)
+  } finally {
+    await browser?.close()
+    await stopServer(server)
+    fs.rmSync(outDir, { recursive: true, force: true })
+  }
+  return failures
 }
 
 async function checkVoiceTabCopy(chromium) {
@@ -822,6 +931,8 @@ await runChecks(
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
     { name: 'caregiver-tab-arrows', run: checkCaregiverTabArrows },
     { name: 'data-tab', run: checkDataTab },
+    { name: 'weather-region', run: checkWeatherRegion },
+    { name: 'weather-speech', run: checkWeatherSpeech },
     { name: 'voice-tab-copy', run: checkVoiceTabCopy },
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },

@@ -757,3 +757,35 @@ body {
 .voice-actions .caregiver-button {
   align-self: stretch;
 }
+
+/* 「使用準備」タブの天気の地域 */
+.weather-section {
+  margin-top: 24px;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.weather-section h2 {
+  font-size: 1.125rem;
+}
+
+.weather-input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 2px solid var(--ff-border);
+  background: var(--ff-panel);
+  color: var(--ff-text);
+  font: inherit;
+}
+
+.weather-status:empty {
+  display: none;
+}
+
+/* 誤りは色を使わず、太い枠で囲んで知らせる（入力欄の下に出て、入力欄へフォーカスも戻る） */
+.weather-status--error {
+  padding: 8px 12px;
+  border: 3px solid var(--ff-border);
+}
