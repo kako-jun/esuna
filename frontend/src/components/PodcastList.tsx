@@ -5,7 +5,7 @@ import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
-import { findFavorite, toggleFavorite } from '../lib/favorites';
+import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites';
 
 interface PodcastListProps {
   speech: SpeechManager;
@@ -80,14 +80,9 @@ export default function PodcastList(props: PodcastListProps) {
         action: () => {
           const podcast = POPULAR_PODCASTS[currentIndex()];
           if (!podcast) return;
-          const added = toggleFavorite({ type: 'podcast', title: podcast.title, description: podcast.category, data: podcast });
+          const result = toggleFavorite({ type: 'podcast', title: podcast.title, description: podcast.category, data: podcast });
           setFavoriteVersion(favoriteVersion() + 1);
-          props.speech.speak(
-            added
-              ? `${podcast.title} をお気に入りに追加しました。保存と補助のお気に入りから開けます`
-              : `${podcast.title} をお気に入りから外しました`,
-            { interrupt: true },
-          );
+          props.speech.speak(toggleSpeech(result, podcast.title), { interrupt: true });
         },
       },
       { ...wrappedLabel('何番目の\n番組'), action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },

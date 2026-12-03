@@ -38,3 +38,13 @@ describe('画面案内', () => {
     assert.equal(buildGridGuide('テスト', actions), 'テストです。5 はコンテンツです。右下は画面案内です。');
   });
 });
+
+describe('画面案内の補足', () => {
+  test('note を渡すと、案内の最後に読む。無ければ今まで通り', () => {
+    const actions = [action({ label: '戻る' })];
+    const plain = buildGridGuide('テスト画面', actions);
+    assert.ok(plain.endsWith('右下は画面案内です。'));
+    const withNote = buildGridGuide('テスト画面', actions, '読んだ位置は自動で記録されます。');
+    assert.equal(withNote, `${plain}読んだ位置は自動で記録されます。`);
+  });
+});

@@ -1,4 +1,4 @@
-import { batch, createEffect, createSignal, onMount } from 'solid-js'
+import { batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { fetchNovelContent } from '../lib/api-client'
 import type { NovelContent } from '../lib/api-client'
@@ -13,7 +13,14 @@ import {
   retryFailureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
-import { saveProgress } from '../lib/progress'
+import {
+  PROGRESS_GUIDE_NOTE,
+  clampResumeIndex,
+  decideProgressSave,
+  getProgress,
+  progressNotice,
+  saveProgress,
+} from '../lib/progress'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -25,13 +32,25 @@ export default function NovelReader(props: NovelReaderProps) {
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
 
-  // 区切りを開く・移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）
+  // 開いた時点の区切り・動かしたか・直近の記録が成功したか。開いただけでは前回の保存位置を上書きしない
+  let baseline = 0
+  let moved = false
+  let lastSaved = true
+
+  // 区切りを移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）。
+  // 保存位置がまだ無いときは、開いた時点で 1 回記録する
   createEffect(() => {
     const novel = store.state.selectedNovel
     const content = store.state.novelContent
     const index = store.state.currentSectionIndex
     if (!novel || !content || content.sections.length === 0) return
-    saveProgress({
+    const decision = decideProgressSave(index, baseline, moved, getProgress('novel', novel.id) !== null)
+    moved = decision.moved
+    if (!decision.save) {
+      lastSaved = true
+      return
+    }
+    lastSaved = saveProgress({
       id: novel.id,
       type: 'novel',
       title: novel.title,
@@ -41,16 +60,23 @@ export default function NovelReader(props: NovelReaderProps) {
     })
   })
 
+  // 取得を始めた作品が、取得が終わった今も選ばれていて、この画面がまだ開いているか。
+  // 画面を離れたあと・別の作品を開いたあとに、古い結果が共有の状態へ入らないようにする
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
+  const stillSelected = (novelId: string) => !disposed && store.state.selectedNovel?.id === novelId
+
   // 本文の取得が終わったあとに、続きから再開する区切りを反映する。反映した番号を返す（なければ null）
   const applyContent = (content: NovelContent): number | null => {
     let resumed: number | null = null
     batch(() => {
-      const resume = store.state.resumeSectionIndex
+      resumed = clampResumeIndex(store.state.resumeSectionIndex, content.sections.length)
+      baseline = resumed ?? 0
+      moved = false
       store.setNovelContent(content)
-      if (resume !== null && content.sections.length > 0) {
-        resumed = Math.min(Math.max(resume, 0), content.sections.length - 1)
-        store.setCurrentSectionIndex(resumed)
-      }
+      if (resumed !== null) store.setCurrentSectionIndex(resumed)
       store.setResumeSectionIndex(null)
     })
     return resumed
@@ -75,15 +101,17 @@ export default function NovelReader(props: NovelReaderProps) {
     setError(null)
     try {
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
+      if (!stillSelected(selectedNovel.id)) return
       const resumed = applyContent(content)
       setTimeout(() => {
         props.speech.speak(
-          `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。読んだ位置は自動で記録され、保存と補助の続きからで再開できます`,
+          `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。${progressNotice(lastSaved)}`,
         )
         setTimeout(() => speakSection(), 2000)
       }, 500)
     } catch (err) {
       console.error('Failed to load novel:', err)
+      if (!stillSelected(selectedNovel.id)) return
       const msg = failureSpeech(
         `${FORMAL_SERVICE_NAMES.aozora} の「${selectedNovel.title}」`,
         '外部サイトへの接続に失敗しました。',
@@ -115,10 +143,12 @@ export default function NovelReader(props: NovelReaderProps) {
     try {
       await new Promise((resolve) => setTimeout(resolve, 500))
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
+      if (!stillSelected(selectedNovel.id)) return
       applyContent(content)
       props.speech.speak('再読み込みしました')
     } catch (err) {
       console.error('Failed to reload novel:', err)
+      if (!stillSelected(selectedNovel.id)) return
       const msg = retryFailureSpeech(FORMAL_SERVICE_NAMES.aozora)
       setError(msg)
       props.speech.speak(msg)
@@ -243,7 +273,7 @@ export default function NovelReader(props: NovelReaderProps) {
           props.speech.stop()
         },
       },
-      createGuideAction('青空文庫本文表示', props.speech, () => actionList),
+      createGuideAction('青空文庫本文表示', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList

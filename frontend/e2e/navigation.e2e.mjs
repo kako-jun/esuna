@@ -10,6 +10,7 @@
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 // - favorites-and-progress: 青空文庫・Podcast の一覧の6番でお気に入りの追加・解除 → 再読み込み後も一覧から開ける / 読み進めた位置が自動記録され「続きから」で再開 / 書き出し→全消去→取り込みで戻る(外部 API はモック。E2E_SHOT_DIR で画面を保存)
+// - favorites-edge-cases: 保存に失敗したときラベルを変えない / 保存位置があるのに開き直しても上書きしない / 取得中に戻って別の作品を開いても古い結果が入らない
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
 import {
@@ -709,6 +710,111 @@ async function checkFavoritesAndProgress(chromium) {
   })
 }
 
+// お気に入り・続きからの境界(#107): 保存に失敗したとき・保存位置があるのに開き直したとき・
+// 取得中に別の作品を開いたとき。外部 API はモックする。
+async function checkFavoritesEdgeCases(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    const mk = (prefix) => ['一', '二', '三', '四'].map((n) => ({ title: `${prefix}${n}`, content: `${prefix}${n}の本文です。` }))
+    let calls = 0
+    await page.route('**/api/novels/content*', async (route) => {
+      const url = new URL(route.request().url())
+      const mine = ++calls
+      // 1 回目(こころ)は遅らせて返す。2 回目(人間失格)は即返す
+      if (mine === 1) await new Promise((r) => setTimeout(r, 2500))
+      const prefix = url.searchParams.get('file_id') === '773_14560' ? '心' : '失'
+      await route.fulfill({ json: { title: 'テスト', author: 'テスト', content: '', sections: mk(prefix) } })
+    })
+    const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
+    const center = async () => ((await cellTexts(page))[4] ?? '').replace(/[\s​]+/g, '')
+    const label6 = async () => ((await cellTexts(page))[5] ?? '').replace(/[\s​]+/g, '')
+    // 1 回ずつ押して、中央の文字が変わるまで待つ(選ぶ→実行の持ち越しに依らない)
+    const pressUntilCenterChanges = async (key) => {
+      const before = await center()
+      for (let i = 0; i < 4; i++) {
+        await page.keyboard.press(key)
+        await page.waitForTimeout(500)
+        if ((await center()) !== before) return
+      }
+      throw new Error(`キー ${key} で画面が変わらない`)
+    }
+    const pressUntilCenter = async (key, needle) => {
+      for (let i = 0; i < 8; i++) {
+        if ((await center()).includes(needle)) return
+        await page.keyboard.press(key)
+        await page.waitForTimeout(400)
+      }
+      throw new Error(`「${needle}」にならない`)
+    }
+
+    // 1) 保存に失敗したとき: 6 番のラベルは変わらず、お気に入りは増えない
+    const nCell = await cellNumber(page, '青空文庫')
+    await activateCell(page, nCell)
+    await waitForCell(page, 'お気に入りに追加')
+    await page.evaluate(() => {
+      Storage.prototype.setItem = () => {
+        throw new DOMException('quota', 'QuotaExceededError')
+      }
+    })
+    await page.keyboard.press('6')
+    await page.waitForTimeout(400)
+    await page.keyboard.press('6')
+    await page.waitForTimeout(500)
+    if (!(await label6()).includes('お気に入りに追加')) failures.push(`保存失敗なのにラベルが変わった: ${await label6()}`)
+    await page.evaluate(() => {
+      delete Storage.prototype.setItem
+    })
+    if ((await store()).favorites !== undefined) failures.push('保存失敗なのにお気に入りが入った')
+
+    // 2) 保存位置があるとき、開き直しただけでは上書きしない(こころ: 3 つ目で止めて戻り、開き直す)
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    calls = 1 // 以降のモックは即返す
+    await activateCell(page, await cellNumber(page, '青空文庫'))
+    await waitForCell(page, 'お気に入りに追加')
+    await pressUntilCenterChanges('5')
+    await waitForCell(page, '心一', 8000)
+    for (let i = 0; i < 8; i++) {
+      if ((await center()).includes('心三')) break
+      await page.keyboard.press('3')
+      await page.waitForTimeout(400)
+    }
+    if (!(await center()).includes('心三')) failures.push('心三まで進めない')
+    if ((await store()).progress?.[0]?.currentIndex !== 2) failures.push('位置 2 が記録されていない')
+    await pressUntilCenter('1', 'こころ') // 戻る(一覧へ)
+    await pressUntilCenterChanges('5') // 開き直す
+    await waitForCell(page, '心一', 8000)
+    await page.waitForTimeout(500)
+    const again = (await store()).progress?.find((p) => p.id === '773_14560')
+    if (again?.currentIndex !== 2) failures.push(`開き直しただけで保存位置が上書きされた: ${JSON.stringify(again)}`)
+
+    // 3) 取得中に戻って別の作品を開く: 古い結果が入らない
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await page.evaluate(() => localStorage.removeItem('esuna'))
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    calls = 0 // 1 回目を遅らせる
+    await activateCell(page, await cellNumber(page, '青空文庫'))
+    await waitForCell(page, 'お気に入りに追加')
+    await pressUntilCenterChanges('5') // こころを開く(取得中)
+    await waitForCell(page, '取得中', 3000)
+    // すぐ戻る(取得中の画面の中央にも「こころ」が出るので、一覧に戻って「取得中」が消えるまで押す)
+    for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
+      await page.keyboard.press('1')
+      await page.waitForTimeout(400)
+    }
+    if ((await center()).includes('取得中')) failures.push('取得中から戻れない')
+    await pressUntilCenter('3', '人間失格')
+    await pressUntilCenterChanges('5') // 人間失格を開く
+    await waitForCell(page, '失一', 8000)
+    await page.waitForTimeout(3500) // こころの遅い結果が届くのを待つ
+    const c = await center()
+    if (!c.includes('失一')) failures.push(`古い結果で本文が入れ替わった: ${c}`)
+    const ids = ((await store()).progress ?? []).map((p) => p.id)
+    if (ids.includes('773_14560')) failures.push(`取得中に戻った作品の位置が記録された: ${ids}`)
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
@@ -721,5 +827,6 @@ await runChecks(
     { name: 'voice-actions-row', run: checkVoiceActionsRow },
     { name: 'install-button-align', run: checkInstallButtonAlign },
     { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
+    { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
   ],
 )

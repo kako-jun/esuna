@@ -19,7 +19,7 @@ export function spokenText(action: Pick<GridAction, 'label' | 'spokenLabel'>): s
   return action.spokenLabel ?? action.label.replace(/\n/g, '、');
 }
 
-export function buildGridGuide(pageName: string, actions: GridAction[]): string {
+export function buildGridGuide(pageName: string, actions: GridAction[], note?: string): string {
   const parts: string[] = [`${pageName}です。`];
 
   for (let index = 0; index < Math.min(actions.length, 8); index += 1) {
@@ -41,6 +41,7 @@ export function buildGridGuide(pageName: string, actions: GridAction[]): string 
   }
 
   parts.push('右下は画面案内です。');
+  if (note) parts.push(note);
   return parts.join('');
 }
 
@@ -48,11 +49,12 @@ export function createGuideAction(
   pageName: string,
   speech: SpeechManager,
   getActions: () => GridAction[],
+  note?: string,
 ): GridAction {
   return {
     ...wrappedLabel('画面\n案内'),
     action: () => {
-      speech.speak(buildGridGuide(pageName, getActions()));
+      speech.speak(buildGridGuide(pageName, getActions(), note));
     },
   };
 }

@@ -5,7 +5,7 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
-import { findFavorite, toggleFavorite } from '../lib/favorites'
+import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites'
 
 interface NovelListProps {
   speech: SpeechManager
@@ -106,19 +106,14 @@ export default function NovelList(props: NovelListProps) {
         action: () => {
           const novel = POPULAR_NOVELS[currentIndex()]
           if (!novel) return
-          const added = toggleFavorite({
+          const result = toggleFavorite({
             type: 'novel',
             title: novel.title,
             description: `${novel.author} 作`,
             data: novel,
           })
           setFavoriteVersion(favoriteVersion() + 1)
-          props.speech.speak(
-            added
-              ? `「${novel.title}」をお気に入りに追加しました。保存と補助のお気に入りから開けます`
-              : `「${novel.title}」をお気に入りから外しました`,
-            { interrupt: true },
-          )
+          props.speech.speak(toggleSpeech(result, novel.title), { interrupt: true })
         },
       },
       {

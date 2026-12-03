@@ -11,7 +11,14 @@ import {
   failureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
-import { saveProgress } from '../lib/progress'
+import {
+  PROGRESS_GUIDE_NOTE,
+  clampResumeIndex,
+  decideProgressSave,
+  getProgress,
+  progressNotice,
+  saveProgress,
+} from '../lib/progress'
 
 interface PodcastPlayerProps {
   speech: SpeechManager
@@ -27,13 +34,33 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   onCleanup(() => { setUpdateBusy('podcast', false) })
   let audioRef: HTMLAudioElement | null = null
 
-  // エピソードを開く・移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）
+  // 開いた時点の回・動かしたか・直近の記録が成功したか。開いただけでは前回の保存位置を上書きしない
+  let baseline = 0
+  let moved = false
+  let lastSaved = true
+
+  // 取得を始めた番組が、取得が終わった今も選ばれているか（別の番組を開いたあとに古い結果が入らないように）。
+  // この画面を離れたあとに届いた結果も入れない
+  let disposed = false
+  onCleanup(() => {
+    disposed = true
+  })
+  const stillSelected = (podcastId: string) => !disposed && store.state.selectedPodcast?.id === podcastId
+
+  // 回を移動するたびに、今の位置を自動で記録する（localStorage への書き込み 1 回だけ）。
+  // 保存位置がまだ無いときは、開いた時点で 1 回記録する
   createEffect(() => {
     const podcast = store.state.selectedPodcast
     const episodes = store.state.podcastEpisodes
     const index = store.state.currentEpisodeIndex
     if (!podcast || episodes.length === 0) return
-    saveProgress({
+    const decision = decideProgressSave(index, baseline, moved, getProgress('podcast', podcast.id) !== null)
+    moved = decision.moved
+    if (!decision.save) {
+      lastSaved = true
+      return
+    }
+    lastSaved = saveProgress({
       id: podcast.id,
       type: 'podcast',
       title: podcast.title,
@@ -66,24 +93,25 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     setError(null)
     try {
       const episodes = await fetchPodcastEpisodes(selectedPodcast.feedUrl, 10)
+      if (!stillSelected(selectedPodcast.id)) return
       let resumed: number | null = null
       batch(() => {
-        const resume = store.state.resumeEpisodeIndex
+        resumed = clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
+        baseline = resumed ?? 0
+        moved = false
         store.setPodcastEpisodes(episodes)
-        if (resume !== null && episodes.length > 0) {
-          resumed = Math.min(Math.max(resume, 0), episodes.length - 1)
-          store.setCurrentEpisodeIndex(resumed)
-        }
+        if (resumed !== null) store.setCurrentEpisodeIndex(resumed)
         store.setResumeEpisodeIndex(null)
       })
       setTimeout(() => {
         props.speech.speak(
-          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから説明します` : '最新のエピソードから説明します'}。見た位置は自動で記録され、保存と補助の続きからで再開できます`,
+          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから説明します` : '最新のエピソードから説明します'}。${progressNotice(lastSaved)}`,
         )
         setTimeout(() => speakEpisode(), 2000)
       }, 500)
     } catch (err) {
       console.error('Failed to load episodes:', err)
+      if (!stillSelected(selectedPodcast.id)) return
       const msg = failureSpeech(
         `${selectedPodcast.title}`,
         '番組によっては外部フィードの取得に失敗します。',
@@ -257,7 +285,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
           props.speech.stop()
         },
       },
-      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList),
+      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList
