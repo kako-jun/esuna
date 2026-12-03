@@ -1,11 +1,11 @@
-// 内蔵の声の資産の取得と端末内の保持(Cache API)。
-// - 有効にしたときだけ取得する。端末内は資産ごと(URL とハッシュ)に持ち、変わった資産だけ取り直す
+// ダウンロードした声の資産のダウンロードと端末内の保持(Cache API)。
+// - 有効にしたときだけダウンロードする。端末内は資産ごと(URL とハッシュ)に持ち、変わった資産だけ取り直す
 //   (URL にバージョンを含むので、版が上がった資産は別の URL になる)
-// - 取得したらサイズと SHA-256 を検証し、通ったものだけ保存する(途中の壊れたものは残さない)
-// - 使っている資産の一覧(スナップショット)を、取得がすべて終わったときに書く。現行のマニフェストの資産が
+// - ダウンロードしたらサイズと SHA-256 を検証し、通ったものだけ保存する(途中の壊れたものは残さない)
+// - 使っている資産の一覧(スナップショット)を、ダウンロードがすべて終わったときに書く。現行のマニフェストの資産が
 //   そろうまで、前のスナップショットの資産を使い続けられる(旧版は新版がそろうまで消さない)
 // - そろってから、使っていない資産(旧版・他の声)を削除する。途中で失敗したときは、続きから取れるように
-//   取得済みの資産を残す(容量の表示には含める)
+//   ダウンロード済みの資産を残す(容量の表示には含める)
 // - DOM やブラウザの API には、渡された依存(deps)経由でだけ触れる。単体テストでは偽物を渡す
 import { assetUrl, assetsFor, findVoice } from './manifest.ts'
 import type { VoiceAsset, VoiceManifest } from './manifest.ts'
@@ -42,10 +42,10 @@ export interface StoreDeps {
 }
 
 export interface DownloadProgress {
-  /** 取得済みのバイト数(検証済みのものを含む) */
+  /** ダウンロード済みのバイト数(検証済みのものを含む) */
   doneBytes: number
   totalBytes: number
-  /** いま取得している資産の path */
+  /** いまダウンロードしている資産の path */
   current: string
 }
 
@@ -57,7 +57,7 @@ export interface Installed {
   configPath: string
 }
 
-/** 端末内の資産の使い道。current はいまのマニフェストどおり、previous は前の版(新版が未取得) */
+/** 端末内の資産の使い道。current はいまのマニフェストどおり、previous は前の版(新版が未ダウンロード) */
 export type Usable =
   | { kind: 'current'; assets: VoiceAsset[]; modelPath: string; configPath: string }
   | { kind: 'previous'; assets: VoiceAsset[]; modelPath: string; configPath: string }
@@ -96,7 +96,7 @@ export async function isComplete(deps: StoreDeps, voiceId: string): Promise<bool
   return hasAll(cache, deps, assetsFor(deps.manifest, voiceId))
 }
 
-/** 端末内で使っている資産の一覧(前回の取得完了時のスナップショット)。無ければ・壊れていれば null */
+/** 端末内で使っている資産の一覧(前回のダウンロード完了時のスナップショット)。無ければ・壊れていれば null */
 export async function readInstalled(deps: StoreDeps): Promise<Installed | null> {
   const cache = await deps.caches.open(CACHE_NAME)
   const hit = await cache.match(snapshotUrl(deps))
@@ -138,7 +138,7 @@ export async function resolveUsable(deps: StoreDeps, voiceId: string): Promise<U
   return null
 }
 
-/** 端末内の資産(取得済みの途中のものを含む)の合計サイズ。容量の表示用 */
+/** 端末内の資産(ダウンロード済みの途中のものを含む)の合計サイズ。容量の表示用 */
 export async function storedBytes(deps: StoreDeps): Promise<number> {
   const names = await deps.caches.keys()
   let sum = 0
@@ -162,7 +162,7 @@ async function downloadOne(
   signal?: AbortSignal,
 ): Promise<ArrayBuffer> {
   const response = await deps.fetch(assetUrl(deps.baseUrl, asset))
-  if (!response.ok) throw new Error(`取得に失敗しました(${response.status}): ${asset.path}`)
+  if (!response.ok) throw new Error(`ダウンロードに失敗しました(${response.status}): ${asset.path}`)
   const chunks: Uint8Array[] = []
   let received = 0
   if (response.body) {
@@ -201,9 +201,9 @@ async function downloadOne(
 }
 
 /**
- * 声を使うのに必要な資産を取得して保存する。すでにそろっている資産(同じ URL・同じハッシュ)は取らない。
+ * 声を使うのに必要な資産をダウンロードして保存する。すでにそろっている資産(同じ URL・同じハッシュ)は取らない。
  * 全部そろったら使っている資産の一覧を書き、使わなくなった資産(旧版・他の声)を削除する。
- * 途中で失敗すると例外を投げる(取得済みの資産は残る。次回は続きから取る。旧版の資産・一覧は触らない)。
+ * 途中で失敗すると例外を投げる(ダウンロード済みの資産は残る。次回は続きから取る。旧版の資産・一覧は触らない)。
  */
 export async function install(
   deps: StoreDeps,
@@ -215,7 +215,7 @@ export async function install(
   if (!voice) throw new Error(`知らない声です: ${voiceId}`)
   const assets = assetsFor(deps.manifest, voiceId)
   const total = assets.reduce((sum, asset) => sum + asset.bytes, 0)
-  // 保持の要求は、取得を始める前に出す(ブラウザが判断する材料は利用の履歴なので、結果は保証されない)
+  // 保持の要求は、ダウンロードを始める前に出す(ブラウザが判断する材料は利用の履歴なので、結果は保証されない)
   let persisted: boolean | null = null
   const requestPersist = async () => {
     if (!deps.persist) return
@@ -277,7 +277,7 @@ export async function prune(deps: StoreDeps, keepVoiceId: string): Promise<void>
   }
 }
 
-/** 端末内の内蔵の声のデータをすべて削除する(取得途中のものも含む) */
+/** 端末内のダウンロードした声のデータをすべて削除する(ダウンロード途中のものも含む) */
 export async function deleteAll(deps: StoreDeps): Promise<void> {
   for (const name of await deps.caches.keys()) {
     if (name.startsWith(CACHE_PREFIX)) await deps.caches.delete(name)

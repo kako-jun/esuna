@@ -89,7 +89,7 @@ describe('BuiltinVoice の状態遷移', () => {
     await v.enable(VOICE);
     assert.deepEqual([...new Set(t.states)], ['fetching', 'loading', 'ready']);
     assert.equal(w.saved.value, VOICE);
-    assert.ok(t.said.includes('内蔵の声の準備ができました'));
+    assert.ok(t.said.includes('ダウンロードした声の準備ができました'));
     assert.equal(w.ctx.resumed, 1, '有効にする操作の中で AudioContext を再開する');
   });
 
@@ -156,7 +156,7 @@ describe('BuiltinVoice の状態遷移', () => {
     w.ctx.resume = async () => { throw new Error('blocked'); };
     assert.doesNotThrow(() => v.prepareAudio());
     await new Promise((r) => setTimeout(r, 0));
-    assert.equal(v.getState().kind, 'ready', 'resume の失敗で内蔵の声は無効にならない');
+    assert.equal(v.getState().kind, 'ready', 'resume の失敗でダウンロードした声は無効にならない');
   });
 
   test('版が上がると、旧版のまま ready(outdated) で使え、有効化し直すと新版に差し替わる', async () => {
@@ -189,9 +189,9 @@ describe('状態の案内(更新)', () => {
     const old = { kind: 'ready', outdated: true, updating: null };
     assert.equal(announcementFor({ kind: 'loading' }, old), UPDATE_NOTICE);
     assert.equal(announcementFor(old, { ...old, updating: { doneBytes: 1, totalBytes: 2 } }), null);
-    assert.equal(announcementFor({ kind: 'loading' }, ok), '内蔵の声の準備ができました');
+    assert.equal(announcementFor({ kind: 'loading' }, ok), 'ダウンロードした声の準備ができました');
     assert.match(statusText(old), /更新があります/);
-    assert.match(statusText({ ...old, updating: { doneBytes: 1, totalBytes: 2 } }), /更新を取得中/);
+    assert.match(statusText({ ...old, updating: { doneBytes: 1, totalBytes: 2 } }), /更新をダウンロード中/);
   });
 });
 

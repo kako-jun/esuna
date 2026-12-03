@@ -1,4 +1,4 @@
-// Esuna 内蔵読み上げ 実機検証ページ（Issue #78）。Esuna 本体には組み込まない独立ページ。
+// Esuna ダウンロードした声の読み上げ 実機検証ページ（Issue #78）。Esuna 本体には組み込まない独立ページ。
 // 構成は #79 の結論: jsep なし ORT 1.22.0 / 日本語専用 config / pinyin・cmudict を取らない。
 
 const BASE = window.__ASSETS; // index.html が決めた資産の置き場所
@@ -411,7 +411,7 @@ function buildReport() {
   const e = state.env;
   const L = [];
   const date = new Date().toISOString();
-  L.push(`## Esuna 内蔵読み上げ 実機検証 (${date})`);
+  L.push(`## Esuna ダウンロードした声の読み上げ 実機検証 (${date})`);
   L.push(`UA: ${e.ua}`);
   L.push(`deviceMemory: ${e.deviceMemory ?? "取得不可"}GB / コア数: ${e.cores ?? "?"} / 画面: ${e.viewport}`);
   L.push(`通信: ${e.connection ?? "取得不可"}`);

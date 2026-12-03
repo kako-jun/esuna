@@ -51,7 +51,7 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.played.length, 0);
   });
 
-  test('ready なら内蔵の声で再生し、操作の中で音声出力を準備する', () => {
+  test('ready ならダウンロードした声で再生し、操作の中で音声出力を準備する', () => {
     reset();
     const b = fakeBuiltin(READY);
     new SpeechManager(b).speak('こんにちは');
@@ -60,7 +60,7 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.prepared, 1);
   });
 
-  test('取得中は標準の声で読み、「標準の声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
+  test('ダウンロード中は標準の声で読み、「標準の声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
     reset();
     const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     const m = new SpeechManager(b);
@@ -72,7 +72,7 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(spoken[0].volume, 0.4);
   });
 
-  test('失敗(取得に失敗)の案内のあと、最初の読み上げで同じことを重ねない', () => {
+  test('失敗(ダウンロードに失敗)の案内のあと、最初の読み上げで同じことを重ねない', () => {
     reset();
     const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     const m = new SpeechManager(b);
@@ -81,7 +81,7 @@ describe('SpeechManager の経路選択', () => {
     assert.deepEqual(spoken.map((s) => s.text), ['一']);
   });
 
-  test('内蔵の声の合成が失敗したら、案内は 1 回に一本化して標準の声で続ける', () => {
+  test('ダウンロードした声の合成が失敗したら、案内は 1 回に一本化して標準の声で続ける', () => {
     reset();
     const b = fakeBuiltin(READY);
     const m = new SpeechManager(b);
@@ -92,7 +92,7 @@ describe('SpeechManager の経路選択', () => {
     assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一']);
   });
 
-  test('出力が使えないだけ(AudioBlockedError)なら、内蔵の声は失敗にせず、案内も付けない', () => {
+  test('出力が使えないだけ(AudioBlockedError)なら、ダウンロードした声は失敗にせず、案内も付けない', () => {
     reset();
     const b = fakeBuiltin(READY);
     const m = new SpeechManager(b);
@@ -118,7 +118,7 @@ describe('SpeechManager の経路選択', () => {
     assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '二']);
   });
 
-  test('標準の声へ回るときは、内蔵の声の読み上げを止める。stop は両方止める', () => {
+  test('標準の声へ回るときは、ダウンロードした声の読み上げを止める。stop は両方止める', () => {
     reset();
     const b = fakeBuiltin({ kind: 'off' });
     const m = new SpeechManager(b);
@@ -129,7 +129,7 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.stopped, before + 1);
   });
 
-  test('内蔵の声が案内する文(更新など)は、標準の声で既定の速度で読む', () => {
+  test('ダウンロードした声が案内する文(更新など)は、標準の声で既定の速度で読む', () => {
     reset();
     const b = fakeBuiltin(READY);
     new SpeechManager(b);

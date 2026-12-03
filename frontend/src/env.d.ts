@@ -12,7 +12,7 @@ interface ImportMeta {
 /** 公開版の最後の変更日(日本時間の YYYY-MM-DD)。vite.config.ts が埋め込む */
 declare const __RELEASE_DATE__: string;
 
-/** 内蔵の声の取得元のベース URL(省略時は https://voice.llll-ll.com)。開発・検証ではローカルの静的サーバーを指す */
+/** ダウンロードする声のダウンロード元のベース URL(省略時は https://voice.llll-ll.com)。開発・検証ではローカルの静的サーバーを指す */
 interface ImportMetaEnv {
   readonly VITE_VOICE_BASE_URL?: string;
 }

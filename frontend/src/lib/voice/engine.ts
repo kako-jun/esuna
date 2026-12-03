@@ -1,4 +1,4 @@
-// 内蔵の声のエンジン本体。onnxruntime-web(非 jsep・WASM CPU 固定・単スレッド)と piper-plus で合成する。
+// ダウンロードした声のエンジン本体。onnxruntime-web(非 jsep・WASM CPU 固定・単スレッド)と piper-plus で合成する。
 // 合成は重くメインスレッドを塞ぐので、専用 Worker(engine-worker.ts)の中でだけ使う。
 // 資産(ONNX Runtime の WASM・辞書入りの音素化 WASM・モデル)は、端末内のキャッシュから渡される。
 import * as ort from 'onnxruntime-web/wasm'

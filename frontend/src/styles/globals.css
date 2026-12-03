@@ -557,7 +557,7 @@ body {
   stroke-width: 11;
 }
 
-/* 内蔵の声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
+/* ダウンロードした声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
 .voice-section h2,
 .caregiver-credits h2,
 .caregiver-credits h3 {
@@ -565,6 +565,8 @@ body {
 }
 
 .voice-card {
+  box-sizing: border-box;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -586,6 +588,19 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+  width: 100%;
+}
+
+/* ボタンは狭幅・大きい文字でも枠からはみ出さず、折り返す。折り返し位置は文言側(voice-copy.ts)で指定する */
+.voice-actions .caregiver-button {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 100%;
+  text-align: center;
+  /* 折り返し位置は文言側で指定済み。収まらない長い語だけ割る(anywhere は途中どこでも折れる候補にしてしまう) */
+  overflow-wrap: break-word;
+  word-break: keep-all;
+  line-break: strict;
 }
 
 .caregiver-credits {

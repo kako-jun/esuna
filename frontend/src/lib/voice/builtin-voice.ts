@@ -1,4 +1,4 @@
-// 内蔵の声(piper-plus + つくよみちゃん)の制御。有効化・取得・エンジンの読み込み・更新・削除と、状態の通知。
+// ダウンロードした声(piper-plus + つくよみちゃん)の制御。有効化・ダウンロード・エンジンの読み込み・更新・削除と、状態の通知。
 // 重いエンジン(engine-client.ts と Worker)は、有効にして端末内の資産がそろってから動的に import する。
 import { loadSettings, updateSetting } from '../storage.ts'
 import { BuiltinPlayer } from './player.ts'
@@ -21,7 +21,7 @@ export interface VoiceEnv {
   saveSetting(voiceId: string | null): void
   createEngine(buffers: EngineBuffers): Promise<Engine>
   getContext(): AudioContextLike
-  /** 取得の排他(別のタブ・画面と同時に 111MB を取らない)。取れなければ null を返し、run は呼ばない */
+  /** ダウンロードの排他(別のタブ・画面と同時に 111MB を取らない)。取れなければ null を返し、run は呼ばない */
   withInstallLock<T>(run: () => Promise<T>): Promise<{ value: T } | null>
 }
 
@@ -83,9 +83,9 @@ export class BuiltinVoice {
   private listeners = new Set<VoiceListener>()
   private engine: Engine | null = null
   private abort: AbortController | null = null
-  /** 内蔵の声を有効にしている声の id(設定と一致) */
+  /** ダウンロードした声を有効にしている声の id(設定と一致) */
   private voiceId: string | null = null
-  /** 取得・読み込みの世代。disable() などで進み、古い処理の結果を捨てる */
+  /** ダウンロード・読み込みの世代。disable() などで進み、古い処理の結果を捨てる */
   private epoch = 0
   /** 合成エンジンが止まって失敗にしたあと、次の操作で再初期化を試せる回数(準備ができるたびに 1 に戻る) */
   private retriesLeft = 0
@@ -103,7 +103,7 @@ export class BuiltinVoice {
     this.player = new BuiltinPlayer({
       synthesize: (text, params, isStale): Promise<SynthesizedAudio> => {
         const engine = this.engine
-        if (!engine) return Promise.reject(new Error('内蔵の声が準備できていません'))
+        if (!engine) return Promise.reject(new Error('ダウンロードした声が準備できていません'))
         return engine.synthesize(text, params, isStale)
       },
       getContext: () => this.env.getContext(),
@@ -153,7 +153,7 @@ export class BuiltinVoice {
     this.prepareAudioNow()
   }
 
-  /** 端末内の資産からエンジンを作り直す(取得はしない) */
+  /** 端末内の資産からエンジンを作り直す(ダウンロードはしない) */
   private async reinit(voiceId: string): Promise<void> {
     const epoch = ++this.epoch
     this.setState({ kind: 'loading' }, true)
@@ -172,7 +172,7 @@ export class BuiltinVoice {
     await this.load(voiceId, epoch, usable, false, true)
   }
 
-  /** 起動時。設定で有効になっていれば、端末内の資産から読み込む(取得はしない) */
+  /** 起動時。設定で有効になっていれば、端末内の資産から読み込む(ダウンロードはしない) */
   async initFromSettings(): Promise<void> {
     const id = this.env.loadSetting()
     if (!id || !findVoice(VOICE_MANIFEST, id)) return
@@ -198,8 +198,8 @@ export class BuiltinVoice {
   }
 
   /**
-   * 内蔵の声を有効にする。端末内に無ければ取得してから読み込む。
-   * すでに使えている(旧版を使っている場合の更新を含む)ときは、新版を取得して差し替える。
+   * ダウンロードした声を有効にする。端末内に無ければダウンロードしてから読み込む。
+   * すでに使えている(旧版を使っている場合の更新を含む)ときは、新版をダウンロードして差し替える。
    */
   async enable(voiceId: string): Promise<void> {
     if (!findVoice(VOICE_MANIFEST, voiceId)) return
@@ -218,7 +218,7 @@ export class BuiltinVoice {
       return
     }
     const total = totalBytes(assetsFor(VOICE_MANIFEST, voiceId))
-    // 前の取得が残っていれば止めてから、新しい取得を始める(2 本の取得を同時に走らせない)
+    // 前のダウンロードが残っていれば止めてから、新しいダウンロードを始める(2 本のダウンロードを同時に走らせない)
     this.abort?.abort()
     this.abort = new AbortController()
     if (updating) {
@@ -245,7 +245,7 @@ export class BuiltinVoice {
       ))
       if (epoch !== this.epoch) return
       if (!locked) {
-        // 別のタブ・画面が取得している。こちらは何も取らず、終わってからやり直してもらう
+        // 別のタブ・画面がダウンロードしている。こちらは何も取らず、終わってからやり直してもらう
         if (updating) {
           this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
           this.announce(BUSY_NOTICE)
@@ -257,7 +257,7 @@ export class BuiltinVoice {
       this.persisted = locked.value.persisted
     } catch (error) {
       if (epoch !== this.epoch) return
-      console.error('内蔵の声の取得に失敗しました', error)
+      console.error('ダウンロードした声のダウンロードに失敗しました', error)
       if (updating) {
         this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
         this.announce(UPDATE_FAILED_NOTICE)
@@ -319,7 +319,7 @@ export class BuiltinVoice {
       this.setState({ kind: 'ready', outdated, updating: null }, !announceReady && !outdated)
     } catch (error) {
       if (epoch !== this.epoch) return
-      console.error('内蔵の声の準備に失敗しました', error)
+      console.error('ダウンロードした声の準備に失敗しました', error)
       if (wasReady) {
         this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
         this.announce(UPDATE_FAILED_NOTICE)
@@ -345,7 +345,7 @@ export class BuiltinVoice {
     this.engine = null
   }
 
-  /** 内蔵の声を使うのをやめる(端末内のデータは残す) */
+  /** ダウンロードした声を使うのをやめる(端末内のデータは残す) */
   disable(): void {
     this.epoch++
     this.abort?.abort()
@@ -366,7 +366,7 @@ export class BuiltinVoice {
     }
   }
 
-  /** 端末内に保存してあるデータの量(バイト)。取得途中のものも含む */
+  /** 端末内に保存してあるデータの量(バイト)。ダウンロード途中のものも含む */
   async storedBytes(): Promise<number> {
     try {
       return await storedBytes(this.env.storeDeps())

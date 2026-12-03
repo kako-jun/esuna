@@ -105,7 +105,7 @@ export default function App() {
     })
     setSpeechVolume(settings.speech.volume)
     setSpeechPitch(settings.speech.pitch)
-    // 内蔵の声を有効にしてあれば、端末内の資産から読み込む(取得は有効にしたときだけ。ここでは取らない)
+    // ダウンロードした声を有効にしてあれば、端末内の資産から読み込む(ダウンロードは有効にしたときだけ。ここでは取らない)
     void getBuiltinVoice().initFromSettings()
 
     store.setAutoNavigation(settings.ui.autoNavigation)

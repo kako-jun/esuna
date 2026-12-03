@@ -2,8 +2,8 @@ import { getBuiltinVoice } from './voice/builtin-voice.ts'
 import type { BuiltinVoice } from './voice/builtin-voice.ts'
 import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state.ts'
 
-// 読み上げ層。既定はブラウザ標準の声。内蔵の声(piper-plus + つくよみちゃん、#82)を有効にして
-// 準備ができているときだけ内蔵の声で読み、それ以外(未取得・取得中・失敗)は標準の声で続ける。
+// 読み上げ層。既定はブラウザ標準の声。ダウンロードした声(piper-plus + つくよみちゃん、#82)を有効にして
+// 準備ができているときだけダウンロードした声で読み、それ以外(未ダウンロード・ダウンロード中・失敗)は標準の声で続ける。
 // 停止・割り込み・連続読み上げ・一時停止・再開・読み上げ中の判定は、どちらの声でも同じ振る舞いにする。
 export class SpeechManager {
   private synthesis: SpeechSynthesis
@@ -17,7 +17,7 @@ export class SpeechManager {
   // Session ID to discard stale onend callbacks after cancel()
   private queueSessionId = 0
   private builtin: BuiltinVoice
-  // 標準の声に落ちていることを、すでに伝えたか(内蔵の声が準備できたらリセットする)
+  // 標準の声に落ちていることを、すでに伝えたか(ダウンロードした声が準備できたらリセットする)
   private fallbackNoticed = false
   // 合成待ちが長いと伝えている間は true(音が出たら標準の声の案内を止める)
   private slowNoticeSpoken = false
@@ -30,8 +30,8 @@ export class SpeechManager {
       this.speakStandard(text, this.defaultRate, this.defaultPitch, this.defaultVolume, false)
     let lastKind = this.builtin.getState().kind
     this.builtin.subscribe((state) => {
-      // 内蔵の声が準備できた・やめた・取得をやり直したときは、次の標準の声への切り替えをまた 1 回伝える
-      // (取得中の進捗の更新では戻さない)
+      // ダウンロードした声が準備できた・やめた・ダウンロードをやり直したときは、次の標準の声への切り替えをまた 1 回伝える
+      // (ダウンロード中の進捗の更新では戻さない)
       if (state.kind !== lastKind && (state.kind === 'ready' || state.kind === 'off' || state.kind === 'fetching')) {
         this.fallbackNoticed = false
       }
@@ -41,7 +41,7 @@ export class SpeechManager {
     })
   }
 
-  /** 内蔵の声が準備できていれば内蔵、そうでなければ標準の声(必要なら「標準の声で読んでいます」を 1 回伝える) */
+  /** ダウンロードした声が準備できていれば builtin、そうでなければ標準の声(必要なら「標準の声で読んでいます」を 1 回伝える) */
   private route(): { builtin: boolean; notice: boolean } {
     const choice = chooseBackend(this.builtin.getState(), this.fallbackNoticed)
     if (choice.announceFallback) this.fallbackNoticed = true
@@ -69,7 +69,7 @@ export class SpeechManager {
         // 合成・再生に失敗したら、その文と残りを標準の声で続ける
         this.slowNoticeSpoken = false
         const blocked = (error as { name?: string } | null)?.name === 'AudioBlockedError'
-        // 出力が使えないだけ(操作の前など)なら、内蔵の声は失敗にせず、次の操作でやり直す
+        // 出力が使えないだけ(操作の前など)なら、ダウンロードした声は失敗にせず、次の操作でやり直す
         const notice = !blocked && !this.fallbackNoticed
         if (!blocked) {
           this.fallbackNoticed = true
@@ -162,14 +162,14 @@ export class SpeechManager {
       interrupt = true
     } = options || {}
 
-    // 内蔵の声の音声出力は、操作の直後の同期処理で作って再開する(合成の完了後では自動再生の制限に掛かる)
+    // ダウンロードした声の音声出力は、操作の直後の同期処理で作って再開する(合成の完了後では自動再生の制限に掛かる)
     this.builtin.prepareAudio()
     const route = this.route()
     if (route.builtin) {
       this.playBuiltin([text], rate, pitch, volume, interrupt)
       return
     }
-    // 標準の声に切り替わる場合、内蔵の声の読み上げが残っていれば止める
+    // 標準の声に切り替わる場合、ダウンロードした声の読み上げが残っていれば止める
     if (interrupt) this.builtin.player.stop()
     if (interrupt) {
       this.synthesis.cancel()
@@ -198,7 +198,7 @@ export class SpeechManager {
   }
 
   stop() {
-    // 内蔵の声は世代番号が進み、合成待ちの結果も再生されない
+    // ダウンロードした声は世代番号が進み、合成待ちの結果も再生されない
     this.slowNoticeSpoken = false
     this.builtin.player.stop()
     this.synthesis.cancel()
