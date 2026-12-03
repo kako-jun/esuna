@@ -6,6 +6,7 @@
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
 // - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは5つ(使用準備/音声/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
+// - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ色(computed style。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
@@ -237,6 +238,7 @@ async function checkAboutFactsColor(chromium) {
             usage: color('.app-usage-count'),
             version: color('.app-version'),
             head: color('.app-about-facts dt'),
+            // 文字サイズは検査しない(値は説明文より大きい 16px のまま据え置き。#120)。確認用に出力するだけ
             descSize: size('.app-desc'),
             valueSize: size('.app-usage-count, .app-version'),
           }
