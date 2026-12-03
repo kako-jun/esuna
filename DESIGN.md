@@ -54,7 +54,7 @@ Settings (7th cell: 表示） switches `ui.theme` between dark and light; `auto`
 
 Light contrast: text on panel ≈ 17.9:1, dim text on panel ≈ 11.4:1, dim text on the sunken surface ≈ 7.1:1 — the same AAA level as dark. Polarity preference varies by eye condition (glare-sensitive users read light-on-dark more easily; users with cloudy lenses often read dark-on-light more easily), which is why the choice belongs to the user, not the app.
 
-Two known limits: once the user presses the 表示 toggle, the choice is stored as an explicit 'light'/'dark' and there is no UI path back to 'auto' (while in 'auto', OS theme changes are followed live); and the PWA manifest colors stay dark navy, because a static manifest cannot follow a runtime setting — installed-app splash screens therefore remain dark even when the light theme is selected.
+Two known limits: once the user presses the 表示 toggle, the choice is stored as an explicit 'light'/'dark' and there is no UI path back to 'auto' (while in 'auto', OS theme changes are followed live); and the PWA manifest cannot follow a runtime setting, so its colors are fixed: the installed-app splash screen is light (`background_color` #f3fbf7, same as libra) while `theme_color` stays dark.
 
 ## 3. Typography Rules
 
