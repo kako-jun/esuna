@@ -179,3 +179,24 @@ export async function reportShot(page, name) {
   fs.mkdirSync(dir, { recursive: true })
   await page.screenshot({ path: path.join(dir, `${name}.png`) }).catch(() => {})
 }
+
+const squash = (s) => (s ?? '').replace(/[\s​]+/g, '')
+
+/** 文字に needle を含むマスの番号(1〜9)。無ければ 0。ラベルは labels.mjs の定数を渡す。 */
+export async function cellNumber(page, needle) {
+  const texts = await page.locator('[role="gridcell"]').allTextContents()
+  return texts.findIndex((t) => squash(t).includes(squash(needle))) + 1
+}
+
+/** ラベルに needle を含むマスを探して「選ぶ→実行」で押す。見つからなければ例外。 */
+export async function pressLabel(page, needle) {
+  const n = await cellNumber(page, needle)
+  if (n === 0) throw new Error(`マス「${needle}」が見つからない: ${JSON.stringify(await cellTexts(page))}`)
+  await activateCell(page, n)
+}
+
+/** 押す前に needle のマスが出るのを待ってから押す。 */
+export async function waitAndPressLabel(page, needle, timeout = 5000) {
+  await waitForCell(page, needle, timeout)
+  await pressLabel(page, needle)
+}

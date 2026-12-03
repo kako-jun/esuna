@@ -5,8 +5,9 @@
 // - record-save: 録音開始 → 停止 → 保存され、メモ一覧(音声メモ画面)に出る。停止後はマイクが解放される
 // - stop-failure: MediaRecorder.stop() が失敗してもマイクが解放される(点いたまま残らない)
 
+import { LABELS } from './labels.mjs'
 import {
-  activateCell,
+  pressLabel,
   cellTexts,
   launchBrowser,
   openApp,
@@ -47,9 +48,9 @@ async function withRecorderPage(chromium, { initScript, fn }) {
     if (initScript) await page.addInitScript(initScript)
     page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
     await openApp(page, server.port)
-    await activateCell(page, 6) // 保存 / 補助
-    await activateCell(page, 6) // メモ
-    await waitForCell(page, '録音開始')
+    await pressLabel(page, LABELS.main.tools)
+    await pressLabel(page, LABELS.tools.memo)
+    await waitForCell(page, LABELS.recStart)
     await fn({ page, failures })
   } catch (error) {
     failures.push(`例外: ${error.message}`)
@@ -64,10 +65,10 @@ async function withRecorderPage(chromium, { initScript, fn }) {
 async function checkRecordSave(chromium) {
   return withRecorderPage(chromium, {
     fn: async ({ page, failures }) => {
-      await waitForCell(page, 'メモなし')
-      await activateCell(page, 6) // 録音開始
+      await waitForCell(page, LABELS.memoEmpty)
+      await pressLabel(page, LABELS.recStart)
       await page.waitForSelector('.ff-status-bar--recording', { timeout: 5000 })
-      await waitForCell(page, '録音停止')
+      await waitForCell(page, LABELS.recStop)
       await page.waitForTimeout(2200) // 2秒ぶんは録る
       await page.keyboard.press('6') // 録音停止(選択済みなので1回)
       await page.waitForSelector('.ff-status-bar--recording', { state: 'detached', timeout: 5000 })
@@ -95,9 +96,9 @@ async function checkStopFailure(chromium) {
       }
     },
     fn: async ({ page, failures }) => {
-      await activateCell(page, 6) // 録音開始
+      await pressLabel(page, LABELS.recStart)
       await page.waitForSelector('.ff-status-bar--recording', { timeout: 5000 })
-      await waitForCell(page, '録音停止')
+      await waitForCell(page, LABELS.recStop)
       await page.keyboard.press('6') // 録音停止 → stop() が throw
       await page.waitForTimeout(500)
       const states = await micStates(page)

@@ -13,13 +13,18 @@
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
 // - favorites-and-progress: 青空文庫・Podcast の一覧の6番でお気に入りの追加・解除 → 再読み込み後も一覧から開ける / 読み進めた位置が自動記録され「続きから」で再開 / 書き出し→全消去→取り込みで戻る(外部 API はモック。E2E_SHOT_DIR で画面を保存)
 // - favorites-edge-cases: 保存に失敗したときラベルを変えない / 保存位置があるのに開き直しても上書きしない / 取得中に戻って別の作品を開いても古い結果が入らない
+// - layout-rules: docs/layout/layout.json を読み、全画面を巡って位置の規則(1=戻る・9=画面案内。段階ごとに有効化)を確かめる
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 
+import { LABELS } from './labels.mjs'
+import { checkLayoutRules } from './layout-rules.mjs'
 import {
   activateCell,
+  cellNumber,
   cellTexts,
   launchBrowser,
   openApp,
+  pressLabel,
   reportShot,
   runChecks,
   startServer,
@@ -53,52 +58,47 @@ async function checkBootAndNavigate(chromium) {
   return withPage(chromium, async (page, failures) => {
     const count = await page.locator('[role="gridcell"]').count()
     if (count !== 9) failures.push(`起動時のマスが9個でない: ${count}`)
-    await waitForCell(page, '保存/補助')
-    await activateCell(page, 6) // 保存 / 補助
-    await waitForCell(page, 'メモ')
-    await activateCell(page, 6) // メモ
-    await waitForCell(page, '録音開始')
-    await activateCell(page, 1) // 戻る(1番)
-    await waitForCell(page, 'メモ')
-    await activateCell(page, 1) // 戻る
-    await waitForCell(page, '保存/補助')
+    await waitForCell(page, LABELS.main.tools)
+    await pressLabel(page, LABELS.main.tools)
+    await waitForCell(page, LABELS.tools.memo)
+    await pressLabel(page, LABELS.tools.memo)
+    await waitForCell(page, LABELS.recStart)
+    await pressLabel(page, LABELS.back)
+    await waitForCell(page, LABELS.tools.memo)
+    await pressLabel(page, LABELS.back)
+    await waitForCell(page, LABELS.main.tools)
   })
 }
 
 async function checkSettingsAndHelp(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '戻る')
-    const hasMain = await page.evaluate(() =>
-      [...document.querySelectorAll('[role="gridcell"]')].some((c) =>
-        (c.textContent ?? '').includes('保存'),
-      ),
-    )
-    if (hasMain) failures.push('設定へ遷移していない(メインのまま)')
-    await activateCell(page, 1)
-    await waitForCell(page, '保存/補助')
-    await activateCell(page, 6)
-    await waitForCell(page, 'ヘルプ')
-    await activateCell(page, 7) // ヘルプ
-    await waitForCell(page, '操作方法')
-    await activateCell(page, 1)
-    await waitForCell(page, 'ヘルプ')
+    await pressLabel(page, LABELS.main.settings)
+    await waitForCell(page, LABELS.back)
+    // メインのままでないこと(メインの「保存/補助」が残っていない)
+    if ((await cellNumber(page, LABELS.main.tools)) !== 0) failures.push('設定へ遷移していない(メインのまま)')
+    await pressLabel(page, LABELS.back)
+    await waitForCell(page, LABELS.main.tools)
+    await pressLabel(page, LABELS.main.tools)
+    await waitForCell(page, LABELS.tools.help)
+    await pressLabel(page, LABELS.tools.help)
+    await waitForCell(page, LABELS.helpMarker)
+    await pressLabel(page, LABELS.back)
+    await waitForCell(page, LABELS.tools.help)
   })
 }
 
-/** 文字に needle を含むマスの番号(1〜9)。無ければ 0。 */
-async function cellNumber(page, needle) {
-  const texts = await page.locator('[role="gridcell"]').allTextContents()
-  return texts.findIndex((t) => t.replace(/[\s​]+/g, '').includes(needle)) + 1
+/** メイン → 設定 → 介助者メニュー → 確認画面の「開く」まで進む(行き先はラベルで探す)。 */
+async function openCaregiverMenuConfirmed(page) {
+  await pressLabel(page, LABELS.main.settings)
+  await waitForCell(page, LABELS.settings.caregiver)
+  await pressLabel(page, LABELS.settings.caregiver)
+  await waitForCell(page, LABELS.settings.caregiverOpen)
+  await pressLabel(page, LABELS.settings.caregiverOpen)
 }
 
 async function checkCaregiverTabs(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '介助者')
-    await activateCell(page, await cellNumber(page, '介助者メニュー'))
-    await waitForCell(page, 'を開く')
-    await activateCell(page, await cellNumber(page, 'を開く'))
+    await openCaregiverMenuConfirmed(page)
     await page.waitForSelector('[role="tablist"]')
 
     const labels = await page.locator('[role="tab"]').allTextContents()
@@ -206,11 +206,7 @@ async function checkCaregiverTabs(chromium) {
 
 /** 設定→介助者メニューを開く */
 async function openCaregiverMenu(page) {
-  await activateCell(page, 7) // 設定
-  await waitForCell(page, '介助者')
-  await activateCell(page, await cellNumber(page, '介助者メニュー'))
-  await waitForCell(page, 'を開く')
-  await activateCell(page, await cellNumber(page, 'を開く'))
+  await openCaregiverMenuConfirmed(page)
   await page.waitForSelector('[role="tablist"]')
 }
 
@@ -479,11 +475,7 @@ async function checkWeatherSpeech(chromium) {
 
 async function checkVoiceTabCopy(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '介助者')
-    await activateCell(page, await cellNumber(page, '介助者メニュー'))
-    await waitForCell(page, 'を開く')
-    await activateCell(page, await cellNumber(page, 'を開く'))
+    await openCaregiverMenuConfirmed(page)
     await page.waitForSelector('[role="tablist"]')
     await page.getByRole('tab', { name: '音声' }).click()
 
@@ -553,11 +545,7 @@ async function checkVoiceTabCopy(chromium) {
 // 有効状態は端末内に声のデータが要るので、1 つ複製して並べた状態で配置だけを見る
 async function checkVoiceActionsRow(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '介助者')
-    await activateCell(page, await cellNumber(page, '介助者メニュー'))
-    await waitForCell(page, 'を開く')
-    await activateCell(page, await cellNumber(page, 'を開く'))
+    await openCaregiverMenuConfirmed(page)
     await page.waitForSelector('[role="tablist"]')
     await page.getByRole('tab', { name: '音声' }).click()
     await page.evaluate(() => {
@@ -584,11 +572,7 @@ async function checkVoiceActionsRow(chromium) {
 // 使用準備タブの「アプリをインストール」は左右中央。beforeinstallprompt を発火して出す
 async function checkInstallButtonAlign(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '介助者')
-    await activateCell(page, await cellNumber(page, '介助者メニュー'))
-    await waitForCell(page, 'を開く')
-    await activateCell(page, await cellNumber(page, 'を開く'))
+    await openCaregiverMenuConfirmed(page)
     await page.waitForSelector('[role="tablist"]')
     await page.evaluate(() => window.dispatchEvent(new Event('beforeinstallprompt', { cancelable: true })))
     const button = page.getByRole('button', { name: 'アプリをインストール' })
@@ -612,11 +596,7 @@ async function checkInstallButtonAlign(chromium) {
 // 折り返す条件(320px・ルート 32px)と通常(1024px・16px)の両方で確かめる
 async function checkVoiceButtonAlign(chromium) {
   return withPage(chromium, async (page, failures) => {
-    await activateCell(page, 7) // 設定
-    await waitForCell(page, '介助者')
-    await activateCell(page, await cellNumber(page, '介助者メニュー'))
-    await waitForCell(page, 'を開く')
-    await activateCell(page, await cellNumber(page, 'を開く'))
+    await openCaregiverMenuConfirmed(page)
     await page.waitForSelector('[role="tablist"]')
     for (const [width, fontSize] of [[1024, '16px'], [390, '32px'], [320, '32px']]) {
       await page.setViewportSize({ width, height: 800 })
@@ -678,12 +658,7 @@ async function checkFavoritesAndProgress(chromium) {
     const store = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
     // 取り込みは項目の並びを正規化して書くので、キーの順を除いて比べる
     const canon = (v) => JSON.stringify(v, (_, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : 1))) : x))
-    const cell = async (needle) => {
-      const n = await cellNumber(page, needle)
-      if (n === 0) throw new Error(`マス「${needle}」が見つからない`)
-      return n
-    }
-    const press = async (needle) => activateCell(page, await cell(needle))
+    const press = async (needle) => pressLabel(page, needle)
     const goHome = async () => {
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
@@ -709,31 +684,31 @@ async function checkFavoritesAndProgress(chromium) {
       throw new Error(`6 番が「${needle}」にならない`)
     }
     const toNovelList = async () => {
-      await press('青空文庫')
-      await waitForCell(page, 'お気に入り')
+      await press(LABELS.main.novel)
+      await waitForCell(page, LABELS.novelListMarker)
     }
     const toTools = async (name) => {
-      await press('保存/補助')
+      await press(LABELS.main.tools)
       await waitForCell(page, name)
       await press(name)
     }
 
     // (a) 青空文庫: 追加 → 再読み込み → お気に入り一覧に出る → 開ける
     await toNovelList()
-    await waitForCell(page, 'お気に入りに追加')
+    await waitForCell(page, LABELS.favAdd)
     await shot('01-novel-list-add')
-    await activateCell(page, 6)
-    await waitForCell(page, 'お気に入りから外す')
+    await pressLabel(page, LABELS.favAdd)
+    await waitForCell(page, LABELS.favRemove)
     await shot('02-novel-list-remove')
     let st = await store()
     if (st.favorites?.length !== 1 || st.favorites[0].type !== 'novel' || !st.favorites[0].data?.fileId) failures.push(`お気に入りが保存されていない: ${JSON.stringify(st.favorites)}`)
     await goHome()
-    await toTools('お気に入り')
-    await waitForCell(page, '戻る')
+    await toTools(LABELS.tools.favorites)
+    await waitForCell(page, LABELS.back)
     const favTitle = st.favorites[0].title
     await waitForCell(page, favTitle)
     await shot('03-favorites-list')
-    await activateCell(page, 5) // 開く
+    await activateCell(page, 5) // 開く(一覧の 5 は新仕様でも「開く」。位置自体が規約)
     await waitForCell(page, '第一章', 8000)
     await shot('04-novel-opened-from-favorite')
 
@@ -742,8 +717,8 @@ async function checkFavoritesAndProgress(chromium) {
     st = await store()
     if (st.progress?.[0]?.currentIndex !== 2 || st.progress[0].totalCount !== 4) failures.push(`位置が記録されていない: ${JSON.stringify(st.progress)}`)
     await goHome()
-    await toTools('続きから')
-    await waitForCell(page, '戻る')
+    await toTools(LABELS.tools.continue)
+    await waitForCell(page, LABELS.back)
     await shot('05-continue-list')
     await activateCell(page, 5)
     await waitForCell(page, '第三章', 8000)
@@ -754,7 +729,7 @@ async function checkFavoritesAndProgress(chromium) {
 
     // (b) 解除: お気に入り一覧からの削除
     await goHome()
-    await toTools('お気に入り')
+    await toTools(LABELS.tools.favorites)
     await waitForCell(page, favTitle)
     await press('削除')
     await page.waitForTimeout(300)
@@ -766,7 +741,7 @@ async function checkFavoritesAndProgress(chromium) {
     await press('Podcast/ラジオ')
     await waitForCell(page, 'Podcast')
     await press('Podcast')
-    await waitForCell(page, 'お気に入りに追加')
+    await waitForCell(page, LABELS.favAdd)
     await flipFavorite('お気に入りから外す')
     await flipFavorite('お気に入りに追加') // 解除
     await flipFavorite('お気に入りから外す') // 追加し直す
@@ -796,8 +771,8 @@ async function checkFavoritesAndProgress(chromium) {
       if (!before[key]?.length) failures.push(`書き出し前に ${key} が空`)
       if (canon(after[key]) !== canon(before[key])) failures.push(`取り込みで ${key} が戻らない: ${canon(before[key])} -> ${canon(after[key])}`)
     }
-    await toTools('続きから')
-    await waitForCell(page, '戻る')
+    await toTools(LABELS.tools.continue)
+    await waitForCell(page, LABELS.back)
     await shot('07-continue-after-import')
 
     // 狭い幅・大きい文字でも、追加ボタンが崩れない
@@ -877,9 +852,8 @@ async function checkFavoritesEdgeCases(chromium) {
 
     // 1) 保存に失敗したとき: 6 番のラベルは変わらず、お気に入りは増えない
     await step('保存失敗', async () => {
-      const nCell = await cellNumber(page, '青空文庫')
-      await activateCell(page, nCell)
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.main.novel)
+      await waitForCell(page, LABELS.favAdd)
       await page.evaluate(() => {
         Storage.prototype.setItem = () => {
           throw new DOMException('quota', 'QuotaExceededError')
@@ -901,8 +875,8 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
       calls = 1 // 以降のモックは即返す
-      await activateCell(page, await cellNumber(page, '青空文庫'))
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.main.novel)
+      await waitForCell(page, LABELS.favAdd)
       await pressUntilCenterChanges('5')
       await waitForCell(page, '心一', 8000)
       for (let i = 0; i < 8; i++) {
@@ -928,8 +902,8 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
       calls = 0 // 1 回目を遅らせる
-      await activateCell(page, await cellNumber(page, '青空文庫'))
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.main.novel)
+      await waitForCell(page, LABELS.favAdd)
       await pressUntilCenterChanges('5') // こころを開く(取得中)
       await waitForCell(page, '取得中', 3000)
       // すぐ戻る(取得中の画面の中央にも「こころ」が出るので、一覧に戻って「取得中」が消えるまで押す)
@@ -960,8 +934,8 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.evaluate(() => localStorage.removeItem('esuna'))
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
-      await activateCell(page, await cellNumber(page, '青空文庫'))
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.main.novel)
+      await waitForCell(page, LABELS.favAdd)
       await pressUntilCenterChanges('5')
       await waitForCell(page, '取得中', 3000)
       for (let i = 0; i < 6 && (await center()).includes('取得中'); i++) {
@@ -990,8 +964,8 @@ async function checkFavoritesEdgeCases(chromium) {
       })
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
-      await activateCell(page, await cellNumber(page, '青空文庫'))
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.main.novel)
+      await waitForCell(page, LABELS.favAdd)
       // 対照: 離れなければ、案内と本文が読み上げられる(スパイが効いている確認)
       await pressUntilCenterChanges('5')
       await waitForCell(page, '丙一', 8000)
@@ -1002,7 +976,7 @@ async function checkFavoritesEdgeCases(chromium) {
       // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
       await openAndLeaveQuickly('丙')
       // 本当に読み本文の画面を離れた(一覧に戻った)ことを、画面のラベルで確かめる
-      await waitForCell(page, 'お気に入りに追加', 3000)
+      await waitForCell(page, LABELS.favAdd, 3000)
       if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
       await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
       await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
@@ -1040,10 +1014,10 @@ async function checkFavoritesEdgeCases(chromium) {
       })
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
-      await activateCell(page, await cellNumber(page, '保存/補助'))
-      await waitForCell(page, '続きから')
-      await activateCell(page, await cellNumber(page, '続きから'))
-      await waitForCell(page, '戻る')
+      await pressLabel(page, LABELS.main.tools)
+      await waitForCell(page, LABELS.tools.continue)
+      await pressLabel(page, LABELS.tools.continue)
+      await waitForCell(page, LABELS.back)
       await pressUntilCenterChanges('5') // 範囲外の保存位置(50)から開く → 最後の区切りに丸める
       await waitForCell(page, '戊四', 8000)
       await page.waitForTimeout(300)
@@ -1077,10 +1051,10 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.evaluate(() => localStorage.removeItem('esuna'))
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
-      await activateCell(page, await cellNumber(page, 'Podcast/ラジオ'))
+      await pressLabel(page, LABELS.main.audio)
       await waitForCell(page, 'Podcast')
-      await activateCell(page, await cellNumber(page, 'Podcast'))
-      await waitForCell(page, 'お気に入りに追加')
+      await pressLabel(page, LABELS.audio.podcast)
+      await waitForCell(page, LABELS.favAdd)
       // 対照: 離れなければ、案内が読み上げられる
       await pressUntilCenterChanges('5')
       await waitForCell(page, '回壱', 8000)
@@ -1088,9 +1062,9 @@ async function checkFavoritesEdgeCases(chromium) {
       const stayP = await page.evaluate(() => window.__spoken.join('|'))
       if (!stayP.includes('読み込みました')) failures.push(`Podcast 対照: 離れないのに案内が読み上げられない: ${stayP}`)
       await pressUntilCenterChanges('1')
-      await waitForCell(page, 'お気に入りに追加', 3000)
+      await waitForCell(page, LABELS.favAdd, 3000)
       await openAndLeaveQuickly('回')
-      await waitForCell(page, 'お気に入りに追加', 3000)
+      await waitForCell(page, LABELS.favAdd, 3000)
       await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
       await page.waitForTimeout(3500)
       const afterP = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('読み込みました') || t.includes('エピソード 1') || t.includes('の説明')))
@@ -1105,10 +1079,10 @@ async function checkFavoritesEdgeCases(chromium) {
       })
       await page.reload()
       await page.waitForSelector('[role="gridcell"]')
-      await activateCell(page, await cellNumber(page, '保存/補助'))
-      await waitForCell(page, '続きから')
-      await activateCell(page, await cellNumber(page, '続きから'))
-      await waitForCell(page, '戻る')
+      await pressLabel(page, LABELS.main.tools)
+      await waitForCell(page, LABELS.tools.continue)
+      await pressLabel(page, LABELS.tools.continue)
+      await waitForCell(page, LABELS.back)
       await pressUntilCenterChanges('5')
       await waitForCell(page, '回四', 8000)
       await page.waitForTimeout(300)
@@ -1118,6 +1092,28 @@ async function checkFavoritesEdgeCases(chromium) {
       if (JSON.stringify(writesP) !== '[3]') failures.push(`Podcast: 開いた直後の保存の経過が [3] でない: ${JSON.stringify(writesP)}`)
     })
   })
+}
+
+// 位置の規則(1=戻る・9=画面案内 など)を全画面で確かめる。有効な規則は layout-rules.mjs の段階で決まる。
+async function checkLayoutRulesSmoke(chromium) {
+  const failures = []
+  let server
+  let browser
+  let page
+  try {
+    server = await startServer()
+    browser = await launchBrowser(chromium)
+    page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
+    failures.push(...(await checkLayoutRules(page, server.port)))
+  } catch (error) {
+    failures.push(`例外: ${error.message}`)
+  } finally {
+    if (failures.length > 0) await reportShot(page, `layout-rules-${server?.port ?? 'nostart'}`)
+    await browser?.close()
+    await stopServer(server)
+  }
+  return failures
 }
 
 await runChecks(
@@ -1135,5 +1131,6 @@ await runChecks(
     { name: 'install-button-align', run: checkInstallButtonAlign },
     { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
     { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
+    { name: 'layout-rules', run: checkLayoutRulesSmoke },
   ],
 )

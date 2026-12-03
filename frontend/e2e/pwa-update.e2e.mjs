@@ -11,13 +11,14 @@
 // speechSynthesis.speaking/pending は window.__e2eSpeaking で制御する(既定 false)。Linux の headless では
 // 実物が固着しうるため。読み上げ固着時の上限(MAX_SPEECH_BUSY_MS)は単体テストが担保する(docs/development.md)。
 
+import { LABELS } from './labels.mjs'
 import {
   DEFER_CHECK_INTERVAL_MS,
   FALLBACK_RELOAD_MS,
   OVERLAY_DELAY_MS,
 } from '../src/lib/pwa-update.ts'
 import {
-  activateCell,
+  pressLabel,
   launchBrowser,
   openApp,
   reportShot,
@@ -149,10 +150,10 @@ async function checkUpdateReload(chromium) {
 async function checkDeferRecording(chromium) {
   return withApp(chromium, async ({ page, server, port, failures }) => {
     await becomeControlled(page, port)
-    await activateCell(page, 6) // 保存 / 補助
-    await activateCell(page, 6) // メモ
-    await waitForCell(page, '録音開始')
-    await activateCell(page, 6) // 録音開始
+    await pressLabel(page, LABELS.main.tools)
+    await pressLabel(page, LABELS.tools.memo)
+    await waitForCell(page, LABELS.recStart)
+    await pressLabel(page, LABELS.recStart)
     await page.waitForSelector('.ff-status-bar--recording', { timeout: 5000 })
     await mark(page)
     await pushNewServiceWorker(server, page)
