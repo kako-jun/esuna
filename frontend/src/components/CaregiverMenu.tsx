@@ -267,12 +267,10 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                     ? '取得できませんでした'
                     : `${usageCount()!.toLocaleString('ja-JP')} 回`}
               </dd>
-              <dd class="app-desc">このアプリを使った回数。</dd>
             </div>
             <div>
               <dt>バージョン</dt>
               <dd class="app-version">{APP_RELEASE_DATE}</dd>
-              <dd class="app-desc">このアプリの公開日。</dd>
             </div>
           </dl>
         </Show>
