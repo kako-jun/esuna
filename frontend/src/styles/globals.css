@@ -512,7 +512,7 @@ body {
   line-break: strict;
 }
 
-/* 値(利用回数・バージョン)は説明文より濃く・大きく */
+/* 値(利用回数・バージョン)は説明文より濃く */
 .app-usage-count,
 .app-version {
   color: var(--ff-text);
