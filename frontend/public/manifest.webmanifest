@@ -4,7 +4,7 @@
   "description": "視覚障害者向けアクセシブルWebアプリ。はてなブックマーク・SNS・ラジオ・小説・Podcastを音声で利用できます。",
   "lang": "ja",
   "theme_color": "#05070c",
-  "background_color": "#05070c",
+  "background_color": "#f3fbf7",
   "display": "standalone",
   "orientation": "portrait",
   "scope": "/",
@@ -21,12 +21,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
-    },
-    {
-      "src": "/pwa-icon-512.png",
-      "sizes": "512x512",
-      "type": "image/png",
-      "purpose": "maskable"
     }
   ]
 }
