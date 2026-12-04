@@ -1222,7 +1222,7 @@ async function checkFavoritesEdgeCases(chromium) {
       if (!(await center()).includes('乙一')) failures.push(`同じ作品の開き直しで古い結果が入った: ${await center()}`)
     })
 
-    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後の案内・2 秒後の本文)
+    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後に案内と本文を 1 本の鎖で読む #131)
     await step('離れた後の読み上げ', async () => {
       await page.unroute('**/api/novels/content*')
       await page.route('**/api/novels/content*', (route) =>
@@ -1253,7 +1253,7 @@ async function checkFavoritesEdgeCases(chromium) {
       await waitForCell(page, LABELS.favAdd, 3000)
       if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
       await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
-      await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
+      await page.waitForTimeout(3500) // 案内と本文の鎖が動くはずの時間(500ms 後)
       // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
       const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
       if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
