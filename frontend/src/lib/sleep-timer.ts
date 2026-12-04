@@ -38,6 +38,8 @@ export class SleepTimer {
   private deadline: number | null = null
   private pausedRemainingMs: number | null = null
   private handle: unknown = null
+  /** スケジュール世代。解除・再設定・発火のたびに進め、古いコールバックを無効にする */
+  private generation = 0
   private listeners = new Set<() => void>()
   private readonly now: () => number
   private readonly setTimerFn: (fn: () => void, ms: number) => unknown
@@ -82,6 +84,8 @@ export class SleepTimer {
   }
 
   private clearScheduled() {
+    // 解除したコールバックが何らかの理由で実行されても発火しないよう、世代を進める
+    this.generation++
     if (this.handle !== null) {
       this.clearTimerFn(this.handle)
       this.handle = null
@@ -90,7 +94,8 @@ export class SleepTimer {
 
   private schedule(ms: number) {
     this.clearScheduled()
-    this.handle = this.setTimerFn(() => this.expire(), ms)
+    const generation = this.generation
+    this.handle = this.setTimerFn(() => this.expire(generation), ms)
   }
 
   /** 7 番を 1 回押す。次の設定を返す */
@@ -136,7 +141,11 @@ export class SleepTimer {
     this.notify()
   }
 
-  private expire() {
+  private expire(generation: number) {
+    // 世代が合わない(=解除・再設定済み、または発火済みで消費済み)コールバックは無効。
+    // 発火済みのものを再実行しても onExpire を二重に呼ばない
+    if (generation !== this.generation || this.handle === null) return
+    this.generation++
     this.handle = null
     this.deadline = null
     this.pausedRemainingMs = null
