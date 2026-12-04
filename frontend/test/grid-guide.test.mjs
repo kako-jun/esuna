@@ -40,10 +40,14 @@ describe('画面案内', () => {
 });
 
 describe('中央と dynamic なマスの案内は値を埋めない(#130 レビュー M1 残件・SHOULD-2 の (b))', () => {
-  test('中央のマスは、短くても・fullInGuide 相当でも生ラベルを入れず、静的な役割名で名指しする(次の値などの動的な値が案内に入らない)', () => {
+  test('中央のマスは、短くても・動的な生ラベルを持っていても、生ラベルを入れず静的な役割名で名指しする(次の値などの動的な値が案内に入らない)', () => {
     const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
     const long = '音量を押すと小になります。音量をもう一度押すと標準になります';
-    actions.push(action({ ...wrappedLabel('音量を|押すと小', long), fullInGuide: true, guideLabel: '次の値の案内' }));
+    // 旧仕様には「中央の全文を案内に入れる」指定(fullInGuide)があった。その指定が付くような
+    // マス、つまり長い動的な生ラベルを持つ中央でも、生ラベルは案内に入らないことを固定する。
+    // 現在の型にその指定は無いので、同じケースを dynamic(状態で変わるラベル)と
+    // guideLabel(静的な役割名)の組み合わせで表す
+    actions.push(action({ ...wrappedLabel('音量を|押すと小', long), dynamic: true, guideLabel: '次の値の案内' }));
     const guide = buildGridGuide('テスト', actions);
     assert.equal(guide, 'テストです。5 は 次の値の案内です。右下は画面案内です。');
     assert.ok(!guide.includes('音量を押すと小'), '中央の生ラベルは案内に入らない');
