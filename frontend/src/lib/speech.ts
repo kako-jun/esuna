@@ -11,6 +11,26 @@ export function splitSpeechSentences(text: string): string[] {
   return parts.map((p) => p.trim()).filter((p) => p.length > 0)
 }
 
+/** ブラウザ標準の声の連続読み上げの鎖 (現在位置の追跡用) */
+interface StandardChain {
+  sentences: string[]
+  index: number
+  rate: number
+  pitch: number
+  volume: number
+  session: number
+  // 発話ごとの通し番号。予備の再開で同じ鎖のまま文を読み直すと session が新しい値に
+  // そろってしまい、旧い utterance の onend を session だけでは捨てられないため、
+  // onend 側は自分が最新utterance かをこの番号でも確かめる
+  utteranceSeq: number
+  // 終了処理済みの最大の通し番号。同じ utterance の onend / onerror の二重発火や、
+  // 終了済みの文の遅れてきたイベントで現在位置が二重に進むのを防ぐ
+  handledSeq: number
+  // 発行の世代。予備の再開で同じ鎖のまま文を発行し直すと session が新しい値に
+  // そろってしまうため、cancel された旧い発行のイベントはこの世代でも捨てる
+  issuance: number
+}
+
 // 読み上げ層。既定はブラウザ標準の声。ダウンロードした声(piper-plus + つくよみちゃん、#82)を有効にして
 // 準備ができているときだけダウンロードした声で読み、それ以外(未ダウンロード・ダウンロード中・失敗)は標準の声で続ける。
 // 停止・割り込み・連続読み上げ・一時停止・再開・読み上げ中の判定は、どちらの声でも同じ振る舞いにする。
@@ -33,19 +53,10 @@ export class SpeechManager {
   // 一時停止中か(#104 段階 2a)。8 番の一時停止/再開の共有状態で、ラベルの向きは購読側がこれで決める
   private pausedFlag = false
   private pauseListeners = new Set<(paused: boolean) => void>()
-  // ブラウザ標準の声の連続読み上げの現在位置。文単位で鎖をつなぎ、一時停止の予備で使う
-  private standardChain: {
-    sentences: string[]
-    index: number
-    rate: number
-    pitch: number
-    volume: number
-    session: number
-    // 発話ごとの通し番号。予備の再開で同じ鎖のまま文を読み直すと session が新しい値に
-    // そろってしまい、旧い utterance の onend を session だけでは捨てられないため、
-    // onend 側は自分が最新utterance かをこの番号でも確かめる
-    utteranceSeq: number
-  } | null = null
+  // ブラウザ標準の声の連続読み上げの現在位置。文単位で鎖をつなぎ、一時停止の予備で使う。
+  // utterance は全て即時に発行してブラウザ側のキューに任せ、現在位置だけをイベントで追う
+  // (1 文ずつ onend を待って次を出すと、onend が来ない環境では最初の文しか読まれない)
+  private standardChain: StandardChain | null = null
   // speechSynthesis.pause() が効かなかった(止まらず paused にもならない)機種か。再開時に文の頭から読み直す予備へ切り替える
   private browserPauseFailed = false
 
@@ -120,42 +131,78 @@ export class SpeechManager {
     // 文単位の鎖にする。一時停止の予備(文の頭から読み直す)で現在位置を数えるためで、読む文面は変えない
     const sentences = texts.flatMap((t) => splitSpeechSentences(t))
     if (sentences.length === 0) return
+    this.startStandardChain(sentences, rate, pitch, volume, notice)
+  }
+
+  /** 標準の声の鎖を始める。units が鎖の単位で、speak は全文を 1 単位、speakQueue は文を単位にする */
+  private startStandardChain(units: string[], rate: number, pitch: number, volume: number, notice: boolean) {
     const sessionId = ++this.queueSessionId
     this.synthesis.cancel()
     if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
-    this.standardChain = { sentences, index: 0, rate, pitch, volume, session: sessionId, utteranceSeq: 0 }
-    this.speakStandardChainFrom(0)
+    this.standardChain = {
+      sentences: units, index: 0, rate, pitch, volume, session: sessionId, utteranceSeq: 0, handledSeq: 0, issuance: 0,
+    }
+    this.issueStandardChainFrom(0)
   }
 
-  /** standardChain の index の文から、onend で次へつないで読む */
-  private speakStandardChainFrom(index: number) {
+  /** その utterance のイベントが、いまの鎖のいまの発行のものか (stale なイベントは捨てる) */
+  private isCurrentIssuance(chain: StandardChain, issuance: number): boolean {
+    return this.standardChain === chain && this.queueSessionId === chain.session && chain.issuance === issuance
+  }
+
+  /** 鎖が自然に終わったときの片付け */
+  private finishStandardChain(chain: StandardChain) {
+    if (this.standardChain !== chain) return
+    this.standardChain = null
+    // 一時停止が効かない機種 (browserPauseFailed) では、一時停止の印が付いたまま
+    // 再生が最後まで進むことがある。そのままでは 8 番が「再開」のままになるので、
+    // 鎖が自然に終わったら一時停止の状態も捨てる (#104 レビュー N-4)
+    if (this.browserPauseFailed) this.clearPauseState()
+  }
+
+  /**
+   * standardChain の index から最後までの utterance を、全て即時に発行する。
+   * 順番に読むのはブラウザ側のキューに任せ、ここでは onstart / onend / onerror で
+   * 「いま読んでいる文」の位置だけを追う。1 文ずつ onend を待って次を出す形だと、
+   * onend が来ない (または極端に遅い) 環境で最初の文しか読まれないため、この形にする。
+   * 1 文のエラーでは残りを cancel しない (すでにキューに入っていて、ブラウザが続けて読む)。
+   */
+  private issueStandardChainFrom(index: number) {
     const chain = this.standardChain
     if (!chain || this.queueSessionId !== chain.session) return
     if (index >= chain.sentences.length) {
-      this.standardChain = null
-      // 一時停止が効かない機種 (browserPauseFailed) では、一時停止の印が付いたまま
-      // 再生が最後まで進むことがある。そのままでは 8 番が「再開」のままになるので、
-      // 鎖が自然に終わったら一時停止の状態も捨てる (#104 レビュー N-4)
-      if (this.browserPauseFailed) this.clearPauseState()
+      this.finishStandardChain(chain)
       return
     }
     chain.index = index
-    const utterance = this.createUtterance(chain.sentences[index], chain.rate, chain.pitch, chain.volume)
-    const seq = ++chain.utteranceSeq
-    utterance.onend = () => {
-      if (this.standardChain !== chain || this.queueSessionId !== chain.session) return // stale chain after cancel()
-      // 同じ鎖のまま読み直された(予備の再開など)場合、旧い utterance の onend は最新でないので進めない
-      if (chain.utteranceSeq !== seq) return
-      this.speakStandardChainFrom(index + 1)
+    const issuance = ++chain.issuance
+    chain.handledSeq = chain.utteranceSeq
+    for (let i = index; i < chain.sentences.length; i++) {
+      const sentenceIndex = i
+      const utterance = this.createUtterance(chain.sentences[i], chain.rate, chain.pitch, chain.volume)
+      const seq = ++chain.utteranceSeq
+      utterance.onstart = () => {
+        if (!this.isCurrentIssuance(chain, issuance)) return
+        if (sentenceIndex > chain.index) chain.index = sentenceIndex
+      }
+      const onSettled = () => {
+        if (!this.isCurrentIssuance(chain, issuance)) return // stale after cancel()
+        // 同じ utterance の二重の終了や、終了済みの文の遅れてきたイベントでは二重に進めない
+        if (seq <= chain.handledSeq) return
+        chain.handledSeq = seq
+        if (sentenceIndex + 1 > chain.index) chain.index = sentenceIndex + 1
+        // 最後の文が終わる/エラーになったら鎖は終わり (残りはもうキューに無い)
+        if (sentenceIndex >= chain.sentences.length - 1) this.finishStandardChain(chain)
+      }
+      utterance.onend = onSettled
+      utterance.onerror = (event) => {
+        console.error('Speech synthesis error:', event.error)
+        // 1 文のエラーで残りの文まで捨てない。残りはすでにキューに入っているので、
+        // cancel はせず、現在位置だけを onend と同じ世代ガードで進める (#104 レビュー S-4)
+        onSettled()
+      }
+      this.synthesis.speak(utterance)
     }
-    utterance.onerror = (event) => {
-      console.error('Speech synthesis error:', event.error)
-      // 1 文のエラーで残りの文まで捨てない。onend と同じ世代ガードで次へ進める (#104 レビュー S-4)
-      if (this.standardChain !== chain || this.queueSessionId !== chain.session) return
-      if (chain.utteranceSeq !== seq) return
-      this.speakStandardChainFrom(index + 1)
-    }
-    this.synthesis.speak(utterance)
   }
 
   private loadVoices() {
@@ -231,7 +278,11 @@ export class SpeechManager {
     if (interrupt) {
       // 新しい読み上げ(割り込み)は、一時停止中の読み上げを捨てる(画面を離れたときと同じ扱い。#104)
       this.clearPauseState()
-      this.speakQueueStandard([text], rate, pitch, volume, route.notice)
+      // speak は全文を 1 つの utterance で即時に発行する (段階 2a 以前の形)。
+      // 挨拶や画面案内のように全文が 1 回の speak で渡される読み上げを文単位に割ると、
+      // 先頭の文しか捕らえられない/読まれない環境が出るため、鎖の単位は全文にする
+      // (一時停止の予備は全文の頭から読み直す)。文単位の鎖は speakQueue だけが使う
+      this.startStandardChain([text], rate, pitch, volume, route.notice)
       return
     }
     if (route.notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
@@ -296,13 +347,14 @@ export class SpeechManager {
   pause(): boolean {
     if (this.pausedFlag) return true
     const builtinActive = this.builtin.player.isActive()
-    const standardSpeaking = this.synthesis.speaking || this.synthesis.paused
+    // 読んでいる最中だけでなく、ブラウザ側のキューに残っている (pending) 間も止められる
+    const standardSpeaking = this.synthesis.speaking || this.synthesis.paused || this.synthesis.pending
     if (!builtinActive && !standardSpeaking && !this.standardChain) return false
     this.browserPauseFailed = false
     if (standardSpeaking) {
-      const wasSpeaking = this.synthesis.speaking
+      const wasActive = this.synthesis.speaking || this.synthesis.pending
       this.synthesis.pause()
-      if (wasSpeaking && this.synthesis.speaking && !this.synthesis.paused) {
+      if (wasActive && (this.synthesis.speaking || this.synthesis.pending) && !this.synthesis.paused) {
         this.browserPauseFailed = true
       }
     }
@@ -323,7 +375,7 @@ export class SpeechManager {
       const sessionId = ++this.queueSessionId
       chain.session = sessionId
       this.synthesis.cancel()
-      this.speakStandardChainFrom(chain.index)
+      this.issueStandardChainFrom(chain.index)
     } else {
       this.synthesis.resume()
     }
