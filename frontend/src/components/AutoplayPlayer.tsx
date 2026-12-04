@@ -121,7 +121,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           { ...wrappedLabel('次の\nコンテ|ンツ'), action: nextContent },
           { ...wrappedLabel('今の\n内容と\n残り時間'), action: () => { const item = currentItem()!; props.speech.speak(`現在：${getContentTypeName(item.type)}、${item.title}。${item.description}。残り時間：${fmtTime(timeRemaining())}。プレイリスト：${currentIndex() + 1}/${playlist().length}`); } },
           { label: currentItem() ? `${getContentTypeName(currentItem()!.type)}\n${currentItem()!.title}` : '再生中', action: () => { const item = currentItem(); if (item) props.speech.speak(`${getContentTypeName(item.type)}、${item.title}`); } },
-          { label: isPlaying() ? '一時停止' : '再生', action: () => { const playing = isPlaying(); setIsPlaying(!playing); setAutoplayPaused(playing); if (playing) { props.speech.stop(); props.speech.speak('一時停止しました'); } else { props.speech.speak('再生を再開しました'); } } },
+          // 6 番も 8 番と同じ本当の一時停止/再開を使う (以前は speech.stop() で発話を捨てていた。
+          // 状態も案内も 8 番と共有する。#104 レビュー Q-3)
+          { label: isPlaying() ? '一時停止' : '再生', action: () => pauseResume.toggle() },
           { label: `残り：${fmtTime(timeRemaining())}`, action: () => { props.speech.speak(`残り時間：${fmtTime(timeRemaining())}`); } },
           pauseResume.action(),
           createGuideAction('おまかせモード', props.speech, () => actionList),
