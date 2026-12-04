@@ -7,6 +7,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
 import {
   hatenaCommentInfo,
+  hatenaCommentInitQueue,
   hatenaCommentStartQueue,
   hatenaCommentTexts,
 } from '../lib/hatena-reader'
@@ -172,18 +173,17 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         speech={props.speech}
         onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
-          const comments = store.state.hatenaComments
-          const currentComment = store.getCurrentComment()
-          if (comments.length > 0 && currentComment) {
-            // 読み込み済みのまま入り直したときも、案内に続けて今のコメントを読み始める (#131)
-            props.speech.speakQueue([
-              'はてなブックマーク コメント一覧',
-              `${comments.length}件のコメントがあります`,
-              ...hatenaCommentTexts(currentComment),
-            ])
-          } else {
-            props.speech.speak('はてなブックマーク コメント一覧')
-          }
+          // 読み込み済みのまま入り直したときも、案内に続けて今のコメントを読み始める (#131)。
+          // ただしキャッシュが別エントリーのものなら、そのコメントは読まず画面名だけを伝える
+          const entry = store.getCurrentEntry()
+          props.speech.speakQueue(
+            hatenaCommentInitQueue(
+              store.state.hatenaComments,
+              store.getCurrentComment(),
+              store.state.hatenaCommentsSourceUrl,
+              entry?.comments_url,
+            ),
+          )
         }}
       />
     </div>

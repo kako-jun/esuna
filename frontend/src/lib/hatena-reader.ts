@@ -59,3 +59,23 @@ export function hatenaCommentStartQueue(comments: HatenaCommentLike[]): string[]
   if (comments.length === 0) return []
   return [`${comments.length}件のコメントを読み込みました`, ...hatenaCommentTexts(comments[0])]
 }
+
+/**
+ * コメント一覧へ入り直したとき（onInit）の自動開始のキュー。
+ * キャッシュされたコメントが、今開いているエントリーのものでないときは、
+ * 前のエントリーのコメントを今のものとして読み上げないよう、画面名だけを返す。
+ * 読み込み（onMount 側）が終われば、そちらのキューが正しいコメントを読み始める
+ */
+export function hatenaCommentInitQueue(
+  comments: HatenaCommentLike[],
+  currentComment: HatenaCommentLike | null,
+  sourceUrl: string | null,
+  entryCommentsUrl: string | null | undefined,
+): string[] {
+  const pageName = 'はてなブックマーク コメント一覧'
+  if (!entryCommentsUrl || sourceUrl !== entryCommentsUrl) return [pageName]
+  if (comments.length > 0 && currentComment) {
+    return [pageName, `${comments.length}件のコメントがあります`, ...hatenaCommentTexts(currentComment)]
+  }
+  return [pageName]
+}

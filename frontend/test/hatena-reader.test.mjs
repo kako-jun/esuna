@@ -4,6 +4,7 @@ import fs from 'node:fs';
 
 const {
   hatenaCommentInfo,
+  hatenaCommentInitQueue,
   hatenaCommentStartQueue,
   hatenaCommentTexts,
   hatenaEntryInfo,
@@ -60,6 +61,27 @@ describe('はてなコメント (#131)', () => {
     const queue = hatenaCommentStartQueue([comment]);
     assert.deepEqual(queue, ['1件のコメントを読み込みました', 'user1さん', comment.text]);
     assert.deepEqual(hatenaCommentStartQueue([]), []);
+  });
+
+  test('入り直し (onInit): キャッシュが今のエントリーのものなら案内＋今のコメントを読む', () => {
+    const queue = hatenaCommentInitQueue([comment], comment, 'https://example.com/a/comments', 'https://example.com/a/comments');
+    assert.deepEqual(queue, ['はてなブックマーク コメント一覧', '1件のコメントがあります', 'user1さん', comment.text]);
+  });
+
+  test('入り直し (onInit): キャッシュが前のエントリーのものなら画面名だけを読み、前のコメントは読まない', () => {
+    const queue = hatenaCommentInitQueue([comment], comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.deepEqual(queue, ['はてなブックマーク コメント一覧']);
+    assert.ok(!queue.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
+  });
+
+  test('入り直し (onInit): コメントが無ければ画面名だけを読む', () => {
+    assert.deepEqual(hatenaCommentInitQueue([], null, 'https://example.com/a/comments', 'https://example.com/a/comments'), ['はてなブックマーク コメント一覧']);
+    assert.deepEqual(hatenaCommentInitQueue([], null, null, undefined), ['はてなブックマーク コメント一覧']);
+  });
+
+  test('コンポーネントの onInit は出典ガード付きのキューを使う', () => {
+    assert.ok(commentSource.includes('hatenaCommentInitQueue('), 'onInit がガード付きキューを使っていない');
+    assert.ok(commentSource.includes('store.state.hatenaCommentsSourceUrl'), 'onInit が出典 URL を渡していない');
   });
 
   test('コンポーネントでは名前と本文を固定時間で分けず、5 番は案内になっている', () => {
