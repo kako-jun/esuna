@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 const {
   commandFromKey,
+  ignoresKeyRepeat,
   digitIndex,
   moveSelection,
   isProtectedTarget,
@@ -42,8 +43,17 @@ describe('キー→コマンド', () => {
     assert.equal(commandFromKey({ key: 'Escape', metaKey: true }), null);
   });
 
-  test('GI-2 [現行挙動の固定]: Shift+Escape は現行では「戻る」になる (仕様未決)', () => {
-    assert.deepEqual(commandFromKey({ key: 'Escape', shiftKey: true }), { type: 'back' });
+  test('GI-2 [決定済み仕様]: Shift+Escape は「戻る」にしない (他の修飾キー・Shift+矢印と対称)', () => {
+    assert.equal(commandFromKey({ key: 'Escape', shiftKey: true }), null);
+  });
+
+  test('GI-4: キーリピートで無視するのは移動以外 (戻るの繰り返しで何画面も戻らない)', () => {
+    // GridSystem の keydown ハンドラは event.repeat のとき ignoresKeyRepeat のコマンドを捨てる。
+    // 特に back: Escape を押し続けると、戻った先の画面でもう一度「戻る」が発火してしまう
+    assert.equal(ignoresKeyRepeat({ type: 'back' }), true);
+    assert.equal(ignoresKeyRepeat({ type: 'activate' }), true);
+    assert.equal(ignoresKeyRepeat({ type: 'tap', index: 0 }), true);
+    assert.equal(ignoresKeyRepeat({ type: 'move', direction: 'left' }), false);
   });
 });
 

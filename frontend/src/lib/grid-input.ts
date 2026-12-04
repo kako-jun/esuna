@@ -41,11 +41,21 @@ export function commandFromKey(event: KeyLike): GridCommand | null {
   // Shift+矢印は文字の選択などに使われるので、移動として扱わない
   if (direction) return event.shiftKey ? null : { type: 'move', direction };
   if (event.key === 'Enter' || event.key === ' ') return { type: 'activate' };
-  // Escape は「戻る」(1 番と同じ。#104 段階 2a)。止める・再開は 8 番
-  if (event.key === 'Escape') return { type: 'back' };
+  // Escape は「戻る」(1 番と同じ。#104 段階 2a)。止める・再開は 8 番。
+  // Shift+Escape も他の修飾キー付きと同じく「戻る」にしない (Shift+矢印と対称。#104 レビュー決定)
+  if (event.key === 'Escape') return event.shiftKey ? null : { type: 'back' };
   const index = digitIndex(event);
   if (index !== null) return { type: 'tap', index };
   return null;
+}
+
+/**
+ * キーの押しっぱなしの繰り返し (event.repeat) で無視するコマンドか。
+ * 移動だけは繰り返してよい。実行・タップは二重実行になるし、「戻る」は押し続けると
+ * 戻った先の画面 (再マウントされた GridSystem) でもう一度発火して何画面も戻ってしまう (#104)
+ */
+export function ignoresKeyRepeat(command: GridCommand): boolean {
+  return command.type !== 'move';
 }
 
 /**

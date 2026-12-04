@@ -14,6 +14,7 @@ import { applyCellFit, cellDisplayText, cellLayout } from '../lib/cell-display';
 import { fitCenterCell } from '../lib/phrase-fit';
 import {
   commandFromKey,
+  ignoresKeyRepeat,
   anyGamepadConnected,
   createGamepadPoller,
   watchGamepads,
@@ -176,8 +177,10 @@ export default function GridSystem(props: GridSystemProps) {
     if (!command) return;
     if (command.type === 'activate' && isActivatableTarget(target)) return;
     event.preventDefault();
-    // 押しっぱなしの繰り返しで実行しない（移動と戻るは繰り返してよい）
-    if (event.repeat && (command.type === 'activate' || command.type === 'tap')) return;
+    // 押しっぱなしの繰り返しで実行しない（移動は繰り返してよい）。
+    // 戻るも繰り返さない: Escape を押し続けると、戻った先の画面でもう一度「戻る」が
+    // 発火して意図せず何画面も戻ってしまうため、判定は grid-input の ignoresKeyRepeat に置く
+    if (event.repeat && ignoresKeyRepeat(command)) return;
     runCommand(command);
   };
 
