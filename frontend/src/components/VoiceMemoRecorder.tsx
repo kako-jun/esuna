@@ -171,9 +171,18 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     resumeExtra: () => {
       if (recPaused()) { resumeRecording(); return; }
       if (memoPaused()) {
-        audioRef?.play();
-        setIsPlaying(true);
-        setMemoPaused(false);
+        if (!audioRef) return;
+        // play() の Promise を捨てると失敗時に未処理の rejection になるので、成功で状態を進め、
+        // 失敗は案内する (Podcast・ラジオの resumeExtra と同じ形)
+        void audioRef
+          .play()
+          .then(() => {
+            setIsPlaying(true);
+            setMemoPaused(false);
+          })
+          .catch(() => {
+            props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          });
       }
     },
     pauseMessage: '一時停止しました',
