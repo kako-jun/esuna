@@ -45,9 +45,25 @@ export function loadAutoplaySettings(): AutoplaySettings {
       ...DEFAULT_AUTOPLAY_SETTINGS,
       ...(stored as Record<string, unknown>),
     }
+    // 読み込み側でも検証する（data-backup の取り込み検査と同じ基準。AP-15 / AP-16）。
+    // playDuration は 1〜60 分の整数だけを通し（ラジオの選択肢に無い 2 分・45 分などの
+    // 旧形式の値も範囲内ならそのまま保つ）、範囲外・非整数・数でない値は既定の 10 分に戻す
+    const playDuration =
+      typeof merged.playDuration === 'number' &&
+      Number.isInteger(merged.playDuration) &&
+      merged.playDuration >= 1 &&
+      merged.playDuration <= 60
+        ? merged.playDuration
+        : DEFAULT_AUTOPLAY_SETTINGS.playDuration
+    // enabledTypes は配列のときだけ、知っている種類だけに絞る。
+    // 配列でなければ既定に戻す（未知の値だけが混ざった場合は、残りを保つ）
+    const knownTypes: readonly string[] = ['novel', 'podcast', 'radio', 'rss-news', 'hatena']
+    const enabledTypes = Array.isArray(merged.enabledTypes)
+      ? (merged.enabledTypes.filter((t) => typeof t === 'string' && knownTypes.includes(t)) as AutoplayContentType[])
+      : [...DEFAULT_AUTOPLAY_SETTINGS.enabledTypes]
     // endless は #111 で足した項目。古い保存データには無いので、その場合は既定（1周で終える）にする。
     // 型が違う値が入っていたら真とはみなさない
-    return { ...merged, endless: merged.endless === true }
+    return { ...merged, playDuration, enabledTypes, endless: merged.endless === true }
   } catch (error) {
     console.error('Failed to load autoplay settings:', error)
     return DEFAULT_AUTOPLAY_SETTINGS
