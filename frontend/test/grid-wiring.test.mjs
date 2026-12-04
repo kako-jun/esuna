@@ -5,6 +5,7 @@ import { test, describe } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import ts from 'typescript';
 
 const SRC = new URL('../src/', import.meta.url);
 
@@ -152,6 +153,46 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     assert.ok(list.indexOf('この\\nタイマー|を|削除') < createIdx, '「タイマーを作る」は削除の後 (7 番)');
     assert.ok(createIdx < list.indexOf('timerPauseResumeAction()'), '「タイマーを作る」は 8 番の前 (7 番)');
     assert.ok(!list.includes('createSleepTimerAction'), 'タイマー一覧にはおやすみタイマーを置かない');
+  });
+
+  test('GW-4e: 14 画面すべてで sleepTimer.action() は 7 番 (index 6)、pauseResume.action() は 8 番 (index 7)', () => {
+    // 文字列の位置でなく TypeScript の AST で配列リテラルの要素として数えるので、
+    // 整形や前後のマスの書き方が変わっても「7 番」の意味はぶれない (相対順の代用はしない)
+    const expected = [
+      'components/AutoplayPlayer.tsx',
+      'components/ContinueReading.tsx',
+      'components/FavoritesList.tsx',
+      'components/HatenaCommentReader.tsx',
+      'components/HatenaEntryReader.tsx',
+      'components/NovelList.tsx',
+      'components/NovelReader.tsx',
+      'components/PodcastList.tsx',
+      'components/PodcastPlayer.tsx',
+      'components/RSSArticleReader.tsx',
+      'components/RSSFeedList.tsx',
+      'components/RadioPlayer.tsx',
+      'components/RadioStationList.tsx',
+      'components/SNSPostReader.tsx',
+    ];
+    for (const name of expected) {
+      const src = byName(name).source;
+      const sf = ts.createSourceFile(name, src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      let found = null;
+      const visit = (node) => {
+        if (ts.isArrayLiteralExpression(node)) {
+          const texts = node.elements.map((e) => e.getText(sf));
+          const idx = texts.indexOf('sleepTimer.action()');
+          if (idx !== -1) found = { texts, idx };
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      assert.ok(found, `${name}: sleepTimer.action() を含む actions 配列が無い`);
+      assert.equal(found.texts.length, 9, `${name}: actions は 9 マス`);
+      assert.equal(found.idx, 6, `${name}: sleepTimer.action() は index 6 (7 番)`);
+      assert.equal(found.texts[7], 'pauseResume.action()', `${name}: 8 番は pauseResume.action()`);
+      assert.ok(found.texts[8].startsWith('createGuideAction('), `${name}: 9 番は画面案内`);
+    }
   });
 
   test('GW-5: registerGlobalStop は Podcast・ラジオ・音声メモ・おまかせの再生画面だけ', () => {
