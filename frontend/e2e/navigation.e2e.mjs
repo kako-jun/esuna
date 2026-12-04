@@ -18,6 +18,10 @@
 // - audio-settings-values: 音声の設定の速さ・音量と、速度設定の「いま」が、保存した設定と一致して画面に出る(0.5〜2.0 倍)/次の値(音量)は中央に常に出て、押すと回る/ピッチは #113 で本人の画面に出ず(4 番は空き)、保存値は書き換えない/320px・390px で切れない
 // - pitch-fixed-notice: 保存ピッチが低のまま、起動時の復元ではピッチ固定の案内が鳴らず、復元失敗のあと「もう一度ダウンロードする」を押したときだけ 1 回鳴る(App の配線。ピッチの保存値への案内で、本人の画面にはピッチのマスは無い #113)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
+// - caregiver-setup-options: 「使用準備」タブへ移した設定(#113)。振動の切り替えで保存値・ラベル・aria-pressed・状態表示が変わる/
+//   自動で次へが保存され再読み込み後も残る/テーマ auto は OS の明暗(light・dark とも emulateMedia)でボタン表示が決まる
+// - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
+//   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
 
 import { LABELS } from './labels.mjs'
 import { checkLayoutRules } from './layout-rules.mjs'
@@ -1365,6 +1369,168 @@ async function checkLayoutRulesSmoke(chromium) {
   return failures
 }
 
+/**
+ * 「使用準備」タブへ移した設定 (#113 T-01〜T-04)。
+ * T-01 振動: 切り替えで保存値・ボタンのラベル/aria-pressed・状態表示が変わる。
+ * T-02 自動で次へ: 切り替えが保存され、再読み込みして開き直しても残る (保存値までの確認。
+ * 本人の画面で実際に自動遷移させる確認は行わない)。
+ * T-03/T-04 テーマ: 保存値 auto のとき、OS の明暗 (emulateMedia) でボタンの表示が 明るい/暗い に決まる
+ */
+async function checkCaregiverSetupOptions(chromium) {
+  const failures = []
+  failures.push(
+    ...(await withPage(chromium, async (page, fails) => {
+      const savedUi = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}').settings?.ui ?? {})
+      const status = async () => (await page.locator('.setup-options-status').textContent()) ?? ''
+      await openCaregiverMenu(page) // 既定で「使用準備」タブが開く
+
+      // T-01 振動 (既定は ON)
+      const vib = page.locator('.setup-option-vibration')
+      if (!((await vib.textContent()) ?? '').includes('振動：ON')) fails.push(`T-01: 既定の表示が「振動：ON」でない: ${await vib.textContent()}`)
+      if ((await vib.getAttribute('aria-pressed')) !== 'true') fails.push('T-01: 既定の aria-pressed が true でない')
+      await vib.click()
+      if ((await savedUi()).vibration !== false) fails.push('T-01: 押しても保存値が OFF にならない')
+      if (!((await vib.textContent()) ?? '').includes('振動：OFF')) fails.push('T-01: 押した後の表示が「振動：OFF」でない')
+      if ((await vib.getAttribute('aria-pressed')) !== 'false') fails.push('T-01: 押した後の aria-pressed が false でない')
+      if (!(await status()).includes('振動をOFFにしました')) fails.push(`T-01: 状態表示が出ていない: ${await status()}`)
+      await vib.click()
+      if ((await savedUi()).vibration !== true) fails.push('T-01: もう一度押しても保存値が ON に戻らない')
+      if (!((await vib.textContent()) ?? '').includes('振動：ON')) fails.push('T-01: もう一度押した後の表示が「振動：ON」でない')
+
+      // T-02 自動で次へ (既定は OFF)
+      const auto = page.locator('.setup-option-auto-navigation')
+      if (!((await auto.textContent()) ?? '').includes('自動で次へ：OFF')) fails.push('T-02: 既定の表示が「自動で次へ：OFF」でない')
+      if ((await auto.getAttribute('aria-pressed')) !== 'false') fails.push('T-02: 既定の aria-pressed が false でない')
+      await auto.click()
+      if ((await savedUi()).autoNavigation !== true) fails.push('T-02: 押しても保存値が ON にならない')
+      if (!((await auto.textContent()) ?? '').includes('自動で次へ：ON')) fails.push('T-02: 押した後の表示が「自動で次へ：ON」でない')
+      if (!(await status()).includes('自動で次へをONにしました')) fails.push(`T-02: 状態表示が出ていない: ${await status()}`)
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await openCaregiverMenu(page)
+      const autoAfter = page.locator('.setup-option-auto-navigation')
+      if (!((await autoAfter.textContent()) ?? '').includes('自動で次へ：ON')) fails.push('T-02: 再読み込み後に「自動で次へ：ON」が残っていない')
+      if ((await savedUi()).autoNavigation !== true) fails.push('T-02: 再読み込み後に保存値が ON でない')
+    })),
+  )
+
+  // T-03/T-04 テーマ auto: OS が light なら「明るい」、dark なら「暗い」で開く
+  for (const [scheme, label, pressed, tag] of [
+    ['light', '明るい', 'true', 'T-03'],
+    ['dark', '暗い', 'false', 'T-04'],
+  ]) {
+    failures.push(
+      ...(await withPage(chromium, async (page, fails) => {
+        await page.emulateMedia({ colorScheme: scheme })
+        await page.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ settings: { ui: { theme: 'auto' } } })))
+        await page.reload()
+        await page.waitForSelector('[role="gridcell"]')
+        const resolved = await page.evaluate(() => document.documentElement.dataset.theme)
+        if (resolved !== scheme) fails.push(`${tag}: data-theme が OS の ${scheme} に解決されていない: ${resolved}`)
+        await openCaregiverMenu(page)
+        const themeButton = page.locator('.setup-option-theme')
+        const text = (await themeButton.textContent()) ?? ''
+        if (!text.includes(`表示：${label}`)) fails.push(`${tag}: テーマのボタンが「表示：${label}」でない: ${text}`)
+        if ((await themeButton.getAttribute('aria-pressed')) !== pressed) fails.push(`${tag}: テーマの aria-pressed が ${pressed} でない`)
+      })),
+    )
+  }
+  return failures
+}
+
+/**
+ * 「データ」タブの削除欄 (#113 T-07〜T-10・T-13)。お気に入り 2 件・前回の続き 1 件・タイマー 2 件を種まきする。
+ * 削除は対象を選んでから確認する 2 段階で、確認の初期フォーカスは「いいえ、やめる」
+ */
+async function checkCaregiverDataDeletion(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    const seedData = {
+      favorites: [
+        { id: 'fav_a', type: 'novel', title: 'お気に入り甲', data: {}, addedAt: '2026-01-01T00:00:00.000Z' },
+        { id: 'fav_b', type: 'novel', title: 'お気に入り乙', data: {}, addedAt: '2026-01-01T00:00:00.000Z' },
+      ],
+      progress: [
+        { id: 'prog_a', type: 'novel', title: '続きの作品', currentIndex: 2, totalCount: 9, lastReadAt: '2026-01-01T00:00:00.000Z', data: {} },
+      ],
+      timers: [
+        { id: 'timer_a', title: 'タイマー甲', durationSeconds: 60, remainingSeconds: 60, startedAt: '2026-01-01T00:00:00.000Z', isActive: false },
+        { id: 'timer_b', title: 'タイマー乙', durationSeconds: 120, remainingSeconds: 120, startedAt: '2026-01-01T00:00:00.000Z', isActive: false },
+      ],
+    }
+    await page.evaluate((v) => localStorage.setItem('esuna', JSON.stringify(v)), seedData)
+    await page.reload()
+    await page.waitForSelector('[role="gridcell"]')
+    await openCaregiverMenu(page)
+    await page.getByRole('tab', { name: 'データ' }).click()
+    await page.waitForSelector('.data-deletion-section')
+
+    const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
+    const status = async () => (await page.locator('.data-deletion-section .data-status').textContent()) ?? ''
+    const sectionText = async () => (await page.locator('.data-deletion-section').textContent()) ?? ''
+    const deleteButtonFor = (title) => page.locator('.data-deletion-section li').filter({ hasText: title }).locator('.data-delete')
+    const confirmBox = page.locator('.data-deletion-section .data-confirm')
+    const confirmDelete = async (title) => {
+      await deleteButtonFor(title).click()
+      await page.waitForSelector('.data-deletion-section .data-confirm')
+      await page.locator('.data-deletion-section .data-delete-confirm').click()
+      await page.waitForTimeout(200)
+    }
+
+    // T-07: 「削除」を押しただけでは消えず、確認が出て、フォーカスは「いいえ、やめる」
+    await deleteButtonFor('お気に入り甲').click()
+    await page.waitForSelector('.data-deletion-section .data-confirm')
+    if ((await stored()).favorites?.length !== 2) failures.push('T-07: 「削除」を押しただけでお気に入りが消えた')
+    if (!(await status()).includes('「お気に入り甲」を削除します。よろしいですか')) failures.push(`T-07: 確認の文が状態表示に出ていない: ${await status()}`)
+    await page
+      .waitForFunction(() => document.activeElement?.textContent?.includes('いいえ、やめる'), null, { timeout: 3000 })
+      .catch(() => {})
+    const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
+    if (!focused.includes('いいえ、やめる')) failures.push(`T-07: 確認の初期フォーカスが「いいえ、やめる」でない: ${focused}`)
+
+    // T-08: やめると対象は残り、「削除をやめました」が出る
+    await page.locator('.data-deletion-section .data-delete-cancel').click()
+    await page.waitForTimeout(200)
+    if ((await confirmBox.count()) !== 0) failures.push('T-08: やめたのに確認が残っている')
+    if ((await stored()).favorites?.length !== 2) failures.push('T-08: やめたのにお気に入りが消えた')
+    if (!(await status()).includes('削除をやめました')) failures.push(`T-08: 「削除をやめました」が出ていない: ${await status()}`)
+
+    // T-09 (お気に入り): 確定で対象の 1 件だけが消え、もう 1 件は残る
+    await confirmDelete('お気に入り甲')
+    let st = await stored()
+    if (st.favorites?.length !== 1 || st.favorites[0].id !== 'fav_b') failures.push(`T-09: お気に入りが対象 1 件だけ消えていない: ${JSON.stringify(st.favorites)}`)
+    if (!(await status()).includes('「お気に入り甲」を削除しました')) failures.push(`T-09: 削除の状態表示が出ていない: ${await status()}`)
+
+    // T-13 (タイマー): 「はい、削除する」を二重に押しても (ボタンへ click を 2 回送る)、消えるのは対象の 1 件だけ。
+    // pageerror は withPage が failures に積む
+    await deleteButtonFor('タイマー甲').click()
+    await page.waitForSelector('.data-deletion-section .data-confirm')
+    await page.evaluate(() => {
+      const btn = document.querySelector('.data-deletion-section .data-delete-confirm')
+      btn.click()
+      btn.click()
+    })
+    await page.waitForTimeout(200)
+    st = await stored()
+    if (st.timers?.length !== 1 || st.timers[0].id !== 'timer_b') failures.push(`T-13: 二重押しでタイマーが 1 件だけ消えていない: ${JSON.stringify(st.timers)}`)
+    if ((await confirmBox.count()) !== 0) failures.push('T-13: 二重押しのあと確認が残っている')
+
+    // T-09 (前回の続き): 確定で消える。他の種類には触らない
+    await confirmDelete('続きの作品')
+    st = await stored()
+    if ((st.progress ?? []).length !== 0) failures.push(`T-09: 前回の続きが消えていない: ${JSON.stringify(st.progress)}`)
+    if (st.favorites?.length !== 1 || st.timers?.length !== 1) failures.push('T-09: 続きの削除で他の種類まで消えた')
+
+    // T-10: 最後の 1 件を消すと、その種類は「〜はありません」の表示になる
+    if (!(await sectionText()).includes('前回の続きはありません')) failures.push('T-10: 「前回の続きはありません」が出ていない')
+    await confirmDelete('お気に入り乙')
+    if (!(await sectionText()).includes('お気に入りはありません')) failures.push('T-10: 「お気に入りはありません」が出ていない')
+    await confirmDelete('タイマー乙')
+    if (!(await sectionText()).includes('タイマーはありません')) failures.push('T-10: 「タイマーはありません」が出ていない')
+    st = await stored()
+    if ((st.favorites ?? []).length !== 0 || (st.timers ?? []).length !== 0) failures.push('T-10: 最後まで消したのに保存に残っている')
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
@@ -1381,6 +1547,8 @@ await runChecks(
     { name: 'voice-button-align', run: checkVoiceButtonAlign },
     { name: 'voice-actions-row', run: checkVoiceActionsRow },
     { name: 'install-button-align', run: checkInstallButtonAlign },
+    { name: 'caregiver-setup-options', run: checkCaregiverSetupOptions },
+    { name: 'caregiver-data-deletion', run: checkCaregiverDataDeletion },
     { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
     { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
     { name: 'layout-rules', run: checkLayoutRulesSmoke },
