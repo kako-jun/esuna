@@ -106,7 +106,8 @@ export default function GridSystem(props: GridSystemProps) {
 
   const announceItem = (action: GridAction, index: number) => {
     setSelectedIndex(index);
-    props.speech.speak(getAnnouncementText(action, index));
+    // マスの案内はラベルから決まる固定文なので、事前合成の対象にする(#130)
+    props.speech.speak(getAnnouncementText(action, index), { fixed: true });
   };
 
   const executeItem = (action: GridAction, index: number) => {

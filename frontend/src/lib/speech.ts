@@ -86,7 +86,19 @@ export class SpeechManager {
     return { builtin: choice.backend === 'builtin', notice: choice.announceFallback }
   }
 
-  private playBuiltin(texts: string[], rate: number, pitch: number, volume: number, interrupt: boolean) {
+  /** 画面の固定文(ラベル・画面案内)を事前合成の対象として登録する(#130) */
+  registerFixedScreen(screenId: string, texts: string[]) {
+    this.builtin.registerFixedScreen(screenId, texts)
+  }
+
+  private playBuiltin(
+    texts: string[],
+    rate: number,
+    pitch: number,
+    volume: number,
+    interrupt: boolean,
+    fixed = false,
+  ) {
     if (interrupt) {
       this.queueSessionId++
       this.synthesis.cancel()
@@ -119,7 +131,7 @@ export class SpeechManager {
       },
     })
     // ダウンロードした声は、ピッチを標準に固定する(playbackParams)。pitch は渡さない
-    player.play(texts, { rate, volume }, interrupt)
+    player.play(texts, { rate, volume, fixed }, interrupt)
   }
 
   private speakStandard(text: string, rate: number, pitch: number, volume: number, interrupt: boolean) {
@@ -258,19 +270,24 @@ export class SpeechManager {
     pitch?: number
     volume?: number
     interrupt?: boolean
+    /** 固定文(メニュー・案内など文面が決まっている文)か。事前合成・キャッシュの対象にする(#130) */
+    fixed?: boolean
   }) {
     const {
       rate = this.defaultRate,
       pitch = this.defaultPitch,
       volume = this.defaultVolume,
-      interrupt = true
+      interrupt = true,
+      fixed = false
     } = options || {}
 
+    // 固定文は、経路によらず観測して事前合成の対象に加える(#130)
+    if (fixed) this.builtin.observeFixedText(text)
     // ダウンロードした声の音声出力は、操作の直後の同期処理で作って再開する(合成の完了後では自動再生の制限に掛かる)
     this.builtin.prepareAudio()
     const route = this.route()
     if (route.builtin) {
-      this.playBuiltin([text], rate, pitch, volume, interrupt)
+      this.playBuiltin([text], rate, pitch, volume, interrupt, fixed)
       return
     }
     // 標準の声に切り替わる場合、ダウンロードした声の読み上げが残っていれば止める
@@ -295,13 +312,16 @@ export class SpeechManager {
     rate?: number
     pitch?: number
     volume?: number
+    /** 固定文か(全テキストが固定文のときだけ付ける。#130) */
+    fixed?: boolean
   }) {
     if (texts.length === 0) return
-    const { rate = this.defaultRate, pitch = this.defaultPitch, volume = this.defaultVolume } = options || {}
+    const { rate = this.defaultRate, pitch = this.defaultPitch, volume = this.defaultVolume, fixed = false } = options || {}
+    if (fixed) for (const text of texts) this.builtin.observeFixedText(text)
     this.builtin.prepareAudio()
     const route = this.route()
     if (route.builtin) {
-      this.playBuiltin(texts, rate, pitch, volume, true)
+      this.playBuiltin(texts, rate, pitch, volume, true, fixed)
       return
     }
     this.builtin.player.stop()

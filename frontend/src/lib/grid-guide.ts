@@ -51,10 +51,20 @@ export function createGuideAction(
   getActions: () => GridAction[],
   note?: string,
 ): GridAction {
+  // 画面が表示された時点で、その画面のラベル群と画面案内文を固定文として登録する(#130)。
+  // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。取得に失敗しても案内自体は壊さない
+  try {
+    const actions = getActions();
+    const labels = actions.filter((a) => a && a.label.trim()).map((a) => spokenText(a).trim());
+    speech.registerFixedScreen(pageName, [...labels, buildGridGuide(pageName, actions, note)]);
+  } catch {
+    // 登録は事前合成のための観測で、失敗しても画面の動作には影響させない
+  }
   return {
     ...wrappedLabel('画面\n案内'),
     action: () => {
-      speech.speak(buildGridGuide(pageName, getActions(), note));
+      // 画面案内は、その画面のラベル群から決まる固定文(#130)
+      speech.speak(buildGridGuide(pageName, getActions(), note), { fixed: true });
     },
   };
 }
