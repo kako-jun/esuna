@@ -19,7 +19,7 @@ describe('キー→コマンド', () => {
     assert.deepEqual(commandFromKey({ key: 'ArrowLeft' }), { type: 'move', direction: 'left' });
     assert.deepEqual(commandFromKey({ key: 'Enter' }), { type: 'activate' });
     assert.deepEqual(commandFromKey({ key: ' ' }), { type: 'activate' });
-    assert.deepEqual(commandFromKey({ key: 'Escape' }), { type: 'stop' });
+    assert.deepEqual(commandFromKey({ key: 'Escape' }), { type: 'back' });
   });
 
   test('数字 1〜9 は上段もテンキーもタップ。0 は対象外', () => {
@@ -87,7 +87,7 @@ describe('ゲームパッド', () => {
     const { commands } = detectGamepadPresses([], buttons(12, 13, 14, 15, 0, 1));
     assert.deepEqual(commands, [
       { type: 'activate' },
-      { type: 'stop' },
+      { type: 'back' },
       { type: 'move', direction: 'up' },
       { type: 'move', direction: 'down' },
       { type: 'move', direction: 'left' },

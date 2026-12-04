@@ -8,7 +8,7 @@ export type GridCommand =
   | { type: 'move'; direction: GridDirection }
   | { type: 'tap'; index: number }
   | { type: 'activate' }
-  | { type: 'stop' };
+  | { type: 'back' };
 
 export interface KeyLike {
   key: string;
@@ -41,7 +41,8 @@ export function commandFromKey(event: KeyLike): GridCommand | null {
   // Shift+矢印は文字の選択などに使われるので、移動として扱わない
   if (direction) return event.shiftKey ? null : { type: 'move', direction };
   if (event.key === 'Enter' || event.key === ' ') return { type: 'activate' };
-  if (event.key === 'Escape') return { type: 'stop' };
+  // Escape は「戻る」(1 番と同じ。#104 段階 2a)。止める・再開は 8 番
+  if (event.key === 'Escape') return { type: 'back' };
   const index = digitIndex(event);
   if (index !== null) return { type: 'tap', index };
   return null;
@@ -99,10 +100,10 @@ export function isActivatableTarget(target: ElementLike | null): boolean {
 
 // ---- ゲームパッド ----
 
-/** 標準マッピング: 0=A 1=B 12=上 13=下 14=左 15=右 */
+/** 標準マッピング: 0=A 1=B(戻る) 12=上 13=下 14=左 15=右 */
 const GAMEPAD_BUTTONS: Record<number, GridCommand> = {
   0: { type: 'activate' },
-  1: { type: 'stop' },
+  1: { type: 'back' },
   12: { type: 'move', direction: 'up' },
   13: { type: 'move', direction: 'down' },
   14: { type: 'move', direction: 'left' },
