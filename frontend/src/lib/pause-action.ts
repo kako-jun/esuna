@@ -124,6 +124,8 @@ export function createPauseResumeAction(speech: SpeechManager, options: PauseRes
 
   const action = (): GridAction => ({
     label: isPaused() ? '再開' : '一時停止',
+    // ラベルは一時停止の状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1)
+    dynamic: true,
     action: toggle,
   })
 

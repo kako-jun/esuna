@@ -24,6 +24,8 @@ export function createSleepTimerAction(speech: SpeechManager, timer: SleepTimer 
       minutes() === 0 ? 'おやすみ\nタイマー' : `おやすみ\n${minutes()}分`,
       sleepTimerLabel(minutes()),
     ),
+    // ラベルは設定中の分数で変わるので、固定文として事前合成しない(#130 レビュー M1)
+    dynamic: true,
     action: () => {
       const next = timer.cycle()
       speech.speak(sleepCycleAnnouncement(next))

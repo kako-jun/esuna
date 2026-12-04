@@ -51,11 +51,16 @@ export function createGuideAction(
   getActions: () => GridAction[],
   note?: string,
 ): GridAction {
-  // 画面が表示された時点で、その画面のラベル群と画面案内文を固定文として登録する(#130)。
-  // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。取得に失敗しても案内自体は壊さない
+  // 画面が表示された時点で、その画面の固定文(ラベル群)と画面案内文を登録する(#130)。
+  // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。取得に失敗しても案内自体は壊さない。
+  // 中央(5)の生ラベルは登録しない: コンテンツのタイトル等の動的文で、画面案内(buildGridGuide)でも
+  // 「5 はコンテンツです。」に抽象化される。案内文そのものは事前合成の対象として登録する。
+  // dynamic のマス(状態で変わるラベル)も登録しない(#130 レビュー M1)
   try {
     const actions = getActions();
-    const labels = actions.filter((a) => a && a.label.trim()).map((a) => spokenText(a).trim());
+    const labels = actions.flatMap((a, index) =>
+      index === 4 || !a || a.dynamic || !a.label.trim() ? [] : [spokenText(a).trim()],
+    );
     speech.registerFixedScreen(pageName, [...labels, buildGridGuide(pageName, actions, note)]);
   } catch {
     // 登録は事前合成のための観測で、失敗しても画面の動作には影響させない

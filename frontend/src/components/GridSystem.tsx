@@ -32,6 +32,8 @@ export interface GridAction {
   authoredBreaks?: boolean;
   /** 画面案内で、中央(5)のラベルが長くても省略せず全文を読む(次の値の案内など、省くと伝わらないもの) */
   fullInGuide?: boolean;
+  /** ラベルが動的(表示中のコンテンツや状態で変わる)か。固定文として観測・事前合成しない(#130 レビュー M1) */
+  dynamic?: boolean;
   /** ラベルに添える短い文字(例: 速度設定のいま選ばれている倍速の「いま」)。色だけに頼らず文字で示し、マスの高さをほとんど増やさない */
   badge?: string;
   action: () => void;
@@ -106,8 +108,11 @@ export default function GridSystem(props: GridSystemProps) {
 
   const announceItem = (action: GridAction, index: number) => {
     setSelectedIndex(index);
-    // マスの案内はラベルから決まる固定文なので、事前合成の対象にする(#130)
-    props.speech.speak(getAnnouncementText(action, index), { fixed: true });
+    // マスの案内はラベルから決まる固定文なので、事前合成の対象にする(#130)。
+    // ただし中央(5)はコンテンツのタイトル等の動的ラベル、dynamic のマスは状態で変わる
+    // ラベルなので、固定文として観測しない(観測すると動的文がキャッシュに貯まる。#130 レビュー M1)
+    const fixed = index !== 4 && !action.dynamic;
+    props.speech.speak(getAnnouncementText(action, index), { fixed });
   };
 
   const executeItem = (action: GridAction, index: number) => {
