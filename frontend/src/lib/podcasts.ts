@@ -15,6 +15,53 @@ export interface Podcast {
   category: string
 }
 
+export interface PodcastEpisodeLike {
+  title: string
+  description: string
+  duration: number
+}
+
+/** 回の説明の要約の上限。これを超える説明は 4 番の 1 回目で要約だけを読む (#104 段階 3) */
+export const EPISODE_SUMMARY_LIMIT = 120
+
+/**
+ * 回の説明の要約。長い説明は、制限の内側にある最後の文末で切る。
+ * 文末が無い・早すぎるときは制限の文字数で切り、「以下省略」を付ける。
+ * 制限以下の説明はそのまま返す (要約と全文が同じになる)。
+ */
+export function summarizeEpisodeDescription(description: string): string {
+  const text = (description ?? '').replace(/\s+/g, ' ').trim()
+  if (text.length <= EPISODE_SUMMARY_LIMIT) return text
+  const head = text.slice(0, EPISODE_SUMMARY_LIMIT)
+  const sentenceEnd = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'))
+  if (sentenceEnd >= EPISODE_SUMMARY_LIMIT / 3) return head.slice(0, sentenceEnd + 1)
+  return `${head}…`
+}
+
+/**
+ * Podcast エピソード画面の 4 番が読む文。
+ * 番組名・題名・状態・何番目 (全 N 件) を伝え、続けて回の説明を読む。
+ * 説明が長いときは full=false で要約だけ、full=true で全文を読む (2 回押しで要約→全文)。
+ */
+export function podcastEpisodeInfo(
+  podcastTitle: string,
+  episode: PodcastEpisodeLike,
+  index: number,
+  total: number,
+  isPlaying: boolean,
+  full: boolean,
+): string {
+  const header =
+    `${podcastTitle}。エピソード ${index + 1}（全${total}件）。${episode.title}。` +
+    `${isPlaying ? '再生中' : '一時停止中'}です`
+  const description = full
+    ? (episode.description ?? '').replace(/\s+/g, ' ').trim()
+    : summarizeEpisodeDescription(episode.description)
+  const durationText =
+    episode.duration > 0 ? `再生時間は約${Math.floor(episode.duration / 60)}分です` : ''
+  return [header, description, durationText].filter(Boolean).join('。').replace(/。+/g, '。')
+}
+
 export const POPULAR_PODCASTS: Podcast[] = [
   {
     id: 'nhk-news',
