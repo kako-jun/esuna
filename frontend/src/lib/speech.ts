@@ -2,6 +2,15 @@ import { getBuiltinVoice } from './voice/builtin-voice.ts'
 import type { BuiltinVoice } from './voice/builtin-voice.ts'
 import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state.ts'
 
+/**
+ * ブラウザ標準の声で読む文の区切り。句点・感嘆符・疑問符・改行で切る(区切り文字は前の文に付ける)。
+ * 一時停止の予備(文の頭から読み直す。#104 段階 2a)で「いま読んでいる文」を知るために使う
+ */
+export function splitSpeechSentences(text: string): string[] {
+  const parts = text.replace(/\r\n?/g, '\n').split(/(?<=[。！？!?\n])/)
+  return parts.map((p) => p.trim()).filter((p) => p.length > 0)
+}
+
 // 読み上げ層。既定はブラウザ標準の声。ダウンロードした声(piper-plus + つくよみちゃん、#82)を有効にして
 // 準備ができているときだけダウンロードした声で読み、それ以外(未ダウンロード・ダウンロード中・失敗)は標準の声で続ける。
 // 停止・割り込み・連続読み上げ・一時停止・再開・読み上げ中の判定は、どちらの声でも同じ振る舞いにする。
@@ -21,6 +30,20 @@ export class SpeechManager {
   private fallbackNoticed = false
   // 合成待ちが長いと伝えている間は true(音が出たら標準の声の案内を止める)
   private slowNoticeSpoken = false
+  // 一時停止中か(#104 段階 2a)。8 番の一時停止/再開の共有状態で、ラベルの向きは購読側がこれで決める
+  private pausedFlag = false
+  private pauseListeners = new Set<(paused: boolean) => void>()
+  // ブラウザ標準の声の連続読み上げの現在位置。文単位で鎖をつなぎ、一時停止の予備で使う
+  private standardChain: {
+    sentences: string[]
+    index: number
+    rate: number
+    pitch: number
+    volume: number
+    session: number
+  } | null = null
+  // speechSynthesis.pause() が効かなかった(止まらず paused にもならない)機種か。再開時に文の頭から読み直す予備へ切り替える
+  private browserPauseFailed = false
 
   constructor(builtin: BuiltinVoice = getBuiltinVoice()) {
     this.builtin = builtin
@@ -52,6 +75,8 @@ export class SpeechManager {
     if (interrupt) {
       this.queueSessionId++
       this.synthesis.cancel()
+      this.clearPauseState()
+      this.standardChain = null
     }
     const player = this.builtin.player
     player.setHandlers({
@@ -88,19 +113,31 @@ export class SpeechManager {
   }
 
   private speakQueueStandard(texts: string[], rate: number, pitch: number, volume: number, notice: boolean) {
+    // 文単位の鎖にする。一時停止の予備(文の頭から読み直す)で現在位置を数えるためで、読む文面は変えない
+    const sentences = texts.flatMap((t) => splitSpeechSentences(t))
+    if (sentences.length === 0) return
     const sessionId = ++this.queueSessionId
     this.synthesis.cancel()
     if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
+    this.standardChain = { sentences, index: 0, rate, pitch, volume, session: sessionId }
+    this.speakStandardChainFrom(0)
+  }
 
-    const speakNext = (index: number) => {
-      if (this.queueSessionId !== sessionId) return // stale chain after cancel()
-      if (index >= texts.length) return
-      const utterance = this.createUtterance(texts[index], rate, pitch, volume)
-      utterance.onend = () => speakNext(index + 1)
-      this.synthesis.speak(utterance)
+  /** standardChain の index の文から、onend で次へつないで読む */
+  private speakStandardChainFrom(index: number) {
+    const chain = this.standardChain
+    if (!chain || this.queueSessionId !== chain.session) return
+    if (index >= chain.sentences.length) {
+      this.standardChain = null
+      return
     }
-
-    speakNext(0)
+    chain.index = index
+    const utterance = this.createUtterance(chain.sentences[index], chain.rate, chain.pitch, chain.volume)
+    utterance.onend = () => {
+      if (this.standardChain !== chain || this.queueSessionId !== chain.session) return // stale chain after cancel()
+      this.speakStandardChainFrom(index + 1)
+    }
+    this.synthesis.speak(utterance)
   }
 
   private loadVoices() {
@@ -174,7 +211,10 @@ export class SpeechManager {
     // 標準の声に切り替わる場合、ダウンロードした声の読み上げが残っていれば止める
     if (interrupt) this.builtin.player.stop()
     if (interrupt) {
-      this.synthesis.cancel()
+      // 新しい読み上げ(割り込み)は、一時停止中の読み上げを捨てる(画面を離れたときと同じ扱い。#104)
+      this.clearPauseState()
+      this.speakQueueStandard([text], rate, pitch, volume, route.notice)
+      return
     }
     if (route.notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
 
@@ -196,24 +236,86 @@ export class SpeechManager {
       return
     }
     this.builtin.player.stop()
+    this.clearPauseState()
     this.speakQueueStandard(texts, rate, pitch, volume, route.notice)
   }
 
   stop() {
     // ダウンロードした声は世代番号が進み、合成待ちの結果も再生されない
     this.slowNoticeSpoken = false
+    this.clearPauseState()
+    this.standardChain = null
     this.builtin.player.stop()
     this.synthesis.cancel()
   }
 
-  pause() {
-    this.synthesis.pause()
-    this.builtin.player.pause()
+  /** 一時停止の状態の購読(ラベルの向きを共有するため)。戻り値で解除する */
+  subscribePaused(listener: (paused: boolean) => void): () => void {
+    this.pauseListeners.add(listener)
+    return () => {
+      this.pauseListeners.delete(listener)
+    }
   }
 
-  resume() {
-    this.synthesis.resume()
+  private setPaused(value: boolean) {
+    if (this.pausedFlag === value) return
+    this.pausedFlag = value
+    for (const listener of this.pauseListeners) listener(value)
+  }
+
+  /** 一時停止の状態だけを捨てる(音は呼び出し側が止める/差し替える) */
+  private clearPauseState() {
+    this.browserPauseFailed = false
+    this.setPaused(false)
+  }
+
+  /**
+   * 本当の一時停止(#104 段階 2a)。止めたものがあったら true。
+   * - ダウンロードした声: AudioContext の suspend で時計ごと止まる。文の間の予約も止まり、再開すると間の残りだけ待つ(#122)
+   * - ブラウザ標準の声: まず speechSynthesis.pause()。効かない機種(paused にならず鳴り続ける)だけ印を付け、
+   *   再開時に予備(いまの文の頭から読み直す)へ切り替える。効く/効かないの実機判定は未確認
+   */
+  pause(): boolean {
+    if (this.pausedFlag) return true
+    const builtinActive = this.builtin.player.isActive()
+    const standardSpeaking = this.synthesis.speaking || this.synthesis.paused
+    if (!builtinActive && !standardSpeaking && !this.standardChain) return false
+    this.browserPauseFailed = false
+    if (standardSpeaking) {
+      const wasSpeaking = this.synthesis.speaking
+      this.synthesis.pause()
+      if (wasSpeaking && this.synthesis.speaking && !this.synthesis.paused) {
+        this.browserPauseFailed = true
+      }
+    }
+    this.builtin.player.pause()
+    this.setPaused(true)
+    return true
+  }
+
+  /** 一時停止を解除する。再開したものがあったら true */
+  resume(): boolean {
+    if (!this.pausedFlag) return false
+    const useFallback = this.browserPauseFailed && this.standardChain !== null
+    this.clearPauseState()
     this.builtin.player.resume()
+    if (useFallback) {
+      // ブラウザの一時停止が効かない機種向けの予備: いま読んでいた文の頭から読み直す
+      const chain = this.standardChain!
+      const sessionId = ++this.queueSessionId
+      chain.session = sessionId
+      this.synthesis.cancel()
+      this.speakStandardChainFrom(chain.index)
+    } else {
+      this.synthesis.resume()
+    }
+    return true
+  }
+
+  /** 8 番の切り替え。'paused' | 'resumed' | 'none'(止めるものが無い) */
+  togglePauseResume(): 'paused' | 'resumed' | 'none' {
+    if (this.pausedFlag) return this.resume() ? 'resumed' : 'none'
+    return this.pause() ? 'paused' : 'none'
   }
 
   isSupported(): boolean {
@@ -251,6 +353,6 @@ export class SpeechManager {
   }
 
   isPaused(): boolean {
-    return this.synthesis.paused || this.builtin.player.isPaused()
+    return this.pausedFlag || this.synthesis.paused || this.builtin.player.isPaused()
   }
 }
