@@ -136,28 +136,31 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
   // 録音の一時停止/再開(#104)。MediaRecorder.pause/resume を使い、録音時間のカウントも止める/再開する。
   // 一時停止中に 1 番で戻ると、stopRecording で録音を終えて保存する(捨てない)。実機では未確認
-  const pauseRecording = () => {
-    if (!mediaRecorderRef || !isRecording() || recPaused()) return;
+  // 成否を返す: 失敗したのに 8 番が「一時停止しました」と言う食い違いを防ぐ (#104 レビュー S-6)
+  const pauseRecording = (): boolean => {
+    if (!mediaRecorderRef || !isRecording() || recPaused()) return false;
     try {
       mediaRecorderRef.pause();
     } catch {
-      return;
+      return false;
     }
     setRecPaused(true);
     if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
+    return true;
   };
 
-  const resumeRecording = () => {
-    if (!mediaRecorderRef || !isRecording() || !recPaused()) return;
+  const resumeRecording = (): boolean => {
+    if (!mediaRecorderRef || !isRecording() || !recPaused()) return false;
     try {
       mediaRecorderRef.resume();
     } catch {
-      return;
+      return false;
     }
     setRecPaused(false);
     recordingTimerRef = setInterval(() => {
       setRecordingTime((prev) => { const next = prev + 1; recordingTimeRef = next; return next; });
     }, 1000);
+    return true;
   };
 
   // 8 番: メモ再生・録音・読み上げを一時停止/再開する。再生は 5 番と一時停止の状態を共有する
@@ -165,25 +168,37 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     extraActive: () => isPlaying() || (isRecording() && !recPaused()),
     extraPaused: () => memoPaused() || recPaused(),
     pauseExtra: () => {
-      if (isRecording()) { pauseRecording(); return; }
-      if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); }
-    },
-    resumeExtra: () => {
-      if (recPaused()) { resumeRecording(); return; }
-      if (memoPaused()) {
-        if (!audioRef) return;
-        // play() の Promise を捨てると失敗時に未処理の rejection になるので、成功で状態を進め、
-        // 失敗は案内する (Podcast・ラジオの resumeExtra と同じ形)
-        void audioRef
-          .play()
-          .then(() => {
-            setIsPlaying(true);
-            setMemoPaused(false);
-          })
-          .catch(() => {
-            props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
-          });
+      if (isRecording()) {
+        // 止められていないのに成功の案内が出ないよう、成否を performPauseToggle へ伝える (S-6)。
+        // ここで失敗を読み上げると、続く speech.pause() にその案内自体が止められてしまうので言わない
+        return pauseRecording();
       }
+      if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); return true; }
+      return true;
+    },
+    resumeExtra: async () => {
+      if (recPaused()) {
+        if (!resumeRecording()) {
+          props.speech.speak('録音の再開に失敗しました');
+          return false;
+        }
+        return true;
+      }
+      if (memoPaused()) {
+        if (!audioRef) return false;
+        // play() の成功で状態を進め、失敗は案内する (Podcast・ラジオの resumeExtra と同じ形)。
+        // 成功が確定してから performPauseToggle が再開の案内を出す (N-3)
+        try {
+          await audioRef.play();
+          setIsPlaying(true);
+          setMemoPaused(false);
+          return true;
+        } catch {
+          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          return false;
+        }
+      }
+      return true;
     },
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
@@ -193,8 +208,21 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     const memo = memos()[currentIndex()];
     if (!memo) { props.speech.speak('再生するメモがありません'); return; }
     if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); props.speech.speak('再生を一時停止しました'); return; }
-    // 5 番と 8 番は一時停止の状態を共有する: 一時停止中なら新しい URL を作り直さず、止めた位置から再開する
-    if (memoPaused() && audioRef) { audioRef.play(); setIsPlaying(true); setMemoPaused(false); props.speech.speak('再生を再開しました'); return; }
+    // 5 番と 8 番は一時停止の状態を共有する: 一時停止中なら新しい URL を作り直さず、止めた位置から再開する。
+    // play() の Promise は捨てず、成功で状態を進め、失敗は案内する (resumeExtra と同じ形。#104 レビュー S-1)
+    if (memoPaused() && audioRef) {
+      void audioRef
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          setMemoPaused(false);
+          props.speech.speak('再生を再開しました');
+        })
+        .catch(() => {
+          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+        });
+      return;
+    }
     try {
       const audioBlob = base64ToBlob(memo.audioData);
       if (currentAudioUrlRef) { URL.revokeObjectURL(currentAudioUrlRef); }
@@ -204,10 +232,16 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         audioRef = new Audio(audioUrl);
         audioRef.addEventListener('ended', () => { setIsPlaying(false); setMemoPaused(false); props.speech.speak('再生が終了しました'); });
       } else { audioRef.src = audioUrl; }
-      audioRef.play();
-      setIsPlaying(true);
-      setMemoPaused(false);
-      props.speech.speak('再生を開始します');
+      void audioRef
+        .play()
+        .then(() => {
+          setIsPlaying(true);
+          setMemoPaused(false);
+          props.speech.speak('再生を開始します');
+        })
+        .catch(() => {
+          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+        });
     } catch (error) {
       console.error('Failed to play memo:', error);
       props.speech.speak('音声メモの再生に失敗しました。データが壊れている可能性があります。');

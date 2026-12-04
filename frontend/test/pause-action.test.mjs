@@ -100,6 +100,54 @@ describe('performPauseToggle (PA)', () => {
     assert.deepEqual(speech.spoken, []);
   });
 
+  test('PA-11 [S-6]: pauseExtra が失敗 (false) を返したら、一時停止の成功案内を言わない', () => {
+    const speech = stubSpeech({ speaking: false, pauseResult: false });
+    performPauseToggle(speech, false, {
+      extraActive: () => true,
+      pauseExtra: () => false,
+      pauseMessage: '一時停止しました',
+    });
+    assert.equal(speech.calls.pause, 1, '読み上げ側の一時停止は試みる');
+    assert.deepEqual(speech.spoken, [], '止められていないのに「一時停止しました」と言わない');
+  });
+
+  test('PA-12 [S-6/N-3]: resumeExtra が非同期で失敗したら、再開の成功案内を言わない', async () => {
+    const speech = stubSpeech({ paused: false });
+    performPauseToggle(speech, true, {
+      extraPaused: () => true,
+      resumeExtra: async () => false,
+      resumeMessage: '再開しました',
+    });
+    assert.deepEqual(speech.spoken, [], '成否が確定する前に案内しない');
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(speech.spoken, [], '失敗したのに「再開しました」と言わない');
+  });
+
+  test('PA-13 [N-3]: resumeExtra の成功が確定してから再開の案内を言う (順序の固定)', async () => {
+    const speech = stubSpeech({ paused: false });
+    let resolvePlay;
+    const playPromise = new Promise((r) => { resolvePlay = r; });
+    performPauseToggle(speech, true, {
+      extraPaused: () => true,
+      resumeExtra: () => playPromise,
+      resumeMessage: '再開しました',
+    });
+    assert.deepEqual(speech.spoken, [], 'play() の成否が決まる前に「再開しました」と言わない');
+    resolvePlay(true);
+    await new Promise((r) => setTimeout(r, 0));
+    assert.deepEqual(speech.spoken, ['再開しました']);
+  });
+
+  test('PA-14 [S-6]: resumeExtra が同期で失敗 (false) を返したら、再開の成功案内を言わない', () => {
+    const speech = stubSpeech({ paused: false });
+    performPauseToggle(speech, true, {
+      extraPaused: () => true,
+      resumeExtra: () => false,
+      resumeMessage: '再開しました',
+    });
+    assert.deepEqual(speech.spoken, []);
+  });
+
   test('PA-8: options を省略しても例外にならない (一時停止側・再開側とも)', () => {
     const speech = stubSpeech({ speaking: true, pauseResult: true });
     assert.doesNotThrow(() => performPauseToggle(speech, false));

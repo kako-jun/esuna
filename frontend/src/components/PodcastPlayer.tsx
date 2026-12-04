@@ -225,17 +225,18 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       setIsPlaying(false)
       setAudioPaused(true)
     },
-    resumeExtra: () => {
-      if (!audioRef) return
-      void audioRef
-        .play()
-        .then(() => {
-          setIsPlaying(true)
-          setAudioPaused(false)
-        })
-        .catch(() => {
-          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。')
-        })
+    resumeExtra: async () => {
+      if (!audioRef) return false
+      // 成功が確定してから performPauseToggle が再開の案内を出す (失敗時はここで案内し、false を返す)
+      try {
+        await audioRef.play()
+        setIsPlaying(true)
+        setAudioPaused(false)
+        return true
+      } catch {
+        props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。')
+        return false
+      }
     },
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',

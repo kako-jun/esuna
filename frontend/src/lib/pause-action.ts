@@ -15,10 +15,18 @@ export interface PauseResumeOptions {
   extraActive?: () => boolean
   /** その画面の音声などが、一時停止したまま残っているか(再生側のマスで止めた場合を含む) */
   extraPaused?: () => boolean
-  /** その画面の音声などを止める(案内の読み上げはしない) */
-  pauseExtra?: () => void
-  /** その画面の音声などを再開する */
-  resumeExtra?: () => void
+  /**
+   * その画面の音声などを止める(案内の読み上げはしない)。
+   * 失敗したら false を返す。その場合、一時停止できたものとして成功の案内は出さない (#104 レビュー S-6)
+   */
+  pauseExtra?: () => void | boolean
+  /**
+   * その画面の音声などを再開する。失敗したら false を返す (Promise の場合は解決値で判定する)。
+   * 成功が確定するまで再開の案内は出さない: play() が失敗したのに「再開しました」が
+   * 先に流れて失敗の案内に割り込まれる、という順序の崩れを防ぐ (#104 レビュー S-6 / N-3)。
+   * 失敗の案内自体は resumeExtra 側が出す
+   */
+  resumeExtra?: () => void | boolean | Promise<void | boolean>
   /** 読み上げ自体は止まっていないときに出す一時停止の案内(例: おまかせの「一時停止しました」) */
   pauseMessage?: string
   /** 画面の再生だけが再開されたとき(読み上げ自体は再開されていないとき)に出す再開の案内。何も再開されなかったときは出さない */
@@ -34,11 +42,24 @@ export function performPauseToggle(
   if (isPaused) {
     const resumedSpeech = speech.isPaused() ? speech.resume() : false
     const resumedExtra = options.extraPaused?.() ?? false
-    if (resumedExtra) options.resumeExtra?.()
-    // 再開の案内は、実際に再開したものがあるときだけ言う。読み上げが再開されたときは
-    // その音自体が伝わるので、画面の再生だけが再開されたときだけ案内する。
-    // 何も再開していないのに案内だけが出るのは誤り(DT3-7 の疑いを修正。#104)
-    if (!resumedSpeech && resumedExtra && options.resumeMessage) speech.speak(options.resumeMessage)
+    if (resumedExtra) {
+      const result = options.resumeExtra?.()
+      // 再開の案内は、実際に再開したものがあるときだけ言う。読み上げが再開されたときは
+      // その音自体が伝わるので、画面の再生だけが再開されたときだけ案内する。
+      // 何も再開していないのに案内だけが出るのは誤り(DT3-7 の疑いを修正。#104)。
+      // resumeExtra が Promise を返したら、成功が確定してから案内する (N-3)
+      const announce = () => {
+        if (!resumedSpeech && options.resumeMessage) speech.speak(options.resumeMessage)
+      }
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        void (result as Promise<void | boolean>).then(
+          (ok) => { if (ok !== false) announce() },
+          () => { /* 失敗の案内は resumeExtra 側が出す。再開の案内は出さない */ },
+        )
+      } else if (result !== false) {
+        announce()
+      }
+    }
     return
   }
   const extraActive = options.extraActive?.() ?? false
@@ -46,9 +67,10 @@ export function performPauseToggle(
     speech.speak('止めるものがありません')
     return
   }
-  if (extraActive) options.pauseExtra?.()
+  // pauseExtra が失敗を返したら、一時停止の成功として扱わない (成功の案内を出さない。S-6)
+  const extraFailed = extraActive ? options.pauseExtra?.() === false : false
   const pausedSpeech = speech.pause()
-  if (!pausedSpeech && options.pauseMessage) speech.speak(options.pauseMessage)
+  if (!pausedSpeech && !extraFailed && options.pauseMessage) speech.speak(options.pauseMessage)
 }
 
 export function createPauseResumeAction(speech: SpeechManager, options: PauseResumeOptions = {}) {

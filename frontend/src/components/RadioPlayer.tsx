@@ -204,20 +204,21 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       setIsPlaying(false)
       setAudioPaused(true)
     },
-    resumeExtra: () => {
-      if (!audioRef) return
-      void audioRef
-        .play()
-        .then(() => {
-          setError(null)
-          setIsPlaying(true)
-          setAudioPaused(false)
-        })
-        .catch(() => {
-          props.speech.speak(
-            '再生に失敗しました。ブラウザの設定を確認するか、1番で戻って別の局を試してください。',
-          )
-        })
+    resumeExtra: async () => {
+      if (!audioRef) return false
+      // 成功が確定してから performPauseToggle が再開の案内を出す (失敗時はここで案内し、false を返す)
+      try {
+        await audioRef.play()
+        setError(null)
+        setIsPlaying(true)
+        setAudioPaused(false)
+        return true
+      } catch {
+        props.speech.speak(
+          '再生に失敗しました。ブラウザの設定を確認するか、1番で戻って別の局を試してください。',
+        )
+        return false
+      }
     },
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
