@@ -260,3 +260,26 @@ describe('小説の保存位置は区切り数が変わったら使えない', (
     assert.deepEqual(prog.decideProgressSave(0, 0, false, usable), { save: true, moved: false })
   })
 })
+
+describe('メインの 5 番「前回の続きから」の直近 1 件 (#104 段階 4)', () => {
+  const item = (id, lastReadAt) => ({ id, type: 'novel', title: id, currentIndex: 1, totalCount: 5, lastReadAt, data: {} })
+  test('記録が無ければ null。案内文は「前回の続きはまだありません」', () => {
+    assert.equal(prog.pickLatestProgress([]), null)
+    assert.equal(prog.NO_PROGRESS_MESSAGE, '前回の続きはまだありません')
+  })
+  test('並び順でなく lastReadAt が一番新しいものを選ぶ', () => {
+    const older = item('old', '2026-01-01T00:00:00.000Z')
+    const newer = item('new', '2026-02-01T00:00:00.000Z')
+    assert.equal(prog.pickLatestProgress([older, newer]).id, 'new')
+    assert.equal(prog.pickLatestProgress([newer, older]).id, 'new')
+  })
+  test('保存した進捗では、最後に読み進めたものが直近になる', () => {
+    prog.saveProgress({ id: novel.id, type: 'novel', title: novel.title, currentIndex: 0, totalCount: 9, data: novel })
+    prog.saveProgress({ id: podcast.id, type: 'podcast', title: podcast.title, currentIndex: 2, totalCount: 10, data: podcast })
+    assert.equal(prog.pickLatestProgress(prog.getAllProgress()).id, podcast.id)
+    prog.saveProgress({ id: novel.id, type: 'novel', title: novel.title, currentIndex: 4, totalCount: 9, data: novel })
+    const latest = prog.pickLatestProgress(prog.getAllProgress())
+    assert.equal(latest.id, novel.id)
+    assert.equal(latest.currentIndex, 4)
+  })
+})

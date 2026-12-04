@@ -2,9 +2,9 @@
 // 起動とグリッド操作の e2e。実ブラウザで主要画面へ遷移して戻れることを踏む。
 // 事前に `npm run build`。実行方法は docs/development.md 参照。
 //
-// - boot-and-navigate: 起動で9マスが出る → 保存/補助 → メモ(音声メモ画面)→ 戻る → 戻る でメインへ戻る
-// - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
-// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは6つ(使用準備/音声/おまかせ/データ/クレジット/このアプリ)・矢印キーで循環・
+// - boot-and-navigate: 起動で9マスが出る → お気に入りと道具 → 音声メモ画面 → 戻る → 戻る でメインへ戻る
+// - settings-and-help: メインから設定・ヘルプへ入って戻れる / 設定・ヘルプからヘルプへ入って戻れる
+// - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは6つ(使用準備/音声/おまかせ/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ見た目(色・文字サイズ・太さ・行の高さ)と見出し→本文の距離(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
@@ -82,16 +82,14 @@ async function checkSettingsAndHelp(chromium) {
   return withPage(chromium, async (page, failures) => {
     await pressLabel(page, LABELS.main.settings)
     await waitForCell(page, LABELS.back)
-    // メインのままでないこと(メインの「保存/補助」が残っていない)
-    if ((await cellNumber(page, LABELS.main.tools)) !== 0) failures.push('設定へ遷移していない(メインのまま)')
-    await pressLabel(page, LABELS.back)
-    await waitForCell(page, LABELS.main.tools)
-    await pressLabel(page, LABELS.main.tools)
-    await waitForCell(page, LABELS.tools.help)
-    await pressLabel(page, LABELS.tools.help)
+    // メインのままでないこと(メインの「お気に入りと道具」が残っていない)
+    if ((await cellNumber(page, LABELS.main.tools)) !== 0) failures.push('設定・ヘルプへ遷移していない(メインのまま)')
+    // ヘルプは段階 4 から「設定・ヘルプ」の 3 番 (#104)
+    await waitForCell(page, LABELS.settings.help)
+    await pressLabel(page, LABELS.settings.help)
     await waitForCell(page, LABELS.helpMarker)
     await pressLabel(page, LABELS.back)
-    await waitForCell(page, LABELS.tools.help)
+    await waitForCell(page, LABELS.settings.help)
   })
 }
 

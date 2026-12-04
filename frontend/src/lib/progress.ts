@@ -124,12 +124,33 @@ export function decideProgressSave(
 /** 位置の自動記録を伝える文。保存できなかったときは、そのとおり伝える */
 export function progressNotice(saved: boolean): string {
   return saved
-    ? '読んだ位置は自動で記録され、保存と補助の続きからで再開できます'
+    ? '読んだ位置は自動で記録され、メインの5番「前回の続きから」や、お気に入りと道具の「前回の続きの一覧」で再開できます'
     : '読んだ位置を記録できませんでした。端末の空きが足りないかもしれません'
 }
 
 /** 画面案内（9 番）に足す、自動記録の説明 */
-export const PROGRESS_GUIDE_NOTE = '読んだ位置は自動で記録されます。再開は、保存と補助の続きからです。'
+export const PROGRESS_GUIDE_NOTE = '読んだ位置は自動で記録されます。再開は、メインの5番「前回の続きから」です。'
+
+/** 記録が無いときにメインの 5 番「前回の続きから」が読む文（#104 段階 4。正本は docs/grid-layout.md） */
+export const NO_PROGRESS_MESSAGE = '前回の続きはまだありません'
+
+/**
+ * メインの 5 番「前回の続きから」が再開する直近の 1 件。
+ * 記録した日時（lastReadAt）が一番新しいものを選ぶ。同点・日時が読めない記録は、並びの先にあるものを優先する
+ */
+export function pickLatestProgress(progresses: readonly Progress[]): Progress | null {
+  let latest: Progress | null = null
+  let latestTime = -Infinity
+  for (const p of progresses) {
+    const t = Date.parse(p.lastReadAt)
+    const time = Number.isFinite(t) ? t : -Infinity
+    if (latest === null || time > latestTime) {
+      latest = p
+      latestTime = time
+    }
+  }
+  return latest
+}
 
 /**
  * 進捗を削除

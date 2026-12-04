@@ -113,7 +113,7 @@ Mastodon の投稿を一箇所で確認できる。
 - タイムラインをまとめて取得
 - 投稿内容を順番に読み上げ
 
-**現状**: 実装済み（Mastodon の公開投稿）。現行の画面からは Mastodon の投稿へ直接進み、Bluesky はまだ開けない。Mastodon か Bluesky を選ぶ SNS ハブは #104 の段階 4 で入る。X は未対応。詳細は status-matrix.md を参照。
+**現状**: 実装済み（Mastodon・Bluesky の公開投稿）。SNS ハブ（どのサイト？）で Mastodon か Bluesky を選んでから投稿へ進む（#104 段階 4）。X は未対応。詳細は status-matrix.md を参照。
 
 ## フルスクリーン表示
 
