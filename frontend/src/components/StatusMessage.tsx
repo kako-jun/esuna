@@ -9,6 +9,7 @@
 // グリッドの無い状態画面でも、利用者が閉じ込められないための措置。
 
 import { onMount, onCleanup } from 'solid-js';
+import { isProtectedTarget } from '../lib/grid-input';
 
 export type StatusType = 'loading' | 'failure' | 'blocked';
 
@@ -33,6 +34,10 @@ export default function StatusMessage(props: StatusMessageProps) {
   onMount(() => {
     if (!props.onBack) return;
     const handleKeyDown = (event: KeyboardEvent) => {
+      // グリッド側 (grid-input) とそろえる: 修飾キー付きは本来の操作に任せ、
+      // 入力欄・ダイアログの中では奪わない (#104 レビュー N-5)
+      if (event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return;
+      if (isProtectedTarget(event.target as HTMLElement | null)) return;
       if (event.key === '1' || event.key === 'Escape') {
         event.preventDefault();
         props.onBack?.();
