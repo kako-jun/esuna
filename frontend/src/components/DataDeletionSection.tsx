@@ -140,7 +140,7 @@ export default function DataDeletionSection() {
         </ul>
       </Show>
 
-      <p class="data-status" role="status" aria-live="polite">
+      <p class="data-deletion-status" role="status" aria-live="polite">
         {status()}
       </p>
 

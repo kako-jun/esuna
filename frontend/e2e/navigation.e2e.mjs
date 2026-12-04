@@ -1489,7 +1489,7 @@ async function checkCaregiverDataDeletion(chromium) {
     await page.waitForSelector('.data-deletion-section')
 
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
-    const status = async () => (await page.locator('.data-deletion-section .data-status').textContent()) ?? ''
+    const status = async () => (await page.locator('.data-deletion-status').textContent()) ?? ''
     const sectionText = async () => (await page.locator('.data-deletion-section').textContent()) ?? ''
     const deleteButtonFor = (title) => page.locator('.data-deletion-section li').filter({ hasText: title }).locator('.data-delete')
     const confirmBox = page.locator('.data-deletion-section .data-confirm')

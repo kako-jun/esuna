@@ -767,6 +767,11 @@ body {
   margin: 0;
 }
 
+/* 削除欄の状態の文は、取り込み側(.data-status)と別クラスにし、空のときも場所を取らない */
+.data-deletion-status:empty {
+  display: none;
+}
+
 .data-delete-list {
   display: flex;
   flex-direction: column;
