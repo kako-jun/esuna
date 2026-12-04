@@ -10,6 +10,7 @@ import {
   failureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface RSSArticleReaderProps {
   speech: SpeechManager
@@ -17,6 +18,7 @@ interface RSSArticleReaderProps {
 }
 
 export default function RSSArticleReader(props: RSSArticleReaderProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [articles, setArticles] = createSignal<RSSItem[]>([])
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const [loading, setLoading] = createSignal(false)
@@ -127,7 +129,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=主対象 6=記事を再取得 7=何番目の記事と公開日 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=主対象 6=記事を再取得 7=何番目の記事と公開日 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -179,17 +181,12 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
           }
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('RSSニュース記事一覧', props.speech, () => actionList),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} />
 }

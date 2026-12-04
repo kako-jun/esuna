@@ -5,6 +5,7 @@ import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface VoiceMemoRecorderProps {
   speech: SpeechManager;
@@ -16,6 +17,10 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isRecording, setIsRecording] = createSignal(false);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  // メモ再生を一時停止したまま保持しているか。5 番(再生/一時停止)と 8 番で共有する一時停止の状態(#104)
+  const [memoPaused, setMemoPaused] = createSignal(false);
+  // 録音を一時停止しているか(MediaRecorder.pause)。実機では未確認(#104)
+  const [recPaused, setRecPaused] = createSignal(false);
   const [recordingTime, setRecordingTime] = createSignal(0);
   createEffect(() => setUpdateBusy('memo-record', isRecording()));
   createEffect(() => setUpdateBusy('memo-play', isPlaying()));
@@ -101,6 +106,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       };
 
       setIsRecording(true);
+      setRecPaused(false);
       props.speech.speak('録音を開始しました');
 
       recordingTimerRef = setInterval(() => {
@@ -123,14 +129,63 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         notify: (message) => props.speech.speak(message),
       });
       setIsRecording(false);
+      setRecPaused(false);
       if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
     }
   };
 
+  // 録音の一時停止/再開(#104)。MediaRecorder.pause/resume を使い、録音時間のカウントも止める/再開する。
+  // 一時停止中に 1 番で戻ると、stopRecording で録音を終えて保存する(捨てない)。実機では未確認
+  const pauseRecording = () => {
+    if (!mediaRecorderRef || !isRecording() || recPaused()) return;
+    try {
+      mediaRecorderRef.pause();
+    } catch {
+      return;
+    }
+    setRecPaused(true);
+    if (recordingTimerRef) { clearInterval(recordingTimerRef); recordingTimerRef = null; }
+  };
+
+  const resumeRecording = () => {
+    if (!mediaRecorderRef || !isRecording() || !recPaused()) return;
+    try {
+      mediaRecorderRef.resume();
+    } catch {
+      return;
+    }
+    setRecPaused(false);
+    recordingTimerRef = setInterval(() => {
+      setRecordingTime((prev) => { const next = prev + 1; recordingTimeRef = next; return next; });
+    }, 1000);
+  };
+
+  // 8 番: メモ再生・録音・読み上げを一時停止/再開する。再生は 5 番と一時停止の状態を共有する
+  const pauseResume = createPauseResumeAction(props.speech, {
+    extraActive: () => isPlaying() || (isRecording() && !recPaused()),
+    extraPaused: () => memoPaused() || recPaused(),
+    pauseExtra: () => {
+      if (isRecording()) { pauseRecording(); return; }
+      if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); }
+    },
+    resumeExtra: () => {
+      if (recPaused()) { resumeRecording(); return; }
+      if (memoPaused()) {
+        audioRef?.play();
+        setIsPlaying(true);
+        setMemoPaused(false);
+      }
+    },
+    pauseMessage: '一時停止しました',
+    resumeMessage: '再開しました',
+  });
+
   const playMemo = () => {
     const memo = memos()[currentIndex()];
     if (!memo) { props.speech.speak('再生するメモがありません'); return; }
-    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); props.speech.speak('再生を一時停止しました'); return; }
+    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); props.speech.speak('再生を一時停止しました'); return; }
+    // 5 番と 8 番は一時停止の状態を共有する: 一時停止中なら新しい URL を作り直さず、止めた位置から再開する
+    if (memoPaused() && audioRef) { audioRef.play(); setIsPlaying(true); setMemoPaused(false); props.speech.speak('再生を再開しました'); return; }
     try {
       const audioBlob = base64ToBlob(memo.audioData);
       if (currentAudioUrlRef) { URL.revokeObjectURL(currentAudioUrlRef); }
@@ -138,10 +193,11 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       currentAudioUrlRef = audioUrl;
       if (!audioRef) {
         audioRef = new Audio(audioUrl);
-        audioRef.addEventListener('ended', () => { setIsPlaying(false); props.speech.speak('再生が終了しました'); });
+        audioRef.addEventListener('ended', () => { setIsPlaying(false); setMemoPaused(false); props.speech.speak('再生が終了しました'); });
       } else { audioRef.src = audioUrl; }
       audioRef.play();
       setIsPlaying(true);
+      setMemoPaused(false);
       props.speech.speak('再生を開始します');
     } catch (error) {
       console.error('Failed to play memo:', error);
@@ -174,7 +230,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       },
       { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
       { ...wrappedLabel('この|メモを\n削除'), action: deleteCurrent },
-      { label: '停止', action: () => { props.speech.stop(); if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); } } },
+      pauseResume.action(),
       createGuideAction('音声メモ一覧', props.speech, () => actionList),
     ];
 
@@ -188,7 +244,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           ● REC {recordingTime()}秒
         </div>
       </Show>
-      <GridSystem actions={actions()} speech={props.speech} />
+      <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); }} />
     </div>
   );
 }

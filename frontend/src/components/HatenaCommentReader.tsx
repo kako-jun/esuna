@@ -6,6 +6,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface HatenaCommentReaderProps {
   speech: SpeechManager
@@ -13,6 +14,7 @@ interface HatenaCommentReaderProps {
 }
 
 export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
 
@@ -97,7 +99,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=何番目のコメント 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=何番目のコメント 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -145,7 +147,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             `${store.state.hatenaComments.length}件中、${store.state.currentCommentIndex + 1}件目です`,
           ),
       },
-      { label: '停止', action: () => props.speech.stop() },
+      pauseResume.action(),
       createGuideAction('はてなブックマークコメント一覧', props.speech, () => actionList),
     ]
 
@@ -157,6 +159,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
       <GridSystem
         actions={actions()}
         speech={props.speech}
+        onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
           props.speech.speak('はてなブックマーク コメント一覧')
           if (store.state.hatenaComments.length > 0)

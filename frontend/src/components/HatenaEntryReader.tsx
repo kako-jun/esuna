@@ -6,6 +6,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface HatenaEntryReaderProps {
   speech: SpeechManager
@@ -15,6 +16,7 @@ interface HatenaEntryReaderProps {
 }
 
 export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
 
@@ -133,10 +135,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
             `${store.state.hatenaEntries.length}件中、${store.state.currentEntryIndex + 1}件目です`,
           ),
       },
-      {
-        label: '停止',
-        action: () => props.speech.stop(),
-      },
+      pauseResume.action(),
       createGuideAction(pageName, props.speech, () => actionList),
     ]
 
@@ -148,6 +147,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
       <GridSystem
         actions={actions()}
         speech={props.speech}
+        onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
           props.speech.speak(
             props.type === 'hot'

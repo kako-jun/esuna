@@ -11,6 +11,7 @@ import {
   failureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action'
 import {
   PROGRESS_GUIDE_NOTE,
   clampResumeIndex,
@@ -31,6 +32,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const [isPlaying, setIsPlaying] = createSignal(false)
+  // 音声を一時停止したまま保持しているか。6 番(再生/一時停止)と 8 番で共有する一時停止の状態(#104)
+  const [audioPaused, setAudioPaused] = createSignal(false)
   createEffect(() => setUpdateBusy('podcast', isPlaying()))
   onCleanup(() => { setUpdateBusy('podcast', false) })
   let audioRef: HTMLAudioElement | null = null
@@ -151,6 +154,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   // Android Chrome / iOS Safari では `pause + src='' + load + null` まで踏まないと
   // メディアセッションが解放されず、次の Audio が play() できない事象が起こる。
   const releaseAudio = () => {
+    setAudioPaused(false)
     if (!audioRef) return
     try {
       audioRef.pause()
@@ -173,22 +177,26 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       audioRef.preload = 'auto'
       audioRef.addEventListener('ended', () => {
         setIsPlaying(false)
+        setAudioPaused(false)
         props.speech.speak('再生が終了しました')
       })
       audioRef.addEventListener('error', () => {
         setIsPlaying(false)
+        setAudioPaused(false)
         props.speech.speak('音声の再生に失敗しました。ファイル形式か接続に問題があります。')
       })
     }
     if (isPlaying()) {
       audioRef.pause()
       setIsPlaying(false)
+      setAudioPaused(true)
       props.speech.speak('再生を一時停止しました')
       return
     }
     try {
       await audioRef.play()
       setIsPlaying(true)
+      setAudioPaused(false)
       props.speech.speak('再生を開始します')
     } catch (err) {
       console.error('Play error:', err)
@@ -204,8 +212,34 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     audioRef.pause()
     audioRef.currentTime = 0
     setIsPlaying(false)
+    setAudioPaused(false)
     props.speech.speak('再生を停止しました')
   }
+
+  // 8 番: 音声と読み上げの両方を一時停止/再開する。6 番と一時停止の状態を共有する
+  const pauseResume = createPauseResumeAction(props.speech, {
+    extraActive: () => isPlaying(),
+    extraPaused: () => audioPaused(),
+    pauseExtra: () => {
+      audioRef?.pause()
+      setIsPlaying(false)
+      setAudioPaused(true)
+    },
+    resumeExtra: () => {
+      if (!audioRef) return
+      void audioRef
+        .play()
+        .then(() => {
+          setIsPlaying(true)
+          setAudioPaused(false)
+        })
+        .catch(() => {
+          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。')
+        })
+    },
+    pauseMessage: '一時停止しました',
+    resumeMessage: '再開しました',
+  })
 
   const centerCell = (): GridAction => {
     if (loading()) {
@@ -233,7 +267,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
 
   const actions = () => {
     const actionList: GridAction[] = [
-      // 規約: 1=戻る 2=前 3=次 4=番組名と再生状態 5=主対象 6=再生 7=何番目の回 8=停止 9=画面案内
+      // 規約: 1=戻る 2=前 3=次 4=番組名と再生状態 5=主対象 6=再生 7=何番目の回 8=一時停止/再開 9=画面案内
       {
         label: '戻る',
         action: () => {
@@ -291,17 +325,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
           )
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); releaseAudio(); store.setPodcastEpisodes([]); props.onBack(); }} />
 }

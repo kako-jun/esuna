@@ -4,6 +4,7 @@ import { getRecentProgress, removeProgress, Progress, ProgressType } from '../li
 import GridSystem, { GridAction } from './GridSystem';
 import { getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface ContinueReadingProps {
   speech: SpeechManager;
@@ -12,6 +13,7 @@ interface ContinueReadingProps {
 }
 
 export default function ContinueReading(props: ContinueReadingProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [progressList, setProgressList] = createSignal<Progress[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
@@ -66,12 +68,12 @@ export default function ContinueReading(props: ContinueReadingProps) {
         },
       },
       { ...wrappedLabel('何番目の\n項目'), action: () => { if (progressList().length === 0) { props.speech.speak('進捗はまだ記録されていません'); } else { props.speech.speak(`全${progressList().length}件中、${currentIndex() + 1}番目の進捗です`); } } },
-      { label: '停止', action: () => { props.speech.stop(); } },
+      pauseResume.action(),
       createGuideAction('続きから再開一覧', props.speech, () => actionList),
     ];
 
     return actionList;
   };
 
-  return <GridSystem actions={actions()} speech={props.speech} />;
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} />;
 }

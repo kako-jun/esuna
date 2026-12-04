@@ -5,6 +5,7 @@ import { RadioStation, getStreamUrl } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action'
 
 interface RadioPlayerProps {
   station: RadioStation
@@ -14,6 +15,8 @@ interface RadioPlayerProps {
 
 export default function RadioPlayer(props: RadioPlayerProps) {
   const [isPlaying, setIsPlaying] = createSignal(false)
+  // 音声を一時停止したまま保持しているか。6 番(再生/一時停止)と 8 番で共有する一時停止の状態(#104)
+  const [audioPaused, setAudioPaused] = createSignal(false)
   const [isLoading, setIsLoading] = createSignal(true)
   const [error, setError] = createSignal<string | null>(null)
   const [volume, setVolume] = createSignal(1.0)
@@ -136,6 +139,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       })
       audio.addEventListener('ended', () => {
         setIsPlaying(false)
+        setAudioPaused(false)
       })
     } catch (err) {
       console.error('Init error:', err)
@@ -171,6 +175,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     if (isPlaying()) {
       audioRef.pause()
       setIsPlaying(false)
+      setAudioPaused(true)
       props.speech.speak('一時停止しました')
     } else {
       audioRef
@@ -178,6 +183,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         .then(() => {
           setError(null)
           setIsPlaying(true)
+          setAudioPaused(false)
           props.speech.speak('再生を再開しました')
         })
         .catch(() => {
@@ -187,6 +193,35 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         })
     }
   }
+
+  // 8 番: 音声と読み上げの両方を一時停止/再開する。6 番と一時停止の状態を共有する。
+  // ラジオは生放送なので、再開はその時点の放送へ戻る(再接続が要るかは実機で未確認。#104)
+  const pauseResume = createPauseResumeAction(props.speech, {
+    extraActive: () => isPlaying(),
+    extraPaused: () => audioPaused(),
+    pauseExtra: () => {
+      audioRef?.pause()
+      setIsPlaying(false)
+      setAudioPaused(true)
+    },
+    resumeExtra: () => {
+      if (!audioRef) return
+      void audioRef
+        .play()
+        .then(() => {
+          setError(null)
+          setIsPlaying(true)
+          setAudioPaused(false)
+        })
+        .catch(() => {
+          props.speech.speak(
+            '再生に失敗しました。ブラウザの設定を確認するか、1番で戻って別の局を試してください。',
+          )
+        })
+    },
+    pauseMessage: '一時停止しました',
+    resumeMessage: '再開しました',
+  })
 
   const changeVolume = (newVolume: number) => {
     setVolume(newVolume)
@@ -256,17 +291,12 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: togglePlay },
       { label: '', action: () => {} },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('ラジオ再生画面', props.speech, () => actionList),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { if (audioRef) { audioRef.pause(); } props.speech.stop(); props.onBack(); }} />
 }

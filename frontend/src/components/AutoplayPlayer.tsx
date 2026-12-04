@@ -4,6 +4,7 @@ import { generateRandomPlaylist, loadAutoplaySettings, AutoplayItem, getContentT
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface AutoplayPlayerProps {
   speech: SpeechManager;
@@ -92,6 +93,16 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
 
   const currentItem = () => playlist()[currentIndex()];
 
+  // 8 番: 再生時間のカウントと読み上げの両方を一時停止/再開する。6 番(一時停止/再生)と状態を共有する
+  const pauseResume = createPauseResumeAction(props.speech, {
+    extraActive: () => isPlaying(),
+    extraPaused: () => !isPlaying() && playlist().length > 0,
+    pauseExtra: () => setIsPlaying(false),
+    resumeExtra: () => setIsPlaying(true),
+    pauseMessage: '一時停止しました',
+    resumeMessage: '再開しました',
+  });
+
   return (
     <Show when={currentItem()} fallback={
       <div class="grid-container" role="status" aria-live="polite">
@@ -107,11 +118,11 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           { label: currentItem() ? `${getContentTypeName(currentItem()!.type)}\n${currentItem()!.title}` : '再生中', action: () => { const item = currentItem(); if (item) props.speech.speak(`${getContentTypeName(item.type)}、${item.title}`); } },
           { label: isPlaying() ? '一時停止' : '再生', action: () => { const playing = isPlaying(); setIsPlaying(!playing); if (playing) { props.speech.stop(); props.speech.speak('一時停止しました'); } else { props.speech.speak('再生を再開しました'); } } },
           { label: `残り：${fmtTime(timeRemaining())}`, action: () => { props.speech.speak(`残り時間：${fmtTime(timeRemaining())}`); } },
-          { label: '停止', action: () => { props.speech.stop(); } },
+          pauseResume.action(),
           createGuideAction('おまかせモード', props.speech, () => actionList),
         ];
         return actionList;
-      })()} speech={props.speech} />
+      })()} speech={props.speech} onBack={() => { setIsPlaying(false); props.speech.stop(); props.onBack(); }} />
     </Show>
   );
 }
