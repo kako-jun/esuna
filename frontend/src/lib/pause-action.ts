@@ -21,7 +21,7 @@ export interface PauseResumeOptions {
   resumeExtra?: () => void
   /** 読み上げ自体は止まっていないときに出す一時停止の案内(例: おまかせの「一時停止しました」) */
   pauseMessage?: string
-  /** 読み上げ自体は再開されていないときに出す再開の案内 */
+  /** 画面の再生だけが再開されたとき(読み上げ自体は再開されていないとき)に出す再開の案内。何も再開されなかったときは出さない */
   resumeMessage?: string
 }
 
@@ -33,8 +33,12 @@ export function performPauseToggle(
 ) {
   if (isPaused) {
     const resumedSpeech = speech.isPaused() ? speech.resume() : false
-    if (options.extraPaused?.()) options.resumeExtra?.()
-    if (!resumedSpeech && options.resumeMessage) speech.speak(options.resumeMessage)
+    const resumedExtra = options.extraPaused?.() ?? false
+    if (resumedExtra) options.resumeExtra?.()
+    // 再開の案内は、実際に再開したものがあるときだけ言う。読み上げが再開されたときは
+    // その音自体が伝わるので、画面の再生だけが再開されたときだけ案内する。
+    // 何も再開していないのに案内だけが出るのは誤り(DT3-7 の疑いを修正。#104)
+    if (!resumedSpeech && resumedExtra && options.resumeMessage) speech.speak(options.resumeMessage)
     return
   }
   const extraActive = options.extraActive?.() ?? false

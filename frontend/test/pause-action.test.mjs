@@ -86,9 +86,10 @@ describe('performPauseToggle (PA)', () => {
     assert.deepEqual(speech.spoken, ['再開しました']);
   });
 
-  test('PA-7 [現行挙動の固定・DT3-7 疑い]: 何も再開していないのに resumeMessage が出る場合がある', () => {
+  test('PA-7 [修正済み仕様・DT3-7]: 何も再開していないときは resumeMessage を言わない', () => {
     // isPaused=true で呼ばれたが、読み上げも画面の再生も実際は一時停止していないケース。
-    // 現行実装は resumedSpeech=false だけで判定するので、案内だけが出る (設計の疑いとして固定)。
+    // 以前は resumedSpeech=false だけで判定して案内だけが出ていたが、実際に再開したものが
+    // 無いときは案内も出さないのが正しい仕様 (PA-6 の「画面の再生だけ再開」は案内を言う)。
     const speech = stubSpeech({ paused: false });
     const resumeExtra = spy();
     performPauseToggle(speech, true, {
@@ -96,7 +97,7 @@ describe('performPauseToggle (PA)', () => {
     });
     assert.equal(resumeExtra.calls, 0);
     assert.equal(speech.calls.resume, 0);
-    assert.deepEqual(speech.spoken, ['再開しました']);
+    assert.deepEqual(speech.spoken, []);
   });
 
   test('PA-8: options を省略しても例外にならない (一時停止側・再開側とも)', () => {
