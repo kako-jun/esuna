@@ -85,6 +85,8 @@ export function getFormalProgressTypeName(type: string): string {
     case 'rss-feed':
     case 'rss-article':
       return FORMAL_SERVICE_NAMES.rss
+    case 'radio':
+      return FORMAL_SERVICE_NAMES.radio
     case '5ch-board':
     case '5ch-thread':
       return FORMAL_SERVICE_NAMES.fivech

@@ -4,7 +4,7 @@
 
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
-export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | '5ch-board' | '5ch-thread'
+export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | 'radio' | '5ch-board' | '5ch-thread'
 
 export interface Favorite {
   id: string

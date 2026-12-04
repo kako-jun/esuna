@@ -91,7 +91,7 @@ export const LIMITS = {
 } as const
 
 const CONTENT_TYPES = ['novel', 'podcast', 'radio', 'rss-news', 'hatena'] as const
-const FAVORITE_TYPES = ['podcast', 'novel', 'rss-feed', '5ch-board', '5ch-thread'] as const
+const FAVORITE_TYPES = ['podcast', 'novel', 'rss-feed', 'radio', '5ch-board', '5ch-thread'] as const
 const PROGRESS_TYPES = ['novel', 'podcast', 'rss-article', '5ch-thread'] as const
 
 /** 値があるときだけ検査して out に入れる。落ちたら false */

@@ -775,8 +775,22 @@ export default function App() {
                     }
                     break
                   case 'rss-feed':
+                    // 記事画面は sessionStorage の選択中フィードを読むので、お気に入りのデータから復元する (#104 段階 3)
+                    if (favorite.data?.url && typeof window !== 'undefined') {
+                      sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
+                    }
                     navigateTo('rss-articles')
                     speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)
+                    break
+                  case 'radio':
+                    if (favorite.data?.id) {
+                      setSelectedRadioStation(favorite.data)
+                      navigateTo('radio-player')
+                      speechManager()!.speak(`ラジオ「${favorite.title}」を開きます`)
+                    } else {
+                      navigateTo('radio-stations')
+                      speechManager()!.speak('ラジオ局一覧に移動しました')
+                    }
                     break
                   case '5ch-board':
                     navigateTo('5ch-boards')
