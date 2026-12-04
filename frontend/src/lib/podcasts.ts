@@ -15,6 +15,88 @@ export interface Podcast {
   category: string
 }
 
+export interface PodcastEpisodeLike {
+  title: string
+  description: string
+  duration: number
+}
+
+/** 回の説明の要約の上限。これを超える説明は 4 番の 1 回目で要約だけを読む (#104 段階 3) */
+export const EPISODE_SUMMARY_LIMIT = 120
+
+/**
+ * 回の説明の要約。長い説明は、制限の内側にある最後の文末で切る。
+ * 文末が無い・早すぎるときは制限の文字数で切り、「以下省略」を付ける。
+ * 制限以下の説明はそのまま返す (要約と全文が同じになる)。
+ */
+export function summarizeEpisodeDescription(description: string): string {
+  const text = (description ?? '').replace(/\s+/g, ' ').trim()
+  if (text.length <= EPISODE_SUMMARY_LIMIT) return text
+  const head = text.slice(0, EPISODE_SUMMARY_LIMIT)
+  const sentenceEnd = Math.max(head.lastIndexOf('。'), head.lastIndexOf('！'), head.lastIndexOf('？'))
+  if (sentenceEnd >= EPISODE_SUMMARY_LIMIT / 3) return head.slice(0, sentenceEnd + 1)
+  return `${head}…`
+}
+
+/**
+ * Podcast エピソード画面の 4 番が読む文。
+ * 番組名・題名・状態・何番目 (全 N 件) を伝え、続けて回の説明を読む。
+ * 説明が長いときは full=false で要約だけ、full=true で全文を読む (2 回押しで要約→全文)。
+ */
+export function podcastEpisodeInfo(
+  podcastTitle: string,
+  episode: PodcastEpisodeLike,
+  index: number,
+  total: number,
+  isPlaying: boolean,
+  full: boolean,
+): string {
+  const header =
+    `${podcastTitle}。エピソード ${index + 1}（全${total}件）。${episode.title}。` +
+    `${isPlaying ? '再生中' : '一時停止中'}です`
+  const description = full
+    ? (episode.description ?? '').replace(/\s+/g, ' ').trim()
+    : summarizeEpisodeDescription(episode.description)
+  const durationText =
+    episode.duration > 0 ? `再生時間は約${Math.floor(episode.duration / 60)}分です` : ''
+  return [header, description, durationText].filter(Boolean).join('。').replace(/。+/g, '。')
+}
+
+/**
+ * 4 番「エピソードの説明」の要約→全文の状態機械 (#104 段階 3、レビュー S-3)。
+ * 同じ回で 2 回目に押したら全文、それ以外は要約から。
+ * 「回が変わったら要約から」は、番号の比較だけでは守れない: 回 A で全文まで読んだあと、
+ * 4 番を押さずに別の回へ移って A に戻ると、番号が同じまま全文から始まってしまう。
+ * そのため前/次への移動のたびに reset() を呼び、戻ってきた回も要約からにし直す。
+ * key は回の番号ではなく、呼び出し側が渡す回の同一性 (番組 id と番号) で見る
+ */
+export function createEpisodeInfoReadState() {
+  let lastKey: string | null = null
+  let fullRead = false
+  return {
+    /** 前/次へ移るなど、回が変わる操作のときに呼ぶ。次に読む回は要約からになる */
+    reset() {
+      lastKey = null
+      fullRead = false
+    },
+    /**
+     * 4 番を 1 回押したときに全文を読むべきかを返す。短い説明 (isLong=false) は常に全文扱い。
+     * 返したあと、その回は「全文まで読んだ」状態になる
+     */
+    consume(key: string, isLong: boolean): boolean {
+      if (lastKey !== key) {
+        lastKey = key
+        fullRead = false
+      }
+      const full = !isLong || fullRead
+      fullRead = true
+      return full
+    },
+  }
+}
+
+export type EpisodeInfoReadState = ReturnType<typeof createEpisodeInfoReadState>
+
 export const POPULAR_PODCASTS: Podcast[] = [
   {
     id: 'nhk-news',

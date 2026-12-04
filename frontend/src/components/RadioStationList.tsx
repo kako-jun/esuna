@@ -3,6 +3,7 @@ import { getAllStations, RadioStation } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
+import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
@@ -17,7 +18,14 @@ export default function RadioStationList(props: RadioStationListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
   const [currentIndex, setCurrentIndex] = createSignal(0)
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const allStations = getAllStations()
+
+  const isFavoriteNow = () => {
+    favoriteVersion()
+    const station = allStations[currentIndex()]
+    return station ? findFavorite('radio', station.name) !== null : false
+  }
 
   onMount(() => {
     setTimeout(() => {
@@ -51,7 +59,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=空き 7=おやすみタイマー 8=一時停止/再開 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=お気に入り 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -115,7 +123,24 @@ export default function RadioStationList(props: RadioStationListProps) {
           props.onSelectStation(station)
         },
       },
-      { label: '', action: () => {} },
+      {
+        // 6 番はお気に入りの追加 / 解除 (L の統一. #104 段階 3)。今の状態をラベルで表す
+        ...(isFavoriteNow()
+          ? wrappedLabel('お気に|入りから\n外す')
+          : wrappedLabel('お気に|入りに\n追加')),
+        action: () => {
+          const station = allStations[currentIndex()]
+          if (!station) return
+          const result = toggleFavorite({
+            type: 'radio',
+            title: station.name,
+            description: station.description,
+            data: station,
+          })
+          setFavoriteVersion(favoriteVersion() + 1)
+          props.speech.speak(toggleSpeech(result, station.name), { interrupt: true })
+        },
+      },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('ラジオ局一覧', props.speech, () => actionList),

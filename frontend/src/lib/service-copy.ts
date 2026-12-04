@@ -49,7 +49,8 @@ export function retryFailureSpeech(targetName: string): string {
 
 export const FORMAL_SERVICE_NAMES = {
   hatena: 'はてなブックマーク',
-  sns: 'Mastodon / Bluesky',
+  // SNS ハブ (どのサイト？) で Mastodon / Bluesky を選ぶ (#104 段階 4)
+  sns: 'SNS',
   fivech: '5ちゃんねる',
   rss: 'RSSニュース',
   aozora: '青空文庫',
@@ -85,6 +86,8 @@ export function getFormalProgressTypeName(type: string): string {
     case 'rss-feed':
     case 'rss-article':
       return FORMAL_SERVICE_NAMES.rss
+    case 'radio':
+      return FORMAL_SERVICE_NAMES.radio
     case '5ch-board':
     case '5ch-thread':
       return FORMAL_SERVICE_NAMES.fivech

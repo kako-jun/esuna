@@ -3,6 +3,7 @@ import { RSSReader } from '../lib/rss'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
+import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
@@ -17,6 +18,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
   const [currentIndex, setCurrentIndex] = createSignal(0)
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const rssReader = new RSSReader()
   const defaultFeeds = rssReader.getDefaultFeeds()
 
@@ -28,6 +30,12 @@ export default function RSSFeedList(props: RSSFeedListProps) {
       setTimeout(speakFeed, 2000)
     }, 500)
   })
+
+  const isFavoriteNow = () => {
+    favoriteVersion()
+    const feed = defaultFeeds[currentIndex()]
+    return feed ? findFavorite('rss-feed', feed.name) !== null : false
+  }
 
   const speakFeed = () => {
     const feed = defaultFeeds[currentIndex()]
@@ -85,7 +93,24 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           props.onSelectFeed()
         },
       },
-      { label: '', action: () => {} },
+      {
+        // 6 番はお気に入りの追加 / 解除 (L の統一. #104 段階 3)。今の状態をラベルで表す
+        ...(isFavoriteNow()
+          ? wrappedLabel('お気に|入りから\n外す')
+          : wrappedLabel('お気に|入りに\n追加')),
+        action: () => {
+          const feed = defaultFeeds[currentIndex()]
+          if (!feed) return
+          const result = toggleFavorite({
+            type: 'rss-feed',
+            title: feed.name,
+            description: feed.url,
+            data: feed,
+          })
+          setFavoriteVersion(favoriteVersion() + 1)
+          props.speech.speak(toggleSpeech(result, feed.name), { interrupt: true })
+        },
+      },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('RSSニュースフィード一覧', props.speech, () => actionList),

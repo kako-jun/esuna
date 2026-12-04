@@ -7,11 +7,16 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import {
   FORMAL_SERVICE_NAMES,
-  centerTitle,
   loadingMessage,
   failureSpeech,
   retryFailureSpeech,
 } from '../lib/service-copy'
+import {
+  novelSectionInfo,
+  novelSectionLabel,
+  novelSectionSpeechText,
+  novelStartQueueTexts,
+} from '../lib/novel-reader'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
@@ -20,7 +25,7 @@ import {
   clampResumeIndex,
   decideProgressSave,
   getProgress,
-  hasUsableProgress,
+  hasUsableNovelProgress,
   progressNotice,
   saveProgress,
 } from '../lib/progress'
@@ -49,7 +54,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const content = store.state.novelContent
     const index = store.state.currentSectionIndex
     if (!novel || !content || content.sections.length === 0) return
-    const decision = decideProgressSave(index, baseline, moved, hasUsableProgress(getProgress('novel', novel.id), content.sections.length))
+    const decision = decideProgressSave(index, baseline, moved, hasUsableNovelProgress(getProgress('novel', novel.id), content.sections.length))
     moved = decision.moved
     if (!decision.save) {
       lastSaved = true
@@ -88,7 +93,15 @@ export default function NovelReader(props: NovelReaderProps) {
   const applyContent = (content: NovelContent): number | null => {
     let resumed: number | null = null
     batch(() => {
-      resumed = clampResumeIndex(store.state.resumeSectionIndex, content.sections.length)
+      // 小説は、保存時の区切り数（totalCount）と今の区切り数が違う保存位置を使わない。
+      // 区切りの作り方が変わると別の場所を指すため、先頭から始める (progress.ts の判断メモ参照)
+      const novelId = store.state.selectedNovel?.id
+      const stored = novelId ? getProgress('novel', novelId) : null
+      const resumeCandidate =
+        stored && !hasUsableNovelProgress(stored, content.sections.length)
+          ? null
+          : store.state.resumeSectionIndex
+      resumed = clampResumeIndex(resumeCandidate, content.sections.length)
       baseline = resumed ?? 0
       moved = false
       store.setNovelContent(content)
@@ -101,8 +114,28 @@ export default function NovelReader(props: NovelReaderProps) {
   onMount(() => {
     if (!store.state.novelContent && store.state.selectedNovel) {
       loadNovel()
+    } else if (store.state.novelContent) {
+      // 本文が読み込み済みのまま入り直したときも、開いたら読み始める (#131)
+      startLoadedNovel()
     }
   })
+
+  // 読み込み済みの本文で入り直したときの自動開始。案内と本文を 1 本の鎖にする
+  const startLoadedNovel = () => {
+    const content = store.state.novelContent
+    if (!content) return
+    later(() => {
+      const texts = novelStartQueueTexts({
+        workTitle: content.title,
+        sections: content.sections,
+        index: store.state.currentSectionIndex,
+        resumed: null,
+        progressNote: '',
+        alreadyLoaded: true,
+      })
+      if (texts.length > 0) props.speech.speakQueue(texts)
+    }, 500)
+  }
 
   const loadNovel = async () => {
     const selectedNovel = store.state.selectedNovel
@@ -120,10 +153,17 @@ export default function NovelReader(props: NovelReaderProps) {
       if (!stillSelected(selectedNovel.id)) return
       const resumed = applyContent(content)
       later(() => {
-        props.speech.speak(
-          `${FORMAL_SERVICE_NAMES.aozora} の「${content.title}」を開きました。全${content.sections.length}個の区切りがあります。${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。${progressNotice(lastSaved)}`,
-        )
-        later(() => speakSection(), 2000)
+        // 開始案内と本文を 1 本の speakQueue にする。案内を speak してから
+        // 固定時間後に本文を割り込ませると、案内の末尾が切れるため (#131)
+        const texts = novelStartQueueTexts({
+          workTitle: content.title,
+          sections: content.sections,
+          index: store.state.currentSectionIndex,
+          resumed,
+          progressNote: progressNotice(lastSaved),
+          alreadyLoaded: false,
+        })
+        if (texts.length > 0) props.speech.speakQueue(texts)
       }, 500)
     } catch (err) {
       console.error('Failed to load novel:', err)
@@ -181,10 +221,21 @@ export default function NovelReader(props: NovelReaderProps) {
     const section = sectionOverride ?? store.getCurrentSection()
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
-    const sectionTitle = centerTitle(section.title, idx, `区切り ${idx + 1}`)
+    const workTitle =
+      store.state.novelContent?.title ?? store.state.selectedNovel?.title ?? '作品'
     // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
     // 一時停止が効かない機種の予備の再開で区切りの頭から読み直しになるため (#104 段階 2a レビュー Q-1)
-    props.speech.speakQueue([`${sectionTitle}。${section.content}`])
+    props.speech.speakQueue([novelSectionSpeechText(section, idx, workTitle)])
+  }
+
+  // 5 番「区切りの案内」。本文は読まず、作品名と何番目かと見出し（無ければ書き出し）だけを伝える (#131)
+  const speakSectionInfo = () => {
+    const section = store.getCurrentSection()
+    const content = store.state.novelContent
+    if (!section || !content) return
+    props.speech.speak(
+      novelSectionInfo(section, store.state.currentSectionIndex, content.sections.length, content.title),
+    )
   }
 
   useAutoNavigation({
@@ -212,6 +263,8 @@ export default function NovelReader(props: NovelReaderProps) {
     if (loading()) {
       return {
         label: `取得中…\n${store.state.selectedNovel?.title ?? '作品'}`,
+        // 取得中・失敗の間も、最初のタップと画面案内では役割の名前を読む (通常時と同じ流儀)
+        spokenLabel: '取得中の案内',
         guideLabel: 'いまの作品の題名',
         action: () =>
           props.speech.speak(
@@ -222,6 +275,7 @@ export default function NovelReader(props: NovelReaderProps) {
     if (error()) {
       return {
         label: `取得失敗\n${store.state.selectedNovel?.title ?? '作品'}`,
+        spokenLabel: '取得失敗の案内',
         guideLabel: 'いまの作品の題名',
         action: () =>
           props.speech.speak(
@@ -229,21 +283,21 @@ export default function NovelReader(props: NovelReaderProps) {
           ),
       }
     }
+    const section = store.getCurrentSection()
+    const content = store.state.novelContent
     return {
-      label: store.getCurrentSection()
-        ? centerTitle(
-            store.getCurrentSection()!.title,
-            store.state.currentSectionIndex,
-            `区切り ${store.state.currentSectionIndex + 1}`,
-          )
+      label: section && content
+        ? novelSectionLabel(section, store.state.currentSectionIndex, content.sections.length, content.title)
         : '本文なし',
+      // 画面案内と 1 回目のタップでは役割の名前を読み、本文との違いをラベルで伝える (#131)
+      spokenLabel: '区切りの案内',
       guideLabel: 'いまの区切りの題名',
-      action: () => speakSection(),
+      action: () => speakSectionInfo(),
     }
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=主対象 6=本文を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=区切りの案内 6=本文を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',

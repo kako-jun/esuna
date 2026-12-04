@@ -201,7 +201,7 @@ export default function Component(props: ComponentProps) {
 7  8  9
 ```
 
-（**現行**。8 と Escape は段階 2a で新仕様に追従済み。その他の位置は段階 3〜4 で追従）
+（**現行**。8 と Escape は段階 2a で新仕様に追従済み。位置の統一は段階 3 で実装済み。その他（メイン再編）は段階 4 で追従）
 
 | 位置 | 役割 | 備考 |
 |------|------|------|
@@ -215,7 +215,7 @@ export default function Component(props: ComponentProps) {
 | 8 | 一時停止 / 再開 | 固定 |
 | 9 | 画面案内 | 固定 |
 
-> **#104 の新仕様**（1＝戻る・8＝一時停止と再開・Escape / B＝戻るは段階 2a で実装済み。その他は段階 3〜4 で追従）: 1＝戻る・8＝一時停止と再開・9＝画面案内は全画面で同じ。5＝その画面の主役。2〜7 は画面の種別ごとに意味を固定し、聞く画面（一覧・本文・再生）の 7 はおやすみタイマー。表と全画面の割り付けは [grid-layout.md](./grid-layout.md) が正本（元データは `docs/layout/layout.json`）。
+> **#104 の新仕様**（1＝戻る・8＝一時停止と再開・Escape / B＝戻るは段階 2a で実装済み。位置の統一は段階 3 で実装済み。メイン再編は段階 4 で追従）: 1＝戻る・8＝一時停止と再開・9＝画面案内は全画面で同じ。5＝その画面の主役。2〜7 は画面の種別ごとに意味を固定し、聞く画面（一覧・本文・再生）の 7 はおやすみタイマー。表と全画面の割り付けは [grid-layout.md](./grid-layout.md) が正本（元データは `docs/layout/layout.json`）。
 
 詳細は `docs/grid-layout.md` を参照。割り付けを変えるときは、`docs/layout/layout.json` を直し、`uv run python3 -I docs/layout/layout_check.py report`・`selftest`・`tables --check` を通す（表は JSON から生成する）。
 

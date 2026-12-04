@@ -2,7 +2,7 @@ import { createSignal, onMount, onCleanup, Show, Switch, Match } from 'solid-js'
 import GridSystem, { GridAction } from './components/GridSystem'
 import HatenaEntryReader from './components/HatenaEntryReader'
 import HatenaCommentReader from './components/HatenaCommentReader'
-import SNSPostReader from './components/SNSPostReader'
+import SNSPostReader, { type SNSPlatform } from './components/SNSPostReader'
 import FivechBoardList from './components/FivechBoardList'
 import FivechThreadList from './components/FivechThreadList'
 import FivechPostReader from './components/FivechPostReader'
@@ -26,6 +26,7 @@ import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
 import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
+import { getAllProgress, pickLatestProgress, NO_PROGRESS_MESSAGE } from './lib/progress'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
@@ -49,7 +50,9 @@ import {
 
 type Page =
   | 'main'
+  | 'news-hub'
   | 'news'
+  | 'sns-hub'
   | 'sns'
   | 'settings'
   | 'settings-audio'
@@ -99,6 +102,9 @@ export default function App() {
       ?.setAttribute('content', resolved === 'light' ? '#d7deee' : '#05070c')
   }
   const [selectedRadioStation, setSelectedRadioStation] = createSignal<RadioStation | null>(null)
+  // ニュースの画面で選んだはてなブックマークの種別と、SNS の画面で選んだサイト (#104 段階 4)
+  const [hatenaType, setHatenaType] = createSignal<'hot' | 'latest'>('hot')
+  const [snsPlatform, setSnsPlatform] = createSignal<SNSPlatform>('mastodon')
   const store = useAppStore()
 
   onMount(() => {
@@ -206,36 +212,86 @@ export default function App() {
     },
   })
 
+  // 記録した進捗を開く共通処理。メインの 5 番「前回の続きから」と「前回の続きの一覧」で同じ動きにする
+  const openProgress = (progress: Progress) => {
+    switch (progress.type) {
+      case 'novel':
+        if (progress.data?.authorId && progress.data?.fileId) {
+          store.setSelectedNovel(progress.data)
+          // 本文の取得が終わったあとに、NovelReader がこの区切りへ移る
+          store.setResumeSectionIndex(progress.currentIndex)
+          navigateTo('novel-content')
+          speechManager()?.speak(
+            `青空文庫の「${progress.title}」を途中から開きます。${progress.currentIndex + 1}番目の区切りからです`,
+          )
+        } else {
+          navigateTo('novel-list')
+          speechManager()?.speak('青空文庫の作品一覧に移動しました')
+        }
+        break
+      case 'podcast':
+        if (progress.data?.feedUrl) {
+          store.setSelectedPodcast(progress.data)
+          // エピソードの取得が終わったあとに、PodcastPlayer がこの回へ移る
+          store.setResumeEpisodeIndex(progress.currentIndex)
+          navigateTo('podcast-episodes')
+          speechManager()?.speak(
+            `Podcast「${progress.title}」の続きから再生します。${progress.currentIndex + 1}番目のエピソードからです`,
+          )
+        } else {
+          navigateTo('podcast-list')
+          speechManager()?.speak('Podcast一覧に移動しました')
+        }
+        break
+      case 'rss-article':
+        navigateTo('rss-articles')
+        speechManager()?.speak(`RSSニュース「${progress.title}」の続きから再生します`)
+        break
+      case '5ch-thread':
+        navigateTo('5ch-boards')
+        speechManager()?.speak(
+          `5ちゃんねるの続きから再生は、現在未対応です。スレッド「${progress.title}」はまだ再開できません`,
+        )
+        break
+      default:
+        speechManager()?.speak(
+          `${progress.title} の続きから再生できませんでした。対応していないコンテンツタイプです`,
+        )
+    }
+  }
+
+  // メインの 5 番: 直近の 1 件をそのまま再開する。記録が無いときは、そのことを読むだけ (#104 段階 4)
+  const resumeLatestProgress = () => {
+    const latest = pickLatestProgress(getAllProgress())
+    if (!latest) {
+      speechManager()?.speak(NO_PROGRESS_MESSAGE)
+      return
+    }
+    openProgress(latest)
+  }
+
   // 規約: メインメニューでも 8=一時停止/再開・9=画面案内 を固定する（docs/grid-layout.md）。
-  // 行き先は7つまで。5ちゃんねるは未対応（板名の確認のみ）のためホームには置かず、
-  // お気に入り経由でのみ板一覧を開けるようにしている。
+  // 行き先は7つまで。5ちゃんねるは未対応（板名の確認のみ）のためホームには置かない。
+  // 並びは #104 段階 4: 1=ニュース 2=SNS 3=青空文庫 4=Podcast / ラジオ 5=前回の続きから
+  // 6=お気に入りと道具 7=設定・ヘルプ（layout.json の main が正本）
   const mainMenuActions = (): GridAction[] => {
     const actionList: GridAction[] = [
       {
-        ...wrappedLabel('はてな\nブック|マーク'),
+        label: 'ニュース',
         action: () => {
-          navigateTo('news')
-          store.setContentType('hatena-hot')
+          navigateTo('news-hub')
           speechManager()?.speak(
-            `はてなブックマークへ移動しました。${getFeatureStatusSummary('hatena')}`,
+            'ニュースの画面へ移動しました。はてなブックマークの人気・新着、RSSニュース、今日の天気から選べます。',
           )
         },
       },
       {
-        ...wrappedLabel('Mastodon\u00a0/ Bluesky', 'Mastodon / Bluesky'),
+        label: 'SNS',
         action: () => {
-          navigateTo('sns')
-          store.setContentType('sns')
+          navigateTo('sns-hub')
           speechManager()?.speak(
-            `Mastodon と Bluesky の画面へ移動しました。${getFeatureStatusSummary('sns')}`,
+            `SNSの画面へ移動しました。${getFeatureStatusSummary('sns')}`,
           )
-        },
-      },
-      {
-        ...wrappedLabel('RSS\nニュース'),
-        action: () => {
-          navigateTo('rss-feeds')
-          speechManager()?.speak(`RSSニュースへ移動しました。${getFeatureStatusSummary('rss')}`)
         },
       },
       {
@@ -248,8 +304,6 @@ export default function App() {
       },
       {
         ...wrappedLabel('Podcast\u00a0/ ラジオ', 'Podcast / ラジオ'),
-        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
-        guideLabel: 'Podcast / ラジオ',
         action: () => {
           navigateTo('audio')
           speechManager()?.speak(
@@ -258,19 +312,25 @@ export default function App() {
         },
       },
       {
-        label: '保存 / 補助',
+        ...wrappedLabel('前回の|続きから'),
+        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
+        guideLabel: '前回の続きから',
+        action: resumeLatestProgress,
+      },
+      {
+        ...wrappedLabel('お気に|入りと\n道具', 'お気に入りと道具'),
         action: () => {
           navigateTo('tools')
           speechManager()?.speak(
-            '保存と補助のメニューへ移動しました。続きから再開、お気に入り、おまかせモード、タイマー、音声メモ、ヘルプを使えます。',
+            'お気に入りと道具のメニューへ移動しました。今の時刻、お気に入り、おまかせ、タイマー、音声メモ、前回の続きの一覧を使えます。',
           )
         },
       },
       {
-        label: '設定',
+        ...wrappedLabel('設定・|ヘルプ'),
         action: () => {
           navigateTo('settings')
-          speechManager()?.speak('設定ページに移動しました')
+          speechManager()?.speak('設定・ヘルプの画面に移動しました')
         },
       },
       pauseCell(),
@@ -279,6 +339,105 @@ export default function App() {
     return actionList
   }
 
+  // ニュース（どのサイト？）。M 種別: 2〜5 に行き先・その場で読む項目を置く (#104 段階 4)
+  const newsHubActions = () => {
+    const empty: GridAction = { label: '', action: () => {} }
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('main')
+          speechManager()?.speak('メインメニューに戻りました')
+        },
+      },
+      {
+        ...wrappedLabel('はてな\nブック|マーク\n人気', 'はてなブックマーク 人気'),
+        action: () => {
+          // 種別が変わるときは一覧を空にして取り直す (前の種別の一覧が残らないように)
+          if (hatenaType() !== 'hot') store.setHatenaEntries([])
+          setHatenaType('hot')
+          navigateTo('news')
+          store.setContentType('hatena-hot')
+          speechManager()?.speak(
+            `はてなブックマークの人気エントリーへ移動しました。${getFeatureStatusSummary('hatena')}`,
+          )
+        },
+      },
+      {
+        ...wrappedLabel('はてな\nブック|マーク\n新着', 'はてなブックマーク 新着'),
+        action: () => {
+          if (hatenaType() !== 'latest') store.setHatenaEntries([])
+          setHatenaType('latest')
+          navigateTo('news')
+          store.setContentType('hatena-latest')
+          speechManager()?.speak(
+            `はてなブックマークの新着エントリーへ移動しました。${getFeatureStatusSummary('hatena')}`,
+          )
+        },
+      },
+      {
+        ...wrappedLabel('RSS\nニュース'),
+        action: () => {
+          navigateTo('rss-feeds')
+          speechManager()?.speak(`RSSニュースへ移動しました。${getFeatureStatusSummary('rss')}`)
+        },
+      },
+      {
+        ...wrappedLabel('今日の|天気を|読む'),
+        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
+        guideLabel: '今日の天気を読む',
+        action: async () => {
+          const city = loadSettings().weather.city
+          if (!city) {
+            speechManager()?.speak('天気の地域が設定されていません。介助者メニューの使用準備で設定できます')
+            return
+          }
+          const weatherText = await getWeatherSentence(city)
+          speechManager()?.speak(weatherText ? `今日の天気です。${weatherText}` : '今日の天気を取得できませんでした')
+        },
+      },
+      empty,
+      empty,
+      pauseCell(),
+      createGuideAction('ニュース', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
+
+  // SNS（どのサイト？）。M 種別: 2=Mastodon・3=Bluesky (#104 段階 4)
+  const snsHubActions = () => {
+    const empty: GridAction = { label: '', action: () => {} }
+    const openSNS = (platform: SNSPlatform, name: string) => {
+      // サイトが変わるときは投稿を空にして取り直す (前のサイトの投稿が残らないように。ニュースの種別変更と同じ)
+      if (snsPlatform() !== platform) store.setSNSPosts([])
+      setSnsPlatform(platform)
+      navigateTo('sns')
+      store.setContentType('sns')
+      speechManager()?.speak(`${name} の画面へ移動しました。${getFeatureStatusSummary('sns')}`)
+    }
+    const actionList: GridAction[] = [
+      {
+        label: '戻る',
+        action: () => {
+          navigateTo('main')
+          speechManager()?.speak('メインメニューに戻りました')
+        },
+      },
+      { label: 'Mastodon', action: () => openSNS('mastodon', 'Mastodon') },
+      { label: 'Bluesky', action: () => openSNS('bluesky', 'Bluesky') },
+      empty,
+      // 中央 (5 番) も空き。空きマスの形をそろえるため、このマスだけリテラルで書く
+      { label: '', action: () => {} },
+      empty,
+      empty,
+      pauseCell(),
+      createGuideAction('SNS', speechManager()!, () => actionList),
+    ]
+    return actionList
+  }
+
+  // お気に入りと道具。並びは layout.json の tools が正本 (#104 段階 4):
+  // 2=今の時刻を読む 3=お気に入り 4=おまかせを始める 5=タイマー 6=音声メモ 7=前回の続きの一覧
   const toolsMenuActions = () => {
     const actionList: GridAction[] = [
       {
@@ -289,10 +448,9 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('続き|から'),
+        ...wrappedLabel('今の|時刻を|読む'),
         action: () => {
-          navigateTo('continue-reading')
-          speechManager()?.speak('続きから再生に移動しました')
+          speechManager()?.speak(getCurrentTimeText())
         },
       },
       {
@@ -305,7 +463,7 @@ export default function App() {
       {
         // おまかせの設定（サービス・時間・エンドレス）は介助者メニューへ移した（#111）。
         // 本人の画面では設定なしで直接始める
-        label: 'おまかせ',
+        ...wrappedLabel('おまかせ|を|始める'),
         action: () => {
           navigateTo('autoplay-player')
           speechManager()?.speak('おまかせを開始します')
@@ -320,21 +478,21 @@ export default function App() {
         },
       },
       {
-        label: 'メモ',
+        ...wrappedLabel('音声\nメモ'),
         action: () => {
           navigateTo('voice-memo')
           speechManager()?.speak('音声メモに移動しました')
         },
       },
       {
-        label: 'ヘルプ',
+        ...wrappedLabel('前回の|続きの|一覧'),
         action: () => {
-          navigateTo('help')
-          speechManager()?.speak('ヘルプページに移動しました')
+          navigateTo('continue-reading')
+          speechManager()?.speak('前回の続きの一覧に移動しました')
         },
       },
       pauseCell(),
-      createGuideAction('保存と補助のメニュー', speechManager()!, () => actionList),
+      createGuideAction('お気に入りと道具', speechManager()!, () => actionList),
     ]
     return actionList
   }
@@ -375,6 +533,8 @@ export default function App() {
 
   // 設定の画面。本人に残すのは音声の設定への行き先と介助者メニューの入口だけ(#113)。
   // 8=一時停止/再開・9=画面案内 の固定セルを確保する。
+  // 設定・ヘルプの画面。本人に残すのは音声の設定・ヘルプへの行き先と介助者メニューの入口だけ (#113・#104 段階 4)。
+  // 並びは layout.json の settings が正本: 2=音声の設定 3=ヘルプ 4=介助者メニュー。5〜7 は空き（詰めない）
   const settingsActions = () => {
     const actionList: GridAction[] = [
       {
@@ -391,7 +551,13 @@ export default function App() {
           speechManager()?.speak('音声の設定に移動しました')
         },
       },
-      { label: '', action: () => {} },
+      {
+        label: 'ヘルプ',
+        action: () => {
+          navigateTo('help')
+          speechManager()?.speak('ヘルプページに移動しました')
+        },
+      },
       {
         ...wrappedLabel('介助者\nメニュー'),
         action: () => {
@@ -405,7 +571,7 @@ export default function App() {
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       pauseCell(),
-      createGuideAction('設定', speechManager()!, () => actionList),
+      createGuideAction('設定・ヘルプ', speechManager()!, () => actionList),
     ]
     return actionList
   }
@@ -527,20 +693,26 @@ export default function App() {
     if (message) speechManager()?.speak(message)
   }
 
+  // ヘルプ。並びは layout.json の help が正本 (#104 段階 4):
+  // 2=最初の案内（1・8・9・7 の約束を含む）3=機能説明 4=タッチ操作 5=キーボード操作 6=音声機能 7=自動ナビゲーション
+  const HELP_COMMON_PROMISE =
+    'どの画面でも、1番は戻る、8番は一時停止と再開、9番は画面案内です。一覧・本文・再生の画面では、7番はおやすみタイマーです。メインメニューだけは、戻る先がないので1番も行き先です。'
   const helpActions = () => {
     const actionList: GridAction[] = [
       {
         label: '戻る',
         action: () => {
-          navigateTo('tools')
-          speechManager()?.speak('保存と補助のメニューに戻りました')
+          navigateTo('settings')
+          speechManager()?.speak('設定・ヘルプに戻りました')
         },
       },
       {
-        label: '操作方法',
+        ...wrappedLabel('最初の|案内'),
         action: () => {
           speechManager()?.speak(
-            '操作方法を説明します。画面は9つのエリアに分かれています。どの画面でも、1番は戻る、8番は一時停止と再開、9番は画面案内です。',
+            `最初の案内です。画面は9つのエリアに分かれています。${HELP_COMMON_PROMISE}` +
+              'メインメニューは、1番がニュース、2番がSNS、3番が青空文庫、4番がPodcastとラジオ、5番が前回の続きから、6番がお気に入りと道具、7番が設定・ヘルプです。' +
+              'ニュースとSNSは、押すと「どのサイト？」の画面になり、サイトを選んでから内容へ進みます。5番の前回の続きからは、前回読んだ・聴いた直近の1件をそのまま再開します。記録が無いときは「前回の続きはまだありません」と読みます。',
           )
         },
       },
@@ -548,7 +720,7 @@ export default function App() {
         label: '機能説明',
         action: () => {
           speechManager()?.speak(
-            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。`,
+            `利用可能な機能を説明します。ニュースでは、${FORMAL_SERVICE_NAMES.hatena}の人気・新着とRSSニュース、今日の天気を確認できます。SNSでは、MastodonとBlueskyの公開投稿を確認できます。Xには未対応です。${FORMAL_SERVICE_NAMES.aozora}の作品、Podcast、ラジオも利用できます。${FORMAL_SERVICE_NAMES.fivech}は現在未対応で、板名の確認までです。お気に入り・タイマー・音声メモ・おまかせは、メインメニューの6番「お気に入りと道具」にあります。`,
           )
         },
       },
@@ -573,12 +745,12 @@ export default function App() {
         ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
-            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度と音量を調整できます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。',
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定・ヘルプの音声の設定から、読み上げ速度と音量を調整できます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。聞く画面の7番はおやすみタイマーで、押すたびに切、15分、30分、60分と切り替わります。',
           )
         },
       },
       {
-        ...wrappedLabel('自動\nナビゲー|ション'),
+        ...wrappedLabel('自動\nナビゲー|ションの\n説明', '自動ナビゲーションの説明'),
         action: () => {
           speechManager()?.speak(
             '自動ナビゲーション機能を説明します。介助者メニューの使用準備で自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
@@ -586,7 +758,8 @@ export default function App() {
         },
       },
       pauseCell(),
-      createGuideAction('ヘルプ', speechManager()!, () => actionList),
+      // ヘルプの画面案内は、全マスの名前に加えて全画面共通の約束も読む (#104 段階 4)
+      createGuideAction('ヘルプ', speechManager()!, () => actionList, HELP_COMMON_PROMISE),
     ]
     return actionList
   }
@@ -609,14 +782,24 @@ export default function App() {
           </main>
         }
       >
+        <Match when={currentPage() === 'news-hub'}>
+          <main>
+            <GridSystem actions={newsHubActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak('メインメニューに戻りました') }} />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'sns-hub'}>
+          <main>
+            <GridSystem actions={snsHubActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak('メインメニューに戻りました') }} />
+          </main>
+        </Match>
         <Match when={currentPage() === 'news'}>
           <main>
             <HatenaEntryReader
-              type="hot"
+              type={hatenaType()}
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('news-hub')
+                speechManager()!.speak('ニュースの画面に戻りました')
               }}
               onViewComments={() => {
                 navigateTo('hatena-comments')
@@ -627,10 +810,11 @@ export default function App() {
         <Match when={currentPage() === 'sns'}>
           <main>
             <SNSPostReader
+              platform={snsPlatform()}
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('sns-hub')
+                speechManager()!.speak('SNSの画面に戻りました')
               }}
             />
           </main>
@@ -740,8 +924,8 @@ export default function App() {
             <RSSFeedList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak('メインメニューに戻りました')
+                navigateTo('news-hub')
+                speechManager()!.speak('ニュースの画面に戻りました')
               }}
               onSelectFeed={() => {
                 navigateTo('rss-articles')
@@ -766,7 +950,7 @@ export default function App() {
               speech={speechManager()!}
               onBack={() => {
                 navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
+                speechManager()!.speak('お気に入りと道具のメニューに戻りました')
               }}
               onSelectFavorite={(favorite: Favorite) => {
                 switch (favorite.type) {
@@ -791,8 +975,29 @@ export default function App() {
                     }
                     break
                   case 'rss-feed':
-                    navigateTo('rss-articles')
-                    speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)
+                    // 記事画面は sessionStorage の選択中フィードを読むので、お気に入りのデータから復元する (#104 段階 3)。
+                    // URL が無いときは記事画面へ進まない (前に選んだフィードが残っていて別の記事が
+                    // 開いてしまうため)。他の種類と同じく一覧画面へ落とす (#104 段階 3 レビュー S-4)
+                    if (favorite.data?.url) {
+                      if (typeof window !== 'undefined') {
+                        sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
+                      }
+                      navigateTo('rss-articles')
+                      speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)
+                    } else {
+                      navigateTo('rss-feeds')
+                      speechManager()!.speak('RSSフィード一覧に移動しました')
+                    }
+                    break
+                  case 'radio':
+                    if (favorite.data?.id) {
+                      setSelectedRadioStation(favorite.data)
+                      navigateTo('radio-player')
+                      speechManager()!.speak(`ラジオ「${favorite.title}」を開きます`)
+                    } else {
+                      navigateTo('radio-stations')
+                      speechManager()!.speak('ラジオ局一覧に移動しました')
+                    }
                     break
                   case '5ch-board':
                     navigateTo('5ch-boards')
@@ -821,54 +1026,9 @@ export default function App() {
               speech={speechManager()!}
               onBack={() => {
                 navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
+                speechManager()!.speak('お気に入りと道具のメニューに戻りました')
               }}
-              onSelectProgress={(progress: Progress) => {
-                switch (progress.type) {
-                  case 'novel':
-                    if (progress.data?.authorId && progress.data?.fileId) {
-                      store.setSelectedNovel(progress.data)
-                      // 本文の取得が終わったあとに、NovelReader がこの区切りへ移る
-                      store.setResumeSectionIndex(progress.currentIndex)
-                      navigateTo('novel-content')
-                      speechManager()!.speak(
-                        `青空文庫の「${progress.title}」を途中から開きます。${progress.currentIndex + 1}番目の区切りからです`,
-                      )
-                    } else {
-                      navigateTo('novel-list')
-                      speechManager()!.speak('青空文庫の作品一覧に移動しました')
-                    }
-                    break
-                  case 'podcast':
-                    if (progress.data?.feedUrl) {
-                      store.setSelectedPodcast(progress.data)
-                      // エピソードの取得が終わったあとに、PodcastPlayer がこの回へ移る
-                      store.setResumeEpisodeIndex(progress.currentIndex)
-                      navigateTo('podcast-episodes')
-                      speechManager()!.speak(
-                        `Podcast「${progress.title}」の続きから再生します。${progress.currentIndex + 1}番目のエピソードからです`,
-                      )
-                    } else {
-                      navigateTo('podcast-list')
-                      speechManager()!.speak('Podcast一覧に移動しました')
-                    }
-                    break
-                  case 'rss-article':
-                    navigateTo('rss-articles')
-                    speechManager()!.speak(`RSSニュース「${progress.title}」の続きから再生します`)
-                    break
-                  case '5ch-thread':
-                    navigateTo('5ch-boards')
-                    speechManager()!.speak(
-                      `5ちゃんねるの続きから再生は、現在未対応です。スレッド「${progress.title}」はまだ再開できません`,
-                    )
-                    break
-                  default:
-                    speechManager()!.speak(
-                      `${progress.title} の続きから再生できませんでした。対応していないコンテンツタイプです`,
-                    )
-                }
-              }}
+              onSelectProgress={openProgress}
             />
           </main>
         </Match>
@@ -878,7 +1038,7 @@ export default function App() {
               speech={speechManager()!}
               onBack={() => {
                 navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
+                speechManager()!.speak('お気に入りと道具のメニューに戻りました')
               }}
             />
           </main>
@@ -889,7 +1049,7 @@ export default function App() {
               speech={speechManager()!}
               onBack={() => {
                 navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
+                speechManager()!.speak('お気に入りと道具のメニューに戻りました')
               }}
             />
           </main>
@@ -939,7 +1099,7 @@ export default function App() {
               speech={speechManager()!}
               onBack={() => {
                 navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
+                speechManager()!.speak('お気に入りと道具のメニューに戻りました')
               }}
             />
           </main>
@@ -954,7 +1114,7 @@ export default function App() {
                 // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
                 if (document.hidden) return
                 speechManager()?.speak(
-                  '設定画面です。音声の設定を変更できます。振動、表示、自動で次へは介助者メニューで変更できます',
+                  '設定・ヘルプの画面です。音声の設定とヘルプを使えます。振動、表示、自動で次へは介助者メニューで変更できます',
                 )
               }}
             />
@@ -998,7 +1158,7 @@ export default function App() {
         </Match>
         <Match when={currentPage() === 'help'}>
           <main>
-            <GridSystem actions={helpActions()} speech={speechManager()!} onBack={() => { navigateTo('tools'); speechManager()?.speak('保存と補助のメニューに戻りました') }} />
+            <GridSystem actions={helpActions()} speech={speechManager()!} onBack={() => { navigateTo('settings'); speechManager()?.speak('設定・ヘルプに戻りました') }} />
           </main>
         </Match>
       </Switch>

@@ -33,9 +33,9 @@ const OPEN = { cell: 5 }
 const T = L.tools
 const ROUTES = {
   main: { route: [] },
-  'hatena-entry': { route: [L.main.hatena] },
-  sns: { route: [L.main.sns] },
-  'rss-feeds': { route: [L.main.rss] },
+  'hatena-entry': { route: [L.main.news, L.news.hatenaHot] },
+  sns: { route: [L.main.sns, L.snsHub.mastodon] },
+  'rss-feeds': { route: [L.main.news, L.news.rss] },
   'novel-list': { route: [L.main.novel] },
   audio: { route: [L.main.audio] },
   'podcast-list': { route: [L.main.audio, L.audio.podcast] },
@@ -48,7 +48,7 @@ const ROUTES = {
   'timer-list': { route: [L.main.tools, T.timer] },
   'timer-preset': { route: [L.main.tools, T.timer, L.timerCreate] },
   memo: { route: [L.main.tools, T.memo] },
-  help: { route: [L.main.tools, T.help] },
+  help: { route: [L.main.settings, L.settings.help] },
   // #111 で、おまかせの設定は介助者メニューへ移り、本人の画面では「おまかせ」が直接開始になった。
   // 戻る（1 番）は 1 つ前の「お気に入りと道具」へ戻る（back_steps は既定の 1）
   'autoplay-player': { route: [L.main.tools, T.autoplay] },
@@ -56,9 +56,9 @@ const ROUTES = {
   'audio-settings': { route: [L.main.settings, L.settings.audio] },
   speed: { route: [L.main.settings, L.settings.audio, L.audioSettings.speed] },
   'caregiver-confirm': { route: [L.main.settings, L.settings.caregiver] },
-  // 段階 4 で追加される画面(メイン再編後のラベルは labels.mjs を差し替えてから有効にする)
-  news: { since_stage: 4, route: ['ニュース'] },
-  'sns-hub': { since_stage: 4, route: ['SNS'] },
+  // 段階 4 で追加された画面 (#104 段階 4 で labels.mjs を新並びに差し替えて有効化)
+  news: { since_stage: 4, route: [L.main.news] },
+  'sns-hub': { since_stage: 4, route: [L.main.sns] },
 }
 // 段階ごとに巡る画面数(固定。ROUTES の行が消えたら落ちる)。段階 N の値は since_stage <= N の画面の数
 const EXPECTED_VISITED = [[0, 22], [4, 24]]

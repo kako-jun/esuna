@@ -5,6 +5,7 @@
 // DOM・ONNX には触れない。合成と音の出力は deps から受け取る(単体テストでは偽物を渡す)。
 import { SYNTH_PARAMS } from './manifest.ts'
 import { shareInFlight } from './synth-cache.ts'
+import { applyEnglishReadings } from './english-readings.ts'
 
 /**
  * 合成待ちが長いと伝えるまでの時間(ms)。#130 で 1500 → 2500 に延ばした(緩和策 B)。
@@ -337,6 +338,8 @@ export class BuiltinPlayer {
           // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)。
           // キャッシュヒットの時間は合成時間ではないので記録しない(見積もりが速い側に
           // 歪んで、次の文の先読みが遅れて途切れる。#130 レビュー N1)
+          // 記録は原文 segment.text の長さで割る(見積もり側 estimateSynthMs も原文の長さを
+          // 掛けるので、読み替え後の文面で割ると基準がずれる。#81 レビュー)
           if (!result.fromCache) {
             this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
             if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
@@ -364,8 +367,10 @@ export class BuiltinPlayer {
       // キャッシュ確認のあいだに世代が替わっていたら、合成は始めない(合成側の isStale でも捨てる)
       if (generation !== this.generation) throw new StaleError()
     }
+    // 英単語の読み割り当て(#81)は合成に渡す文面だけに適用する。segment.text は原文のまま
+    // 残し、キャッシュのキー・合成に失敗して標準の声へ渡す文(onFailure)・表示には影響させない
     const synthesize = () =>
-      this.deps.synthesize(segment.text, { lengthScale }, () => generation !== this.generation)
+      this.deps.synthesize(applyEnglishReadings(segment.text), { lengthScale }, () => generation !== this.generation)
     const audio =
       this.deps.inFlight && this.deps.inFlightKey
         ? await shareInFlight(this.deps.inFlight, this.deps.inFlightKey(segment.text, { lengthScale }), synthesize)

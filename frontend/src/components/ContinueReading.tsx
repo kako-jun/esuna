@@ -23,9 +23,9 @@ export default function ContinueReading(props: ContinueReadingProps) {
     const recent = getRecentProgress(20);
     setProgressList(recent);
     if (recent.length === 0) {
-      props.speech.speak('続きから再生できるコンテンツはまだありません');
+      props.speech.speak('前回の続きはまだありません');
     } else {
-      props.speech.speakQueue([`続きから再生、${recent.length}件あります`, speakProgressText(recent[0])]);
+      props.speech.speakQueue([`前回の続きの一覧、${recent.length}件あります`, speakProgressText(recent[0])]);
     }
   });
 
@@ -55,13 +55,13 @@ export default function ContinueReading(props: ContinueReadingProps) {
           ? `${progressList()[currentIndex()]!.title}`
           : '進捗なし',
         guideLabel: 'いまの項目の題名',
-        action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の続きから再生します`); props.onSelectProgress(p); },
+        action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の前回の続きから開きます`); props.onSelectProgress(p); },
       },
       // 6 番は空き。進捗の削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
       { label: '', action: () => {} },
       sleepTimer.action(),
       pauseResume.action(),
-      createGuideAction('続きから再開一覧', props.speech, () => actionList),
+      createGuideAction('前回の続きの一覧', props.speech, () => actionList),
     ];
 
     return actionList;

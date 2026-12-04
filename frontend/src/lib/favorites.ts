@@ -4,7 +4,7 @@
 
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
-export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | '5ch-board' | '5ch-thread'
+export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | 'radio' | '5ch-board' | '5ch-thread'
 
 export interface Favorite {
   id: string
@@ -125,7 +125,7 @@ export function toggleFavorite(favorite: Omit<Favorite, 'id' | 'addedAt'>): Togg
 export function toggleSpeech(result: ToggleResult, title: string): string {
   switch (result) {
     case 'added':
-      return `「${title}」をお気に入りに追加しました。保存と補助のお気に入りから開けます`
+      return `「${title}」をお気に入りに追加しました。お気に入りと道具のお気に入りから開けます`
     case 'removed':
       return `「${title}」をお気に入りから外しました`
     default:
