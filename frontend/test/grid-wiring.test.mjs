@@ -292,9 +292,17 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(center.includes('action: playAudio'), '中央セルの実行が再生 / 一時停止でない');
     assert.ok(center.includes('再生中') && center.includes('一時停止中'), '中央のラベルに再生状態が無い');
     assert.ok(!src.includes('もう一度6番'), '再生失敗の案内に 6 番が残っている');
-    // 要約→全文は lib の状態機械で持ち、前/次の移動で reset する (レビュー S-3)
+    // 要約→全文は lib の状態機械で持ち、前/次の移動で reset する (レビュー S-3)。
+    // reset() がファイルのどこかにある、では位置の固定にならないので、前 (index 1)・
+    // 次 (index 2) のマスの断片と、loadEpisodes のブロックに分けて固定する
+    // (GW-7f の App の case 切り出しと同じやり方。ラウンド 2 再レビュー NIT-1)
     assert.ok(src.includes('createEpisodeInfoReadState'), 'PodcastPlayer: 要約→全文の状態機械を使っていない');
-    assert.ok(src.includes('infoReadState.reset()'), 'PodcastPlayer: 回の移動で要約→全文の状態を戻していない');
+    assert.ok(texts[1].includes('infoReadState.reset()'), `PodcastPlayer: 前のエピソード (2 番) で要約→全文の状態を戻していない: ${texts[1]}`);
+    assert.ok(texts[1].includes('store.prevEpisode()'), `PodcastPlayer: 2 番が前のエピソードへの移動でない: ${texts[1]}`);
+    assert.ok(texts[2].includes('infoReadState.reset()'), `PodcastPlayer: 次のエピソード (3 番) で要約→全文の状態を戻していない: ${texts[2]}`);
+    assert.ok(texts[2].includes('store.nextEpisode()'), `PodcastPlayer: 3 番が次のエピソードへの移動でない: ${texts[2]}`);
+    const loadBlock = src.slice(src.indexOf('const loadEpisodes'), src.indexOf('const speakEpisode'));
+    assert.ok(loadBlock.includes('infoReadState.reset()'), 'PodcastPlayer: loadEpisodes で要約→全文の状態を戻していない');
   });
 
   test('GW-7b: ラジオ再生は 5=再生 / 一時停止 (中央)、6=空き。失敗の案内は 5 番', () => {
