@@ -43,7 +43,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 | `1`–`9` | Select grid position directly |
 | Arrow keys | Move between positions |
 | `Enter` | Confirm |
-| `Escape` | Stop speech (planned: Escape / gamepad B will mean Back, #104 stage 2) |
+| `Escape` | Back (same as `1`; gamepad B does the same) |
 
 ### 9-Grid Layout
 
@@ -63,7 +63,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 
 Every screen follows this grid. Once you learn it, navigating any page feels the same.
 
-The layout above is the new rule set decided in [#104](https://github.com/kako-jun/esuna/issues/104) (1 = Back, 8 = Pause/Resume, 9 = Guide on every screen; 2 to 7 are fixed per screen kind, with 7 = Sleep timer on listening screens). It will be implemented in stages, so until then the app still shows 7 = "which item" and 8 = "Stop". The rules and the full screen-by-screen table: [docs/grid-layout.md](./docs/grid-layout.md) (Japanese).
+The layout above is the new rule set decided in [#104](https://github.com/kako-jun/esuna/issues/104) (1 = Back, 8 = Pause/Resume, 9 = Guide on every screen; 2 to 7 are fixed per screen kind, with 7 = Sleep timer on listening screens). Stage 2a has landed: 8 = Pause/Resume and Escape / gamepad B = Back now work as above on every screen. The rest follows in later stages, so 7 still shows "which item" for now. The rules and the full screen-by-screen table: [docs/grid-layout.md](./docs/grid-layout.md) (Japanese).
 
 Per-screen labels and their purposes: [docs/menu-tree.md](./docs/menu-tree.md) (Japanese).
 

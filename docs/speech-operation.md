@@ -24,7 +24,7 @@ Esuna における音声操作（一時停止・再開・停止・自動送り�
 - 読み上げ: `speech.pause()` / `speech.resume()` で本当の一時停止をする（下の「SpeechManager の責務」）。何も動いていない画面で押すと「止めるものがありません」と読み上げ、ラベルは「一時停止」のまま
 - Podcast・ラジオ・音声メモの再生: audio 要素も一緒に一時停止/再開する（Podcast・音声メモは再生位置から。ラジオは生放送なので再開はその時点の放送に戻る。再接続が要るかは実機で未確認）
 - 音声メモの録音: `MediaRecorder.pause()` / `resume()` で録音も一時停止/再開し、録音時間のカウントも止める（実機では未確認）。一時停止中に戻る（1 番・Escape・B）と録音を終えて保存する
-- おまかせ: 再生時間のカウント（`isPlaying`）も一緒に止める/再開する。「自動で次へ」は一時停止中は進まない（読み上げが止まるため）
+- おまかせ: 再生時間のカウント（`isPlaying`）も一緒に止める/再開する。「自動で次へ」は、読み上げが実際に鳴っている間は一時停止中は進まない（読み上げが止まるため。一時停止が効かない機種で読み上げが鳴り続けている場合は進むことがある）
 - タイマー画面の 8 で全タイマーを止める例外は段階 2b で、段階 2a ではタイマーに触らない（読み上げだけを一時停止/再開する）
 - 画面を離れたとき（戻る・別の画面へ）は、一時停止の状態を捨てて読み上げ・音声を止める（従来どおり `speech.stop()`）
 
@@ -32,15 +32,14 @@ Esuna における音声操作（一時停止・再開・停止・自動送り�
 
 ## 一時停止・再開（AutoplayPlayer の再生側のマス）
 
-AutoplayPlayer の再生側のマス（現行は idx=6）にも「一時停止/再開」がある。8 番とは同じ一時停止の状態を共有する。
+AutoplayPlayer の再生側のマス（現行は idx=6）にも「一時停止/再開」がある。8 番と同じ共通部品（`createPauseResumeAction`）を使い、同じ一時停止の状態を共有する。以前は 6 番だけ `speech.stop()` で発話をキャンセルしていたが、段階 2a のレビュー（Q-3）で 8 番と同じ本当の一時停止/再開にそろえた。
 
 - **「一時停止」**（`isPlaying() === true` のとき）
   - `setIsPlaying(false)` でタイマーを一時停止
-  - `speech.stop()` で現在の発話もキャンセル
-  - 読み上げ: 「一時停止しました」
-- **「再生」**（`isPlaying() === false` のとき）
+  - `speech.pause()` で現在の発話も一時停止（止めた場所を保つ）
+- **「再生」**（一時停止中のとき）
   - `setIsPlaying(true)` でタイマーを再開
-  - 読み上げ: 「再生を再開しました」
+  - `speech.resume()` で発話も再開
 
 ## 自動送り（AutoplayPlayer）
 
@@ -66,7 +65,7 @@ speech.speak(text, options?)  // 発話（interrupt: true でキャンセル後�
 speech.stop()                 // 発話キャンセル（SpeechSynthesis.cancel()）。一時停止の状態も捨てる
 speech.pause()                // 本当の一時停止（#104 段階 2a）。止めたものがあったら true
 speech.resume()               // 一時停止の再開。再開したものがあったら true
-speech.togglePauseResume()    // 8 番の切り替え（'paused' | 'resumed' | 'none'）
+speech.togglePauseResume()    // pause() / resume() の薄いラッパー（'paused' | 'resumed' | 'none'）。8 番の実際の入り口は pause-action.ts の performPauseToggle / createPauseResumeAction で、こちらは画面からは使わない
 speech.subscribePaused(fn)    // 一時停止の状態の購読（ラベルの向きの共有）
 speech.isPaused()             // 一時停止中か
 ```
@@ -118,6 +117,8 @@ speech.isPaused()             // 一時停止中か
 `useAutoNavigation` は `isSpeaking()` のポーリングによって「読み上げ終了を検知して次へ進む」フック。AutoplayPlayer では**使用していない**。AutoplayPlayer は独自のタイマー（`setInterval`）で自動送りを実装している。
 
 `useAutoNavigation` を使うコンポーネントでは、`speech.stop()` を呼ぶと「読み上げ終了」と誤検知する可能性がある。該当コンポーネントでの `speech.stop()` 呼び出し後には注意が必要。
+
+なお、一時停止前にすでに予約された遅延タイマー（「読み上げ終了」を検知してから `delay` のあとに次へ進む予約）は、一時停止しても取り消されない。そのため、一時停止中でも、停止前に予約されたぶん（最大で停止前の遅延時間の範囲）だけ自動で進んでしまうことがある。
 
 ## 画面ごとの対応表（現行の位置）
 
