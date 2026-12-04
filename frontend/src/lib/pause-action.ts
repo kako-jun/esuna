@@ -46,11 +46,14 @@ export function performPauseToggle(
     const resumedSpeech = speech.isPaused() ? speech.resume() : false
     const resumedExtra = options.extraPaused?.() ?? false
     // おやすみタイマーの連動: 再開したらカウントも残り時間から再開する(#104 段階 2b)。
-    // 再開するものが何も無いときは、止まったままにする
-    if (!resumedExtra && resumedSpeech) getSleepTimer().setPaused(false)
+    // 実際に再開したものが 1 つでもあればカウントも再開し、何も再開しなかったときだけ
+    // 止まったままにする。読み上げが再開したなら、画面の再生の再開が失敗しても
+    // カウントは再開する(読み上げだけ止まらず続くのに期限が来ない、を防ぐ)
+    if (resumedSpeech) getSleepTimer().setPaused(false)
     if (resumedExtra) {
       const result = options.resumeExtra?.()
-      // 画面の再生の再開が成功してはじめて、カウントも再開する(失敗したら止めたまま)
+      // 画面の再生の再開が成功したら、カウントも再開する(読み上げも画面も再開して
+      // いないときは止めたまま)
       if (result && typeof (result as Promise<unknown>).then === 'function') {
         void (result as Promise<void | boolean>).then(
           (ok) => { if (ok !== false) getSleepTimer().setPaused(false) },
