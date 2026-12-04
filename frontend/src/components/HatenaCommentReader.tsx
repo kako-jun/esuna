@@ -167,6 +167,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
             : 'コメントなし',
         // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131)
         spokenLabel: 'コメントの案内',
+        guideLabel: 'いまのコメント',
         action: speakCommentInfo,
       },
       { ...wrappedLabel('コメント|を|再取得'), action: reload },

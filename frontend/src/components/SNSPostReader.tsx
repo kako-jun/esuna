@@ -122,6 +122,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
             : '投稿なし',
         // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131 と同じ流儀)
         spokenLabel: '投稿の案内',
+        guideLabel: 'いまの投稿',
         action: speakPostInfo,
       },
       {

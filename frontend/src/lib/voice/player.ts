@@ -4,7 +4,17 @@
 // - 合成や再生に失敗したら、失敗した文と残りを onFailure に渡す(標準の声で続けるのは呼び出し側)
 // DOM・ONNX には触れない。合成と音の出力は deps から受け取る(単体テストでは偽物を渡す)。
 import { SYNTH_PARAMS } from './manifest.ts'
+import { shareInFlight } from './synth-cache.ts'
 import { applyEnglishReadings } from './english-readings.ts'
+
+/**
+ * 合成待ちが長いと伝えるまでの時間(ms)。#130 で 1500 → 2500 に延ばした(緩和策 B)。
+ * 固定文は事前合成で待ち自体がほぼ消えるが、未合成の固定文・動的本文の初回では、
+ * しきい値をわずかに超えただけで案内の頭が本文と重なる境界レースが残るため、
+ * 案内を遅らせて発生頻度を下げる。本当に遅い合成では案内が遅れる代わりに、
+ * 事前合成(本命)と併用することで案内自体の出番を減らす
+ */
+export const DEFAULT_SLOW_MS = 2500
 
 export interface SynthesizedAudio {
   samples: Float32Array
@@ -46,6 +56,17 @@ export interface PlayerDeps {
     isStale: () => boolean,
   ): Promise<SynthesizedAudio>
   getContext(): AudioContextLike
+  /**
+   * 合成済みキャッシュ(#130)を引く。ヒットしたら合成せず即その音声を返す。
+   * 失敗はミスとして扱う(従来どおりその場合成に落ちる)
+   */
+  cachedAudio?: (text: string, params: { lengthScale: number }) => Promise<SynthesizedAudio | null>
+  /** その場合成が終わった固定文を、合成済みキャッシュへ書く(「使えば貯まる」) */
+  storeAudio?: (text: string, params: { lengthScale: number }, audio: SynthesizedAudio) => void
+  /** 事前合成スケジューラと共有する、合成中の Promise の置き場(二重合成を防ぐ) */
+  inFlight?: Map<string, Promise<SynthesizedAudio>>
+  /** in-flight 共有のキー(cachedAudio / storeAudio と同じキー体系) */
+  inFlightKey?: (text: string, params: { lengthScale: number }) => string
   /** 合成待ちが長いとき(音がまだ出ないとき)に呼ぶ。出力が始まったら onAudioStart が呼ばれる */
   onSlow?: () => void
   onAudioStart?: () => void
@@ -62,6 +83,8 @@ export interface PlayOptions {
   /** 話速の倍率(1 が既定)。lengthScale を割って反映する */
   rate: number
   volume: number
+  /** 固定文(メニュー・案内など、文面が決まっている文)か。事前合成・キャッシュ保存の対象にする */
+  fixed?: boolean
 }
 
 /** この文の前の区切り。none=同じ文の続き(読点などで分けた片)で間なし / sentence=文のあいだ / paragraph=段落の区切り */
@@ -71,6 +94,8 @@ interface Segment {
   text: string
   breakBefore: BreakBefore
   options: PlayOptions
+  /** 固定文か(options から引き継ぐ)。キャッシュ保存の対象判定に使う */
+  fixed?: boolean
   audio?: Promise<SynthesizedAudio>
   /** この文の合成にかかった時間(ms)。完了後に入る */
   synthMs?: number
@@ -239,7 +264,7 @@ export class BuiltinPlayer {
       // texts の境目(別々の speak)の先頭の文も 'sentence' なので、文のあいだと同じ間が入る。
       // 読み上げの最初の文の前は、前の音がない(prevEnd が null)ので入らない(メニューの 1 項目 1 文を遅らせない)
       for (const piece of splitForSynthesisWithBreaks(text)) {
-        segments.push({ text: piece.text, breakBefore: piece.breakBefore, options })
+        segments.push({ text: piece.text, breakBefore: piece.breakBefore, options, fixed: options.fixed })
       }
     }
     if (segments.length === 0) return
@@ -296,30 +321,68 @@ export class BuiltinPlayer {
     finish?.()
   }
 
+  /**
+   * 1 文の音声を用意する。順番は (#130):
+   * 1. 合成済みキャッシュにあれば、合成せず即返す(待ち案内は出ない)
+   * 2. 同じ文が合成中(事前合成スケジューラを含む)なら、その Promise を共有する
+   * 3. 無ければ従来どおりその場合成する。固定文なら、終わったらキャッシュへ書く
+   */
   private ensureAudio(segment: Segment, generation: number): Promise<SynthesizedAudio> {
     if (!segment.audio) {
       const { lengthScale } = playbackParams(segment.options)
       const started = Date.now()
-      // 英単語の読み割り当て(#81)は合成に渡す文面だけに適用する。segment.text は原文のまま
-      // 残し、合成に失敗して標準の声へ渡す文(onFailure)や表示には影響させない
-      const synthText = applyEnglishReadings(segment.text)
-      const promise = this.deps.synthesize(synthText, { lengthScale }, () => generation !== this.generation)
+      const promise = this.resolveAudio(segment, lengthScale, generation)
       promise.then(
-        () => {
+        (result) => {
           segment.synthMs = Date.now() - started
           // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)。
-          // 見積もり側(estimateSynthMs)は原文 segment.text の長さを掛けるので、記録側も
-          // 置換後の synthText ではなく原文の長さで割って基準をそろえる(#81 レビュー)
-          this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
-          if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+          // キャッシュヒットの時間は合成時間ではないので記録しない(見積もりが速い側に
+          // 歪んで、次の文の先読みが遅れて途切れる。#130 レビュー N1)
+          // 記録は原文 segment.text の長さで割る(見積もり側 estimateSynthMs も原文の長さを
+          // 掛けるので、読み替え後の文面で割ると基準がずれる。#81 レビュー)
+          if (!result.fromCache) {
+            this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
+            if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+          }
         },
         () => {},
       )
       // 世代が替わって捨てた要求の失敗が、未処理の拒否にならないようにする
       promise.catch(() => {})
-      segment.audio = promise
+      const audioPromise = promise.then((result) => result.audio)
+      audioPromise.catch(() => {})
+      segment.audio = audioPromise
     }
     return segment.audio
+  }
+
+  private async resolveAudio(
+    segment: Segment,
+    lengthScale: number,
+    generation: number,
+  ): Promise<{ audio: SynthesizedAudio; fromCache: boolean }> {
+    if (this.deps.cachedAudio) {
+      const cached = await this.deps.cachedAudio(segment.text, { lengthScale }).catch(() => null)
+      if (cached) return { audio: cached, fromCache: true }
+      // キャッシュ確認のあいだに世代が替わっていたら、合成は始めない(合成側の isStale でも捨てる)
+      if (generation !== this.generation) throw new StaleError()
+    }
+    // 英単語の読み割り当て(#81)は合成に渡す文面だけに適用する。segment.text は原文のまま
+    // 残し、キャッシュのキー・合成に失敗して標準の声へ渡す文(onFailure)・表示には影響させない
+    const synthesize = () =>
+      this.deps.synthesize(applyEnglishReadings(segment.text), { lengthScale }, () => generation !== this.generation)
+    const audio =
+      this.deps.inFlight && this.deps.inFlightKey
+        ? await shareInFlight(this.deps.inFlight, this.deps.inFlightKey(segment.text, { lengthScale }), synthesize)
+        : await synthesize()
+    if (segment.fixed && this.deps.storeAudio) {
+      try {
+        this.deps.storeAudio(segment.text, { lengthScale }, audio)
+      } catch {
+        // キャッシュへ書けなくても再生は続ける
+      }
+    }
+    return { audio, fromCache: false }
   }
 
   private async run(generation: number): Promise<void> {
@@ -337,7 +400,7 @@ export class BuiltinPlayer {
               slowCalled = true
               this.deps.onSlow?.()
             }
-          }, this.deps.slowMs ?? 1500)
+          }, this.deps.slowMs ?? DEFAULT_SLOW_MS)
         }
         let audio: SynthesizedAudio
         try {

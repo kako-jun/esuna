@@ -126,6 +126,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           : store.getCurrentEntry()
             ? centerTitle(store.getCurrentEntry()!.title, store.state.currentEntryIndex)
             : '記事なし',
+        guideLabel: 'いまの記事の題名',
         action: openComments,
       },
       { label: '', action: () => {} },

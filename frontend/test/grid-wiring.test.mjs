@@ -226,6 +226,29 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     }
   });
 
+  test('GW-7 [#130 レビュー SHOULD-1]: 作品一覧・番組一覧の 6 番 (お気に入り切替) は dynamic で、状態で変わるラベルを固定文にしない', () => {
+    // 6 番のラベルは isFavoriteNow() で「お気に入りから外す / お気に入りに追加」に切り替わる。
+    // dynamic が無いと、切り替わった側の文が画面案内に埋まり、固定文として登録・事前合成されてしまう
+    for (const name of ['components/NovelList.tsx', 'components/PodcastList.tsx']) {
+      const f = files.find((x) => x.name === name);
+      assert.ok(f, `${name} が無い`);
+      const sf = ts.createSourceFile(name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      let found = null;
+      const visit = (node) => {
+        if (ts.isArrayLiteralExpression(node)) {
+          const texts = node.elements.map((e) => e.getText(sf));
+          if (texts.includes('sleepTimer.action()')) found = texts;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      assert.ok(found, `${name}: actions 配列が無い`);
+      assert.equal(found.length, 9, `${name}: actions は 9 マス`);
+      assert.ok(found[5].includes('isFavoriteNow()'), `${name}: 6 番はお気に入り切替のマス`);
+      assert.ok(found[5].includes('dynamic: true'), `${name}: 6 番のお気に入り切替に dynamic: true が無い`);
+    }
+  });
+
   test('GW-5: registerGlobalStop は Podcast・ラジオ・音声メモ・おまかせの再生画面だけ', () => {
     const expected = [
       'components/AutoplayPlayer.tsx',
@@ -254,6 +277,243 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     const unfreezeIdx = nav.indexOf('getSleepTimer().setPaused(false)');
     assert.ok(unfreezeIdx !== -1, 'App: navigateTo がおやすみタイマーの凍結を解いていない');
     assert.ok(unfreezeIdx < nav.indexOf('setCurrentPage(page)'), 'App: 凍結解除は画面遷移の前に行う');
+  });
+
+  test('GW-8 [#130 レビュー SHOULD-2 の (b)]: 全画面の中央 (5 番) は、案内での静的な名指し (guideLabel) を持つ', () => {
+    // 中央の生ラベルはタイトル・次の値などの動的な文なので画面案内には入れず、
+    // 静的な役割名 (guideLabel) で名指しする。付け忘れると案内が「5 は状態で変わります。」に
+    // 倒れて中身が伝わらなくなるので、createGuideAction で終わる全ての actions 配列を固定する
+    let checked = 0;
+    for (const f of files) {
+      if (!f.source.includes('createGuideAction(')) continue;
+      const sf = ts.createSourceFile(f.name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const visit = (node) => {
+        if (ts.isArrayLiteralExpression(node)) {
+          const texts = node.elements.map((e) => e.getText(sf));
+          if (texts.length > 0 && texts[texts.length - 1].startsWith('createGuideAction(')) {
+            checked++;
+            const spread = texts.find((t) => t.startsWith('...'));
+            if (spread) {
+              // 速度設定のプリセット列のようにマスを展開で作る画面は、展開側で名指しを持つ
+              assert.ok(spread.includes('guideLabel:'), `${f.name}: 展開で作るマスに guideLabel が無い`);
+            } else if (texts.length === 9) {
+              const centre = texts[4];
+              if (centre.includes('centerCell()')) {
+                // 中央を関数で作る画面は、下の centerCell 側の検査で固定する
+              } else if (!/label:\s*''/.test(centre)) {
+                assert.ok(centre.includes('guideLabel:'), `${f.name}: 中央 (5 番) に guideLabel が無い`);
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    assert.ok(checked >= 27, `案内を持つ actions 配列が 27 本以上あるはず (実際: ${checked})`);
+
+    // 中央を centerCell() で作る 4 画面は、返す 3 つの状態 (取得中・失敗・通常) すべてに名指しを付ける
+    for (const name of ['components/NovelReader.tsx', 'components/PodcastPlayer.tsx', 'components/RSSArticleReader.tsx', 'components/RadioPlayer.tsx']) {
+      const src = byName(name).source;
+      const start = src.indexOf('const centerCell');
+      assert.ok(start !== -1, `${name}: centerCell が無い`);
+      const body = src.slice(start, src.indexOf('const actions', start));
+      const count = (body.match(/guideLabel:/g) || []).length;
+      assert.ok(count >= 3, `${name}: centerCell の全ての返り値に guideLabel が必要 (実際: ${count})`);
+    }
+  });
+
+  test('GW-8b [#130 レビュー N-2]: guideLabel の値は静的と証明できる文字列だけ', () => {
+    // guideLabel は画面案内文に埋まり、案内文は固定文として事前合成される。動的な題名を
+    // 埋め込めると前提が崩れるため、GW-8 (存在の固定) に加えて値の形そのものも固定する。
+    // 許可するのは (1) 文字列リテラル、(2) 埋め込みが静的と証明できる識別子だけのテンプレート式。
+    // 「静的と証明できる」のは、モジュール直下の const リテラルと、const リテラル配列
+    // (import 先の const 配列を含む) への .map のコールバックで分割代入された要素プロパティだけ。
+    // 実例は速度プリセットの `${rate}倍速` (rate は SPEED_PRESETS の要素のリテラル値)。
+    const isLiteral = (n) =>
+      ts.isStringLiteral(n) ||
+      ts.isNumericLiteral(n) ||
+      ts.isNoSubstitutionTemplateLiteral(n) ||
+      (ts.isPrefixUnaryExpression(n) && ts.isNumericLiteral(n.operand));
+    const unwrap = (n) =>
+      ts.isAsExpression(n) || ts.isSatisfiesExpression(n) ? unwrap(n.expression) : n;
+
+    // ファイル直下の const 束縛から、静的と証明できる名前を集める
+    // (consts: リテラルで束縛された名前、arrays: 配列名 → 全要素にリテラル値で存在するプロパティ名)
+    const collectStatics = (sf) => {
+      const consts = new Set();
+      const arrays = new Map();
+      for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        if ((stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+          const init = unwrap(decl.initializer);
+          if (isLiteral(init)) consts.add(decl.name.text);
+          if (ts.isArrayLiteralExpression(init) && init.elements.length > 0) {
+            if (init.elements.every((e) => isLiteral(unwrap(e)))) {
+              arrays.set(decl.name.text, new Set());
+            } else if (init.elements.every((e) => ts.isObjectLiteralExpression(unwrap(e)))) {
+              let props = null;
+              for (const el of init.elements) {
+                const here = new Set();
+                for (const p of unwrap(el).properties) {
+                  if (ts.isPropertyAssignment(p) && isLiteral(unwrap(p.initializer))) {
+                    here.add((ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : '');
+                  }
+                }
+                props = props === null ? here : new Set([...props].filter((x) => here.has(x)));
+              }
+              arrays.set(decl.name.text, props ?? new Set());
+            }
+          }
+        }
+      }
+      return { consts, arrays };
+    };
+
+    // 相対 import 先のモジュールの静的束縛を読む (読めなければ静的とは証明できない)
+    const moduleStatics = (importerPath, spec) => {
+      const base = path.resolve(path.dirname(importerPath), spec);
+      for (const cand of [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')]) {
+        if (!fs.existsSync(cand)) continue;
+        const msf = ts.createSourceFile(
+          cand,
+          fs.readFileSync(cand, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          cand.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        );
+        return collectStatics(msf);
+      }
+      return { consts: new Set(), arrays: new Map() };
+    };
+
+    let checked = 0;
+    for (const f of files) {
+      const filePath = path.join(SRC.pathname, f.name);
+      const sf = ts.createSourceFile(f.name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const own = collectStatics(sf);
+      // import した名前が、import 先の静的な const / const 配列かどうか
+      const imported = new Map();
+      const visitImports = (node) => {
+        if (
+          ts.isImportDeclaration(node) &&
+          ts.isStringLiteral(node.moduleSpecifier) &&
+          node.moduleSpecifier.text.startsWith('.') &&
+          node.importClause?.namedBindings &&
+          ts.isNamedImports(node.importClause.namedBindings)
+        ) {
+          const mod = moduleStatics(filePath, node.moduleSpecifier.text);
+          for (const el of node.importClause.namedBindings.elements) {
+            const orig = (el.propertyName ?? el.name).text;
+            if (mod.consts.has(orig)) imported.set(el.name.text, { kind: 'const' });
+            if (mod.arrays.has(orig)) imported.set(el.name.text, { kind: 'array', props: mod.arrays.get(orig) });
+          }
+        }
+        ts.forEachChild(node, visitImports);
+      };
+      visitImports(sf);
+
+      const arrayProps = (name) =>
+        own.arrays.get(name) ?? (imported.get(name)?.kind === 'array' ? imported.get(name).props : undefined);
+      // テンプレート式の埋め込み識別子が静的と証明できるか
+      const isStaticIdent = (ident) => {
+        const name = ident.text;
+        if (own.consts.has(name) || imported.get(name)?.kind === 'const') return true;
+        // 束縛している関数のパラメータが、静的な const 配列への .map の分割代入か
+        let n = ident.parent;
+        while (n && n !== sf) {
+          if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) {
+            for (const param of n.parameters) {
+              if (!param.name || !ts.isObjectBindingPattern(param.name)) continue;
+              const el = param.name.elements.find((e) => ts.isIdentifier(e.name) && e.name.text === name);
+              if (!el) continue;
+              const propName = (el.propertyName ?? el.name).text;
+              const call = n.parent;
+              if (
+                call &&
+                ts.isCallExpression(call) &&
+                call.arguments[0] === n &&
+                ts.isPropertyAccessExpression(call.expression) &&
+                call.expression.name.text === 'map' &&
+                ts.isIdentifier(call.expression.expression)
+              ) {
+                const props = arrayProps(call.expression.expression.text);
+                if (props && props.has(propName)) return true;
+              }
+              return false; // この関数で束縛されているが、静的な配列要素ではない
+            }
+          }
+          n = n.parent;
+        }
+        return false;
+      };
+
+      const visit = (node) => {
+        if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'guideLabel') {
+          checked++;
+          const init = node.initializer;
+          if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+            // 文字列リテラルはそのまま静的
+          } else if (ts.isIdentifier(init)) {
+            assert.ok(
+              own.consts.has(init.text) || imported.get(init.text)?.kind === 'const',
+              `${f.name}: guideLabel が静的でない識別子 (${init.text}) を指している`,
+            );
+          } else if (ts.isTemplateExpression(init)) {
+            for (const span of init.templateSpans) {
+              assert.ok(
+                ts.isIdentifier(span.expression) && isStaticIdent(span.expression),
+                `${f.name}: guideLabel の埋め込み \${${span.expression.getText(sf)}} は静的と証明できない`,
+              );
+            }
+          } else {
+            assert.fail(`${f.name}: guideLabel の値が静的な文字列でない (${init.getText(sf)})`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    assert.ok(checked >= 30, `guideLabel の検査対象が 30 件以上あるはず (実際: ${checked})`);
+  });
+
+  test('GW-8c [#130 レビュー N-1 続き]: centerCell の guideLabel は状態ごとに中央に出るものと一致する', () => {
+    // 取得中・失敗の中央に出るのは記事・エピソード・区切りそのものではなく、開いている
+    // フィード・番組・作品の名前なので、通常時の名指しを流用すると案内が実態とずれる。
+    // 状態ごとの対応をここで固定する (RadioPlayer は全状態で局名が出るため対象外)。
+    const centreBody = (name) => {
+      const src = byName(name).source;
+      const start = src.indexOf('const centerCell');
+      assert.ok(start !== -1, `${name}: centerCell が無い`);
+      return src.slice(start, src.indexOf('const actions', start));
+    };
+    // 状態のラベル (取得中… / 取得失敗) の直後にある guideLabel を取り出す
+    const labelForState = (body, marker) => {
+      const at = body.indexOf(marker);
+      assert.ok(at !== -1, `状態ラベル ${marker} が無い`);
+      const m = body.slice(at).match(/guideLabel: '([^']+)'/);
+      assert.ok(m, `${marker} の返り値に guideLabel が無い`);
+      return m[1];
+    };
+    // 通常時の返り値は centerCell の最後の guideLabel
+    const loadedLabel = (body) => {
+      const all = [...body.matchAll(/guideLabel: '([^']+)'/g)].map((m) => m[1]);
+      assert.ok(all.length >= 3, `guideLabel が 3 つ以上あるはず (実際: ${all.length})`);
+      return all[all.length - 1];
+    };
+    const expected = [
+      ['components/NovelReader.tsx', 'いまの作品の題名', 'いまの区切りの題名'],
+      ['components/PodcastPlayer.tsx', 'いまの番組の題名', 'いまのエピソードの題名'],
+      ['components/RSSArticleReader.tsx', 'いまのフィードの名前', 'いまの記事の題名'],
+    ];
+    for (const [name, pending, loaded] of expected) {
+      const body = centreBody(name);
+      assert.equal(labelForState(body, '取得中'), pending, `${name}: 取得中の guideLabel`);
+      assert.equal(labelForState(body, '取得失敗'), pending, `${name}: 取得失敗の guideLabel`);
+      assert.equal(loadedLabel(body), loaded, `${name}: 通常時の guideLabel`);
+    }
   });
 });
 

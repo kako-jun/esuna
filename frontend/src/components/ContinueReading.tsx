@@ -54,6 +54,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
         label: progressList()[currentIndex()]
           ? `${progressList()[currentIndex()]!.title}`
           : '進捗なし',
+        guideLabel: 'いまの項目の題名',
         action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の前回の続きから開きます`); props.onSelectProgress(p); },
       },
       // 6 番は空き。進捗の削除は #113 で介助者メニューの「データ」タブへ移した。詰めない

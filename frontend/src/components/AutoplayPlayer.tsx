@@ -618,6 +618,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           { label: '', action: () => {} },
           {
             label: 'プレイリストが空です',
+            guideLabel: 'プレイリストが空です',
             action: () => props.speech.speak('おまかせモードで再生するコンテンツがありません。介助者メニューのおまかせ設定を確認してください'),
           },
           { label: '', action: () => {} },
@@ -637,6 +638,8 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           {
             // 5 番は 8 番と同じ一時停止の状態を共有する「一時停止 / 再生」（layout.json の割り付け）。
             // 最後まで再生し終えたあとは、最初から再生し直す
+            // 案内では状態で変わる生ラベルでなく静的な役割名で名指しする(#130 レビュー SHOULD-2 の (b))
+            guideLabel: '一時停止と再生',
             label: finished() ? '再生' : isPlaying() ? '一時停止' : '再生',
             action: () => {
               if (finished()) {

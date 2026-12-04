@@ -246,10 +246,12 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     props.speech.speak(`音量を${Math.round(newVolume * 100)}パーセントに設定しました`)
   }
 
+  // 中央(5 番)の案内での名指しは、状態(準備中・再生不可・再生状態)によらない静的な役割名で統一する
   const centerCell = (): GridAction => {
     if (isLoading()) {
       return {
         label: `準備中…\n${props.station.name}`,
+        guideLabel: '局の名前と再生状態',
         action: () =>
           props.speech.speak(
             `${props.station.name} のストリーミングを準備しています。ブラウザや局の都合で失敗する場合があります。しばらく待っても始まらない場合は、1番で戻って別の局を試してください。`,
@@ -259,6 +261,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     if (error()) {
       return {
         label: `再生不可\n${props.station.name}`,
+        guideLabel: '局の名前と再生状態',
         action: () =>
           props.speech.speak(
             `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。「radiko」と書かれた局はまだ未対応です。`,
@@ -268,6 +271,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     // 5 番は再生 / 一時停止。中央のラベルは局名と再生状態 (#104 段階 3)
     return {
       label: `${props.station.name}\n${isPlaying() ? '再生中' : '一時停止中'}`,
+      guideLabel: '局の名前と再生状態',
       action: togglePlay,
     }
   }

@@ -1,8 +1,12 @@
 // ダウンロードした声(piper-plus + つくよみちゃん)の制御。有効化・ダウンロード・エンジンの読み込み・更新・削除と、状態の通知。
 // 重いエンジン(engine-client.ts と Worker)は、有効にして端末内の資産がそろってから動的に import する。
 import { loadSettings, updateSetting } from '../storage.ts'
-import { BuiltinPlayer } from './player.ts'
+import { BuiltinPlayer, playbackParams, splitForSynthesis } from './player.ts'
 import type { AudioContextLike, SynthesizedAudio } from './player.ts'
+import { FixedTextRegistry } from './fixed-texts.ts'
+import { PresynthScheduler } from './presynth.ts'
+import { SynthCache, synthKeyString } from './synth-cache.ts'
+import type { SynthKeyParts } from './synth-cache.ts'
 import { VOICE_MANIFEST, assetUrl, assetsFor, findVoice, resolveBaseUrl, totalBytes } from './manifest.ts'
 import type { VoiceAsset } from './manifest.ts'
 import { deleteAll, install, readAssets, resolveUsable, sha256Hex, storedBytes } from './voice-store.ts'
@@ -96,18 +100,126 @@ export class BuiltinVoice {
 
   readonly player: BuiltinPlayer
 
+  /** 固定文のレジストリ(#130)。観測した固定文と画面のラベルから事前合成の対象を集める */
+  readonly fixedTexts = new FixedTextRegistry()
+  /** 固定文の事前合成スケジューラ(#130) */
+  readonly presynth: PresynthScheduler
+  /** 再生側とスケジューラで共有する、合成中の Promise の置き場 */
+  private readonly inFlight = new Map<string, Promise<SynthesizedAudio>>()
+  /** 合成済みキャッシュ。初回利用時に env から作る(作れなければ null のまま=キャッシュなしで動く) */
+  private synthCache: SynthCache | null = null
+  private synthCacheTried = false
+  /** いま読み込んでいるモデルの path(バージョンを含む)。キャッシュキーの一部 */
+  private modelPath: string | null = null
+
   private readonly env: VoiceEnv
 
   constructor(env: VoiceEnv) {
     this.env = env
     this.player = new BuiltinPlayer({
       synthesize: (text, params, isStale): Promise<SynthesizedAudio> => {
+        // 本物の読み上げ要求が来たら、事前合成はキューを捨てて譲る(#130)
+        this.presynth?.notifyUserRequest()
         const engine = this.engine
         if (!engine) return Promise.reject(new Error('ダウンロードした声が準備できていません'))
         return engine.synthesize(text, params, isStale)
       },
       getContext: () => this.env.getContext(),
+      cachedAudio: async (text, params) => {
+        const parts = this.synthKeyParts(text, params.lengthScale)
+        if (!parts) return null
+        const cache = this.getSynthCache()
+        if (!cache) return null
+        return cache.get(parts)
+      },
+      storeAudio: (text, params, audio) => {
+        const parts = this.synthKeyParts(text, params.lengthScale)
+        const cache = this.getSynthCache()
+        if (!parts || !cache) return
+        void cache.put(parts, audio).catch(() => {})
+      },
+      inFlight: this.inFlight,
+      inFlightKey: (text, params) =>
+        synthKeyString({
+          voiceId: this.voiceId ?? '',
+          modelPath: this.modelPath ?? '',
+          lengthScale: params.lengthScale,
+          text,
+        }),
     })
+    this.presynth = new PresynthScheduler({
+      plan: () => this.fixedTexts.plan().map((item) => item.text),
+      segmentsOf: (text) => splitForSynthesis(text),
+      // lengthScale はスケジューラが 1 件ごとに捕まえて渡してくる値を使う。
+      // ここで現在値を取り直すと、合成の途中で話速が変わったときに、旧い速度で合成した
+      // 音声が新しい速度のキーで保存されてしまう(再生側が player.ts で捕まえた値を
+      // storeAudio へ渡すのと同じ扱い。#130 レビュー M2)
+      lengthScale: () => this.currentLengthScale(),
+      cacheGet: async (segment, lengthScale) => {
+        const parts = this.synthKeyParts(segment, lengthScale)
+        const cache = this.getSynthCache()
+        if (!parts || !cache) return null
+        return cache.get(parts)
+      },
+      cachePut: async (segment, audio, lengthScale) => {
+        const parts = this.synthKeyParts(segment, lengthScale)
+        const cache = this.getSynthCache()
+        if (!parts || !cache) return
+        await cache.put(parts, audio)
+      },
+      synthesize: (segment, lengthScale) => {
+        const engine = this.engine
+        if (!engine) return Promise.reject(new Error('ダウンロードした声が準備できていません'))
+        return engine.synthesize(segment, { lengthScale }, () => false)
+      },
+      isReady: () => this.state.kind === 'ready' && this.engine !== null,
+      isBusy: () => this.player.isActive(),
+      keyOf: (segment, lengthScale) =>
+        synthKeyString({
+          voiceId: this.voiceId ?? '',
+          modelPath: this.modelPath ?? '',
+          lengthScale,
+          text: segment,
+        }),
+      inFlight: this.inFlight,
+    })
+  }
+
+  /** キャッシュキーの部品。声とモデルが決まっていない間は null(キャッシュを使わない) */
+  private synthKeyParts(text: string, lengthScale: number): SynthKeyParts | null {
+    if (!this.voiceId || !this.modelPath) return null
+    return { voiceId: this.voiceId, modelPath: this.modelPath, lengthScale, text }
+  }
+
+  private getSynthCache(): SynthCache | null {
+    if (!this.synthCacheTried) {
+      this.synthCacheTried = true
+      try {
+        const deps = this.env.storeDeps()
+        this.synthCache = new SynthCache({ caches: deps.caches, sha256: deps.sha256 })
+      } catch {
+        this.synthCache = null
+      }
+    }
+    return this.synthCache
+  }
+
+  /** いまの設定の話速から、事前合成に使う lengthScale を決める(再生側の playbackParams と同じ計算) */
+  private currentLengthScale(): number {
+    const rate = loadSettings().speech.rate
+    return playbackParams({ rate }).lengthScale
+  }
+
+  /** 固定文として読み上げられた文を観測し、事前合成の対象に加える(#130) */
+  observeFixedText(text: string): void {
+    this.fixedTexts.observe(text)
+    this.presynth.kick()
+  }
+
+  /** 画面の固定文(ラベル・画面案内)を登録し、その画面を現在の画面にする(#130) */
+  registerFixedScreen(screenId: string, texts: string[]): void {
+    this.fixedTexts.registerScreen(screenId, texts)
+    this.presynth.kick()
   }
 
   getState(): VoiceState {
@@ -126,6 +238,9 @@ export class BuiltinVoice {
   private setState(next: VoiceState, silent = false): void {
     const prev = this.state
     this.state = next
+    // 準備ができたら固定文の事前合成を始め、使えなくなったら止める(#130)
+    if (next.kind === 'ready') this.presynth.start()
+    else if (next.kind === 'off' || next.kind === 'failed') this.presynth.stop()
     const message = silent ? null : announcementFor(prev, next)
     if (message) this.announce(message)
     for (const listener of this.listeners) listener(next)
@@ -314,6 +429,7 @@ export class BuiltinVoice {
       // 更新で差し替えるときは、古い声の再生を止めて入れ替える
       if (this.engine) this.disposeEngine()
       this.engine = engine
+      this.modelPath = usable.modelPath
       // 準備完了は、有効にした直後だけ声で伝える(起動のたびには伝えない)。更新があるときは、その旨を伝える
       if (!quietFail) this.retriesLeft = 1 // 再初期化(quietFail)では戻さない。再試行は 1 回だけ
       this.setState({ kind: 'ready', outdated, updating: null }, !announceReady && !outdated)

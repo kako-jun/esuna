@@ -92,6 +92,8 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     delay: 2000,
   })
 
+  // 中央(5 番)の案内での名指しは、状態ごとに、その状態で中央に出るものの静的な役割名にする
+  // (取得中・失敗はフィードの名前、通常は記事の題名。#130 レビュー N-1)
   // 5 番「記事の案内」。本文も概要も読まず、何番目かと題名だけを伝える (#104 段階 3。R の 4/5 分担)
   const speakArticleInfo = () => {
     const a = articles()[currentIndex()]
@@ -105,6 +107,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       return {
         label: `取得中…\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
         spokenLabel: '取得中の案内',
+        guideLabel: 'いまのフィードの名前',
         action: () =>
           props.speech.speak(
             `${loadingMessage(feedName() ? `${feedName()}の記事` : `${FORMAL_SERVICE_NAMES.rss}の記事`)}。外部ニュースサイトから記事一覧を取得しています。しばらく待っても進まない場合は、1番で戻って別のサイトを試してください。`,
@@ -115,6 +118,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       return {
         label: `取得失敗\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
         spokenLabel: '取得失敗の案内',
+        guideLabel: 'いまのフィードの名前',
         action: () =>
           props.speech.speak(`${error()!} 1番で戻り、別のニュースサイトを試してください。`),
       }
@@ -125,6 +129,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         : '記事なし',
       // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131 と同じ流儀)
       spokenLabel: '記事の案内',
+      guideLabel: 'いまの記事の題名',
       action: speakArticleInfo,
     }
   }
