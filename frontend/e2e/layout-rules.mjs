@@ -94,7 +94,7 @@ export const RULES = [
   {
     id: 'pause-is-8',
     since_stage: 2,
-    note: '全画面で 8 = 一時停止 / 再開(現行は「停止」)',
+    note: '全画面で 8 = 一時停止 / 再開(段階 2a で実装。規則の有効化は implemented_stage を上げる段階)',
     check: (s, t) => (t[7].includes('一時停止') ? [] : [`8 が「一時停止」でない: ${t[7]}`]),
   },
   {
