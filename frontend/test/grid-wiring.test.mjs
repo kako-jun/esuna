@@ -465,6 +465,9 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
     const hubBlock = app.slice(hubStart, app.indexOf('const toolsMenuActions'));
     assert.ok(hubBlock.includes('store.setSNSPosts([])'), 'App: SNS 切替時に投稿を空にしていない');
     assert.ok(hubBlock.includes('snsPlatform() !== platform'), 'App: SNS の空化が「サイトが変わるとき」だけになっていない');
+    // 上の 2 つだけでは「空化を if の外へ出す」再構成 (同じサイトの再選択でも空になる退行) を検出できないため、
+    // 条件と空化が 1 文になっていること (空化が条件文の本体であること) まで固定する
+    assert.ok(hubBlock.includes('if (snsPlatform() !== platform) store.setSNSPosts([])'), 'App: SNS の空化が「サイトが変わるとき」の条件の中に入っていない');
   });
 
   test('GW-8d: お気に入りと道具は 2=今の時刻 3=お気に入り 4=おまかせ 5=タイマー 6=音声メモ 7=前回の続きの一覧', () => {
