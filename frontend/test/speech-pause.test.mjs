@@ -15,6 +15,8 @@ globalThis.SpeechSynthesisUtterance = class {
 };
 
 const { SpeechManager, splitSpeechSentences } = await import('../src/lib/speech.ts');
+const { performPauseToggle, subscribeSleepTimerUnfreeze } = await import('../src/lib/pause-action.ts');
+const { getSleepTimer } = await import('../src/lib/sleep-timer.ts');
 
 function makeEnv({ builtinState = { kind: 'off' }, pauseMode = 'effective' } = {}) {
   const utterances = [];
@@ -491,5 +493,93 @@ describe('splitSpeechSentences (SS)', () => {
 
   test('SS-7: 末尾の区切りなしの断片も最後の文として残る', () => {
     assert.deepEqual(splitSpeechSentences('一。二つ目は途中'), ['一。', '二つ目は途中']);
+  });
+});
+
+describe('おやすみタイマーの凍結解除との連動 (レビュー M-1)', () => {
+  const sleep = getSleepTimer();
+  function resetSleep() {
+    sleep.setPaused(false);
+    while (sleep.getMinutes() !== 0) sleep.cycle();
+    sleep.setPaused(false);
+    assert.equal(sleep.getMinutes(), 0);
+    assert.equal(sleep.isPaused(), false);
+  }
+  // 15分に設定し、8 番の切り替えで一時停止して凍結した状態を作る。
+  // 先頭の文の onstart を進めて「読み上げ中」にしておく (performPauseToggle の
+  // 「止めるものがありません」判定は isSpeaking を見るため)
+  function pauseAndFreeze(env) {
+    resetSleep();
+    sleep.cycle(); // 15分
+    env.synth.queue[0]?.onstart?.();
+    performPauseToggle(env.manager, false, {});
+    assert.equal(env.manager.isPaused(), true, '読み上げが一時停止する');
+    assert.equal(sleep.isPaused(), true, '一時停止に合わせてカウントも凍結する');
+  }
+
+  test('SP-SL1 (a): 一時停止 (凍結) 中に割り込み speak をすると、凍結が解ける', () => {
+    const env = makeEnv();
+    const off = subscribeSleepTimerUnfreeze(env.manager, sleep);
+    try {
+      startChain(env);
+      pauseAndFreeze(env);
+      env.manager.speak('割り込みの案内です。');
+      assert.equal(env.manager.isPaused(), false, '割り込みで一時停止状態は捨てられる');
+      assert.equal(sleep.isPaused(), false, 'カウントの凍結も一緒に解ける (以前は画面遷移まで凍結したままだった)');
+      assert.notEqual(sleep.remainingMs(), null, '残り時間から数え直している');
+    } finally { off(); resetSleep(); }
+  });
+
+  test('SP-SL2 (a2): 一時停止 (凍結) 中に speakQueue を呼んでも、凍結が解ける', () => {
+    const env = makeEnv();
+    const off = subscribeSleepTimerUnfreeze(env.manager, sleep);
+    try {
+      startChain(env);
+      pauseAndFreeze(env);
+      env.manager.speakQueue(['別の文です。']);
+      assert.equal(env.manager.isPaused(), false);
+      assert.equal(sleep.isPaused(), false, 'speakQueue の割り込みでも凍結が解ける');
+    } finally { off(); resetSleep(); }
+  });
+
+  test('SP-SL3 (b): 一時停止が効かない機種で鎖が自然に終わって一時停止状態が捨てられたら、凍結が解ける', () => {
+    const env = makeEnv();
+    const off = subscribeSleepTimerUnfreeze(env.manager, sleep);
+    try {
+      startChain(env);
+      // 効かない機種の pause に差し替える (止まらず paused にもならない。SP-23 と同じ手つき)
+      env.synth.pause = function () { this.pauseCalls++; };
+      pauseAndFreeze(env);
+      // 止まらないまま最後まで読み切る → finishStandardChain が一時停止状態を捨てる
+      endCurrent(env);
+      endCurrent(env);
+      endCurrent(env);
+      assert.equal(env.manager.isPaused(), false, '鎖の自然終了で一時停止の印が消える');
+      assert.equal(sleep.isPaused(), false, 'その経路でもカウントの凍結が解ける');
+    } finally { off(); resetSleep(); }
+  });
+
+  test('SP-SL4: performPauseToggle の再開と配線が重なっても、二重解除は無害 (冪等)', () => {
+    const env = makeEnv();
+    const off = subscribeSleepTimerUnfreeze(env.manager, sleep);
+    try {
+      startChain(env);
+      pauseAndFreeze(env);
+      const before = sleep.remainingMs();
+      performPauseToggle(env.manager, true, {});
+      assert.equal(env.manager.isPaused(), false);
+      assert.equal(sleep.isPaused(), false, '再開で凍結が解ける');
+      assert.ok(sleep.remainingMs() <= before, '残り時間が増えたりしない');
+    } finally { off(); resetSleep(); }
+  });
+
+  test('SP-SL5: 配線があっても、一時停止しただけでは凍結は解けない', () => {
+    const env = makeEnv();
+    const off = subscribeSleepTimerUnfreeze(env.manager, sleep);
+    try {
+      startChain(env);
+      pauseAndFreeze(env);
+      assert.equal(sleep.isPaused(), true, 'true の通知では解けない');
+    } finally { off(); resetSleep(); }
   });
 });

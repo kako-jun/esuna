@@ -7,6 +7,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface HatenaCommentReaderProps {
   speech: SpeechManager
@@ -15,6 +16,7 @@ interface HatenaCommentReaderProps {
 
 export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
 
@@ -99,7 +101,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=何番目のコメント 8=一時停止/再開 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -140,13 +142,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         action: speakComment,
       },
       { ...wrappedLabel('コメント|を|再取得'), action: reload },
-      {
-        ...wrappedLabel('何番目の\nコメント'),
-        action: () =>
-          props.speech.speak(
-            `${store.state.hatenaComments.length}件中、${store.state.currentCommentIndex + 1}件目です`,
-          ),
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('はてなブックマークコメント一覧', props.speech, () => actionList),
     ]

@@ -7,6 +7,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface SNSPostReaderProps {
   speech: SpeechManager
@@ -15,6 +16,7 @@ interface SNSPostReaderProps {
 
 export default function SNSPostReader(props: SNSPostReaderProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
   const [platform, setPlatform] = createSignal<'mastodon' | 'bluesky'>('mastodon')
@@ -123,13 +125,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
           loadPosts()
         },
       },
-      {
-        ...wrappedLabel('何番目の\n投稿'),
-        action: () =>
-          props.speech.speak(
-            `${store.state.snsPosts.length}件中、${store.state.currentSNSPostIndex + 1}件目です`,
-          ),
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('SNS投稿一覧', props.speech, () => actionList),
     ]

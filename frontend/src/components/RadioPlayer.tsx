@@ -6,6 +6,8 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action'
+import { createSleepTimerAction } from '../lib/sleep-action'
+import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer'
 
 interface RadioPlayerProps {
   station: RadioStation
@@ -176,6 +178,8 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       audioRef.pause()
       setIsPlaying(false)
       setAudioPaused(true)
+      // おやすみタイマーのカウントも止める(8 番の連動と同じ。#104 段階 2b)
+      getSleepTimer().setPaused(true)
       props.speech.speak('一時停止しました')
     } else {
       audioRef
@@ -184,6 +188,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           setError(null)
           setIsPlaying(true)
           setAudioPaused(false)
+          getSleepTimer().setPaused(false)
           props.speech.speak('再生を再開しました')
         })
         .catch(() => {
@@ -223,6 +228,15 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
   })
+  const sleepTimer = createSleepTimerAction(props.speech)
+  // おやすみタイマーの時間が来たら、この画面の再生も止める(#104 段階 2b。lib/sleep-timer.ts)
+  onCleanup(
+    registerGlobalStop(() => {
+      audioRef?.pause()
+      setIsPlaying(false)
+      setAudioPaused(false)
+    }),
+  )
 
   const changeVolume = (newVolume: number) => {
     setVolume(newVolume)
@@ -291,7 +305,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       },
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: togglePlay },
-      { label: '', action: () => {} },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('ラジオ再生画面', props.speech, () => actionList),
     ]

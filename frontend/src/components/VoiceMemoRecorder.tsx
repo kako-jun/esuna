@@ -6,6 +6,7 @@ import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlo
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 import { createPauseResumeAction } from '../lib/pause-action';
+import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer';
 
 interface VoiceMemoRecorderProps {
   speech: SpeechManager;
@@ -204,10 +205,13 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     resumeMessage: '再開しました',
   });
 
+  // おやすみタイマーの時間が来たら、メモの再生も止める(録音は止めない。#104 段階 2b)
+  onCleanup(registerGlobalStop(() => { audioRef?.pause(); setIsPlaying(false); setMemoPaused(false); }));
+
   const playMemo = () => {
     const memo = memos()[currentIndex()];
     if (!memo) { props.speech.speak('再生するメモがありません'); return; }
-    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); props.speech.speak('再生を一時停止しました'); return; }
+    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); getSleepTimer().setPaused(true); props.speech.speak('再生を一時停止しました'); return; }
     // 5 番と 8 番は一時停止の状態を共有する: 一時停止中なら新しい URL を作り直さず、止めた位置から再開する。
     // play() の Promise は捨てず、成功で状態を進め、失敗は案内する (resumeExtra と同じ形。#104 レビュー S-1)
     if (memoPaused() && audioRef) {
@@ -216,6 +220,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         .then(() => {
           setIsPlaying(true);
           setMemoPaused(false);
+          getSleepTimer().setPaused(false);
           props.speech.speak('再生を再開しました');
         })
         .catch(() => {
@@ -237,6 +242,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         .then(() => {
           setIsPlaying(true);
           setMemoPaused(false);
+          getSleepTimer().setPaused(false);
           props.speech.speak('再生を開始します');
         })
         .catch(() => {

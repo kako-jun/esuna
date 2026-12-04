@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js'
 import type { GridAction } from '../components/GridSystem'
 import type { SpeechManager } from './speech'
+import { getSleepTimer, type SleepTimer } from './sleep-timer.ts'
 
 /**
  * 8 番「一時停止 / 再開」の共通部品(#104 段階 2a)。
@@ -8,7 +9,9 @@ import type { SpeechManager } from './speech'
  * 再生画面(Podcast・ラジオ・音声メモ・おまかせ)では、その画面の再生も一緒に止める/動かすための
  * フックを渡す。5 番・6 番(再生 / 一時停止)と 8 番は同じ一時停止の状態を共有するので、
  * そちらで止めた/動かしたときも extraPaused でラベルの向きがそろうようにする。
- * タイマー画面の 8 番で全タイマーを止める例外は段階 2b で、ここでは扱わない。
+ * タイマー画面の 8 番で全タイマーを止める例外は段階 2b で TimerManager 側に実装した(ここでは扱わない)。
+ * おやすみタイマーのカウントは、一時停止に成功したら止め、再開したら残り時間から再開する
+ * (lib/sleep-timer.ts の setPaused。grid-layout.md「8 の意味」のおやすみタイマーの行)
  */
 export interface PauseResumeOptions {
   /** その画面の音声などが、いま動いているか */
@@ -42,8 +45,23 @@ export function performPauseToggle(
   if (isPaused) {
     const resumedSpeech = speech.isPaused() ? speech.resume() : false
     const resumedExtra = options.extraPaused?.() ?? false
+    // おやすみタイマーの連動: 再開したらカウントも残り時間から再開する(#104 段階 2b)。
+    // 実際に再開したものが 1 つでもあればカウントも再開し、何も再開しなかったときだけ
+    // 止まったままにする。読み上げが再開したなら、画面の再生の再開が失敗しても
+    // カウントは再開する(読み上げだけ止まらず続くのに期限が来ない、を防ぐ)
+    if (resumedSpeech) getSleepTimer().setPaused(false)
     if (resumedExtra) {
       const result = options.resumeExtra?.()
+      // 画面の再生の再開が成功したら、カウントも再開する(読み上げも画面も再開して
+      // いないときは止めたまま)
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        void (result as Promise<void | boolean>).then(
+          (ok) => { if (ok !== false) getSleepTimer().setPaused(false) },
+          () => { /* 再開に失敗したのでカウントは止めたまま */ },
+        )
+      } else if (result !== false) {
+        getSleepTimer().setPaused(false)
+      }
       // 再開の案内は、実際に再開したものがあるときだけ言う。読み上げが再開されたときは
       // その音自体が伝わるので、画面の再生だけが再開されたときだけ案内する。
       // 何も再開していないのに案内だけが出るのは誤り(DT3-7 の疑いを修正。#104)。
@@ -70,7 +88,30 @@ export function performPauseToggle(
   // pauseExtra が失敗を返したら、一時停止の成功として扱わない (成功の案内を出さない。S-6)
   const extraFailed = extraActive ? options.pauseExtra?.() === false : false
   const pausedSpeech = speech.pause()
+  // おやすみタイマーの連動: 何かを一時停止できたら、カウントも止める(#104 段階 2b)
+  if (pausedSpeech || (extraActive && !extraFailed)) getSleepTimer().setPaused(true)
   if (!pausedSpeech && !extraFailed && options.pauseMessage) speech.speak(options.pauseMessage)
+}
+
+/**
+ * おやすみタイマーの凍結を、読み上げの一時停止状態が捨てられたときに解く配線(#104 段階 2b レビュー M-1)。
+ * performPauseToggle の再開だけが凍結解除の入り口だと、割り込みの speak() / speakQueue()、
+ * stop()、一時停止が効かない機種での鎖の自然終了 (finishStandardChain) が一時停止状態を
+ * 捨てたときに、読み上げは再び流れるのにカウントだけ凍結したまま残る (解除は画面遷移しか無かった)。
+ * SpeechManager.clearPauseState は全経路で setPaused(false) を通し、購読者へ false を通知する
+ * (変化が無いときは通知しない) ので、その通知を受けて凍結を解けば全経路を 1 本で覆える。
+ * performPauseToggle の再開でも同じ通知が来るが、SleepTimer.setPaused(false) は冪等なので二重解除は無害。
+ * 逆に一時停止したとき (true の通知) は凍結しない: 凍結は performPauseToggle / 再生画面の
+ * 一時停止成功時だけが行う (画面の再生だけを止めた場合も含めるため)。
+ * 戻り値で解除する。App が起動時に 1 回配線する
+ */
+export function subscribeSleepTimerUnfreeze(
+  speech: SpeechManager,
+  sleep: SleepTimer = getSleepTimer(),
+): () => void {
+  return speech.subscribePaused((paused) => {
+    if (!paused) sleep.setPaused(false)
+  })
 }
 
 export function createPauseResumeAction(speech: SpeechManager, options: PauseResumeOptions = {}) {

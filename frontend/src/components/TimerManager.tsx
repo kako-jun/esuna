@@ -1,9 +1,9 @@
 import { createSignal, onMount, onCleanup } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { getAllTimers, createTimer, startTimer, pauseTimer, deleteTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
+import { isTimerGroupPaused, removeFromTimerGroup, toggleAllTimers as toggleTimerGroup } from '../lib/timer-group';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
-import { createPauseResumeAction } from '../lib/pause-action';
 
 interface TimerManagerProps {
   speech: SpeechManager;
@@ -22,7 +22,23 @@ const PRESET_TIMERS = [
 ];
 
 export default function TimerManager(props: TimerManagerProps) {
-  const pauseResume = createPauseResumeAction(props.speech);
+  // タイマー画面の 8 番の例外(#104 段階 2b): 読み上げには触らず、動いている全タイマーの
+  // 残り時間だけを止める/再開する。全タイマーを止めるのはこの画面の 8 番だけ(決定)。
+  // ほかの画面の 8 番(createPauseResumeAction)は利用者のタイマーに触らない。
+  // 止めた組の状態は lib/timer-group.ts のモジュール側に置く: 画面を離れて戻っても
+  // 組を覚えていて、ラベルと再開の対象が実態とずれない (#104 レビュー S-1)
+  const [allTimersPaused, setAllTimersPaused] = createSignal(isTimerGroupPaused());
+  const toggleAllTimers = () => {
+    const result = toggleTimerGroup();
+    if (result === 'none') { props.speech.speak('止めるものがありません'); return; }
+    setTimers(getAllTimers());
+    setAllTimersPaused(isTimerGroupPaused());
+    props.speech.speak(result === 'paused' ? '一時停止しました' : '再開しました');
+  };
+  const timerPauseResumeAction = (): GridAction => ({
+    label: allTimersPaused() ? '再開' : '一時停止',
+    action: toggleAllTimers,
+  });
   const [timers, setTimers] = createSignal<Timer[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [presetIndex, setPresetIndex] = createSignal(0);
@@ -71,6 +87,8 @@ export default function TimerManager(props: TimerManagerProps) {
     props.speech.speak(`プリセット ${presetIndex() + 1}。${preset.title}`, { interrupt: true });
   };
 
+  // 一覧の 7 番「タイマーを作る」は、段階 3 の位置の統一(6 番へ移動・7 番は空き)で移す。
+  // 段階 2b ではおやすみタイマーを置かず(タイマー一覧は O の例外)、作る入口を消さないために残す
   const listActions = () => {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
@@ -84,6 +102,9 @@ export default function TimerManager(props: TimerManagerProps) {
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('タイマーがありません'); return; }
+          // 個別に動かした/止めたタイマーは、8 番で止めた組から外す(8 番の再開で勝手に動かさない)
+          removeFromTimerGroup(timer.id);
+          setAllTimersPaused(isTimerGroupPaused());
           if (timer.isActive) { pauseTimer(timer.id); props.speech.speak('タイマーを一時停止しました'); }
           else { startTimer(timer.id); props.speech.speak('タイマーを開始しました'); }
           loadTimers();
@@ -94,6 +115,8 @@ export default function TimerManager(props: TimerManagerProps) {
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
+          removeFromTimerGroup(timer.id);
+          setAllTimersPaused(isTimerGroupPaused());
           deleteTimer(timer.id);
           props.speech.speak('タイマーを削除しました');
           const updated = getAllTimers();
@@ -103,7 +126,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { ...wrappedLabel('タイマー|を|作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
-      pauseResume.action(),
+      timerPauseResumeAction(),
       createGuideAction('タイマー一覧', props.speech, () => actionList),
     ];
 
@@ -128,8 +151,8 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { label: '', action: () => {} },
-      { ...wrappedLabel('何番目の\nプリ|セット'), action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
-      pauseResume.action(),
+      { label: '', action: () => {} },
+      timerPauseResumeAction(),
       createGuideAction('タイマープリセット一覧', props.speech, () => actionList),
     ];
 

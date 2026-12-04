@@ -5,6 +5,7 @@ import GridSystem, { GridAction } from './GridSystem';
 import { getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface ContinueReadingProps {
   speech: SpeechManager;
@@ -14,6 +15,7 @@ interface ContinueReadingProps {
 
 export default function ContinueReading(props: ContinueReadingProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const [progressList, setProgressList] = createSignal<Progress[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
@@ -67,7 +69,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
           else if (updated.length === 0) { setCurrentIndex(0); props.speech.speak('進捗がすべて削除されました'); }
         },
       },
-      { ...wrappedLabel('何番目の\n項目'), action: () => { if (progressList().length === 0) { props.speech.speak('進捗はまだ記録されていません'); } else { props.speech.speak(`全${progressList().length}件中、${currentIndex() + 1}番目の進捗です`); } } },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('続きから再開一覧', props.speech, () => actionList),
     ];
