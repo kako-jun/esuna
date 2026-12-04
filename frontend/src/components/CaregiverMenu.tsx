@@ -5,8 +5,10 @@
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import AutoplaySection from './AutoplaySection'
 import DataSection from './DataSection'
+import DataDeletionSection from './DataDeletionSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
+import SetupOptionsSection from './SetupOptionsSection'
 import VoiceSection from './VoiceSection'
 import WeatherSection from './WeatherSection'
 import AboutSection from './AboutSection'
@@ -273,6 +275,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       >
         <Show when={tab() === 'setup'}>
           <InstallSection />
+          <SetupOptionsSection />
           <WeatherSection />
         </Show>
         <Show when={tab() === 'voice'}>
@@ -283,6 +286,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </Show>
         <Show when={tab() === 'data'}>
           <DataSection />
+          <DataDeletionSection />
         </Show>
         <Show when={tab() === 'credits'}>
           <AboutSection />

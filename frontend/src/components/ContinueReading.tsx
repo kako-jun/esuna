@@ -1,6 +1,6 @@
 import { createSignal, onMount } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
-import { getRecentProgress, removeProgress, Progress, ProgressType } from '../lib/progress';
+import { getRecentProgress, Progress, ProgressType } from '../lib/progress';
 import GridSystem, { GridAction } from './GridSystem';
 import { getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
@@ -56,19 +56,8 @@ export default function ContinueReading(props: ContinueReadingProps) {
           : '進捗なし',
         action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の続きから再生します`); props.onSelectProgress(p); },
       },
-      {
-        ...wrappedLabel('この|項目を\n削除'),
-        action: () => {
-          const p = progressList()[currentIndex()];
-          if (!p) { props.speech.speak('進捗がありません'); return; }
-          removeProgress(p.type, p.id);
-          props.speech.speak(`${p.title} の進捗を削除しました`);
-          const updated = getRecentProgress(20);
-          setProgressList(updated);
-          if (currentIndex() >= updated.length && updated.length > 0) { setCurrentIndex(updated.length - 1); }
-          else if (updated.length === 0) { setCurrentIndex(0); props.speech.speak('進捗がすべて削除されました'); }
-        },
-      },
+      // 6 番は空き。進捗の削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
+      { label: '', action: () => {} },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('続きから再開一覧', props.speech, () => actionList),

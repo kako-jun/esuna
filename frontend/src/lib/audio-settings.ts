@@ -1,6 +1,11 @@
 // 音声の設定の画面に出す「いまの値」の文言。DOM に依存しない。
-// 3 項目(速さ・音量・ピッチ)とも「項目名」と「いまの値」を並べて出す。回る切り替え(音量・ピッチ)は、
-// 押す前に次の値が分かるよう「（押すと次の値）」を添える。ラベルの「|」は折り返せる位置(wrappedLabel)。
+// 本人の画面に出す項目は速さ・音量の 2 つ(#113)。どちらも「項目名」と「いまの値」を並べて出す。
+// 回る切り替え(音量)は、押す前に次の値が分かるよう中央の案内(nextValuesCell)に次の値を出す。
+// ラベルの「|」は折り返せる位置(wrappedLabel)。
+//
+// ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため。経緯は下の
+// PITCH_FIXED_NOTICE の節)。保存したピッチの値そのものは消さず、ブラウザ標準の声の
+// 読み上げでは SpeechManager がそのまま使う(storage.ts・data-backup.ts の形式も変えない)。
 
 export const SPEED_PRESETS = [
   { rate: 0.5, label: '0.5倍（非常に遅い）' },
@@ -10,13 +15,15 @@ export const SPEED_PRESETS = [
   { rate: 2.0, label: '2.0倍（非常に速い）' },
 ] as const
 
-export const PITCH_STEPS = [
-  { pitch: 0.7, name: '低' },
-  { pitch: 1.0, name: '標準' },
-  { pitch: 1.5, name: '高' },
-] as const
-
-/** ダウンロードした声が有効なとき、ピッチの代わりに画面に出し、声でも伝える文 */
+/**
+ * ダウンロードした声が有効なとき、ピッチが標準に固定されることを声で伝える文(#119)。
+ * ピッチの調査(#113): 内蔵エンジン(piper-plus)へ渡せる合成パラメータは lengthScale だけで、
+ * ピッチの指定は無い(lib/voice/engine-protocol.ts・engine.ts)。再生側も playbackParams が
+ * 再生倍率を常に標準に固定し、ピッチは受け取らない(lib/voice/player.ts)。そのため保存ピッチは
+ * 内蔵の声には一切効かず、効くのはブラウザ標準の声(SpeechSynthesisUtterance.pitch)だけ。
+ * #113 の決定により、ピッチの設定は本人の画面から外した(介助者メニューへも移さない)。
+ * 保存値は残し、この案内は「保存ピッチが標準以外なのに内蔵の声では効かない」ことを伝えるために残す
+ */
 export const PITCH_FIXED_NOTICE = 'ダウンロードした声では、ピッチは標準に固定されます'
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005
@@ -73,53 +80,15 @@ export function volumeCell(volume: number): CellText {
   }
 }
 
-export function pitchName(pitch: number): string {
-  const step = PITCH_STEPS.find((s) => same(s.pitch, pitch))
-  return step ? step.name : formatMultiplier(pitch)
-}
-
-/** ピッチの次の値(低→標準→高→低。段にない値は標準へ) */
-export function nextPitch(pitch: number): (typeof PITCH_STEPS)[number] {
-  const index = PITCH_STEPS.findIndex((s) => same(s.pitch, pitch))
-  return index < 0 ? PITCH_STEPS[1] : PITCH_STEPS[(index + 1) % PITCH_STEPS.length]
-}
-
-export function pitchCell(pitch: number): CellText {
-  const now = pitchName(pitch)
-  const next = nextPitch(pitch).name
-  return {
-    label: `ピッチ：\n${now}`,
-    spoken: `ピッチ、いまは${now}。押すと${next}になります`,
-  }
-}
-
-/** ダウンロードした声が有効なときの、ピッチのマス(設定は出さず、標準に固定) */
-export function pitchFixedCell(): CellText {
-  return {
-    label: 'ピッチ：\n標準\n固定',
-    spoken: 'ピッチは標準に固定されています',
-  }
-}
-
 /**
- * 中央のマスに常に出す案内。押すと変わる次の値(音量・ピッチ)を文字で出す。
- * ダウンロードした声が有効なときは、ピッチの代わりに標準に固定の案内を出す(声では PITCH_FIXED_NOTICE の全文で読む)
+ * 中央のマスに常に出す案内。押すと変わる次の値(音量だけ。#113 でピッチは本人の画面から外した)を文字で出す
  */
-export function nextValuesCell(volume: number, pitch: number, fixed: boolean): CellText {
+export function nextValuesCell(volume: number): CellText {
   const nextVol = volumeName(nextVolume(volume))
   const nextVolSpoken = volumeName(nextVolume(volume), true)
-  const volLine = `音量を|押すと|${nextVol}`
-  const volSpoken = `音量を押すと${nextVolSpoken}になります`
-  if (fixed) {
-    return {
-      label: `この声は|ピッチは\n標準固定\n${volLine}`,
-      spoken: `${PITCH_FIXED_NOTICE}。${volSpoken}`,
-    }
-  }
-  const nextP = nextPitch(pitch).name
   return {
-    label: `${volLine}\nピッチを|押すと|${nextP}`,
-    spoken: `${volSpoken}。ピッチを押すと${nextP}になります`,
+    label: `音量を|押すと|${nextVol}`,
+    spoken: `音量を押すと${nextVolSpoken}になります`,
   }
 }
 
@@ -167,12 +136,7 @@ export function speedPresetCell(rate: number, current: number): CellText {
   return { label: base, badge: 'いま', spoken: `${base}、いま選ばれています` }
 }
 
-/** 画面に入ったときの案内に添える、いまの値 */
-export function audioSettingsSummary(rate: number, volume: number, pitch: number, pitchFixed: boolean): string {
-  const parts = [
-    `速さは${rateName(rate)}`,
-    `音量は${volumeName(volume, true)}`,
-    pitchFixed ? PITCH_FIXED_NOTICE : `ピッチは${pitchName(pitch)}`,
-  ]
-  return `いまの設定は、${parts.join('、')}です`
+/** 画面に入ったときの案内に添える、いまの値(本人の画面に出す速さ・音量だけ。#113) */
+export function audioSettingsSummary(rate: number, volume: number): string {
+  return `いまの設定は、速さは${rateName(rate)}、音量は${volumeName(volume, true)}です`
 }

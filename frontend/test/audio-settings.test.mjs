@@ -8,7 +8,7 @@ const { wrappedLabel, spokenText } = await import('../src/lib/grid-guide.ts');
 const shown = (c) => c.label.replace(/[|\n]/g, '');
 const lines = (c) => c.label.split('\n').length;
 
-describe('音量・ピッチ・速さのいまの値の表示は、設定と一致する(#119)', () => {
+describe('音量・速さのいまの値の表示は、設定と一致する(#119。ピッチは #113 で本人の画面から外した)', () => {
   test('速さ: 0.5〜2.0 倍のどれでも、いまの倍率が「速度設定／値」で出る(速度設定の下に値。取り込みの 1.25 もそのまま)', () => {
     for (const { rate } of A.SPEED_PRESETS) {
       assert.equal(shown(A.speedCell(rate)), `速度設定\u3000${rate}倍`);
@@ -40,43 +40,31 @@ describe('音量・ピッチ・速さのいまの値の表示は、設定と一�
     assert.ok(A.volumeCell(1).spoken.includes('いまは標準') && A.volumeCell(1).spoken.includes('押すと小'));
   });
 
-  test('ピッチ: セルは「ピッチ：値」の 2 行だけ。次の値は声と中央の案内で伝える', () => {
-    assert.equal(A.pitchCell(0.7).label, 'ピッチ：\n低');
-    assert.equal(A.pitchCell(1).label, 'ピッチ：\n標準');
-    assert.equal(A.pitchCell(1.5).label, 'ピッチ：\n高');
-    assert.equal(A.pitchCell(1.2).label, 'ピッチ：\n1.2');
-    assert.deepEqual([0.7, 1, 1.5].map((p) => A.nextPitch(p).pitch), [1, 1.5, 0.7]);
-    assert.equal(A.nextPitch(1.2).pitch, 1);
-    assert.ok(A.pitchCell(0.7).spoken.includes('いまは低') && A.pitchCell(0.7).spoken.includes('押すと標準'));
+  test('ピッチ: 本人の画面に出すセルは無い(#113)。中央の案内・入ったときの案内にもピッチは出ない', () => {
+    assert.equal(A.pitchCell, undefined);
+    assert.equal(A.pitchFixedCell, undefined);
+    assert.equal(A.nextPitch, undefined);
+    assert.ok(!shown(A.nextValuesCell(1)).includes('ピッチ'));
+    assert.ok(!A.audioSettingsSummary(1.5, 0.5).includes('ピッチ'));
   });
 
-  test('中央の案内: 押すと変わる次の値が常に文字で出る', () => {
-    assert.equal(shown(A.nextValuesCell(1, 0.7, false)), '音量を押すと小ピッチを押すと標準');
-    assert.equal(shown(A.nextValuesCell(0.5, 1.5, false)), '音量を押すと標準ピッチを押すと低');
-    assert.equal(shown(A.nextValuesCell(0.8, 1.2, false)), '音量を押すと小ピッチを押すと標準');
-    assert.ok(A.nextValuesCell(1, 0.7, false).spoken.includes('ピッチを押すと標準'));
+  test('中央の案内: 押すと変わる次の値(音量)が常に文字で出る', () => {
+    assert.equal(shown(A.nextValuesCell(1)), '音量を押すと小');
+    assert.equal(shown(A.nextValuesCell(0.5)), '音量を押すと標準');
+    assert.equal(shown(A.nextValuesCell(0.8)), '音量を押すと小');
+    assert.ok(A.nextValuesCell(1).spoken.includes('音量を押すと小'));
+    const action = { ...wrappedLabel(A.nextValuesCell(1).label, A.nextValuesCell(1).spoken), action: () => {} };
+    assert.equal(spokenText(action), A.nextValuesCell(1).spoken);
   });
 
-  test('ダウンロードした声: ピッチの設定は出さず、標準に固定の案内を文字と声で出す', () => {
+  test('ダウンロードした声: ピッチは標準に固定される。案内の文は保存ピッチ用に残る(#119・#113)', () => {
+    // 本人の画面にピッチのマスは無いが、保存ピッチが標準以外のまま内蔵の声を有効にしたとき、
+    // 固定されることを声で伝える文は App の watcher が使うので残す
     assert.equal(A.PITCH_FIXED_NOTICE, 'ダウンロードした声では、ピッチは標準に固定されます');
-    assert.equal(A.pitchFixedCell().label, 'ピッチ：\n標準\n固定');
-    const fixed = A.nextValuesCell(1, 0.7, true);
-    assert.ok(shown(fixed).includes('この声はピッチは標準固定'));
-    assert.ok(!shown(fixed).includes('ピッチを押すと'));
-    assert.ok(shown(fixed).includes('音量を押すと小'));
-    // 声では、決めた文の全文を読む
-    assert.ok(fixed.spoken.startsWith(A.PITCH_FIXED_NOTICE));
-    const action = { ...wrappedLabel(fixed.label, fixed.spoken), action: () => {} };
-    assert.equal(spokenText(action), fixed.spoken);
   });
 
-  test('画面に入ったときの案内は、3 項目のいまの値を言う', () => {
-    assert.equal(
-      A.audioSettingsSummary(1.5, 0.5, 0.7, false),
-      'いまの設定は、速さは1.5倍、音量は小、ピッチは低です',
-    );
-    assert.ok(A.audioSettingsSummary(1, 1, 0.7, true).includes(A.PITCH_FIXED_NOTICE));
-    assert.ok(!A.audioSettingsSummary(1, 1, 0.7, true).includes('ピッチは低'));
+  test('画面に入ったときの案内は、本人の画面に出る 2 項目(速さ・音量)のいまの値を言う', () => {
+    assert.equal(A.audioSettingsSummary(1.5, 0.5), 'いまの設定は、速さは1.5倍、音量は小です');
   });
 });
 

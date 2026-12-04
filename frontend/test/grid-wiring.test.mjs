@@ -139,8 +139,8 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     }
   });
 
-  test('GW-4d [意図的な例外の固定]: タイマー一覧の 7 番は今も「タイマーを作る」', () => {
-    // 一覧の 7 番は段階 3 の位置統一で移す予定。それまでは作る入口を消さないため残す
+  test('GW-4d [#113 で確定]: タイマー一覧の 6 番は「タイマーを作る」、7 番は空き、削除のマスは無い', () => {
+    // 削除は #113 で介助者メニューの「データ」タブへ移した。作るは 6 番へ移り、7 番は空き
     // (段階 2b ではおやすみタイマーを置かない)。listActions の並びで固定する。
     const src = byName('components/TimerManager.tsx').source;
     const listStart = src.indexOf('const listActions');
@@ -149,10 +149,41 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     const list = src.slice(listStart, listEnd);
     const createIdx = list.indexOf("wrappedLabel('タイマー|を|作る')");
     assert.ok(createIdx !== -1, 'タイマー一覧に「タイマーを作る」のマスが無い');
-    // 6 番 (このタイマーを削除) の後、8 番 (全タイマー一時停止/再開) の前 = 7 番
-    assert.ok(list.indexOf('この\\nタイマー|を|削除') < createIdx, '「タイマーを作る」は削除の後 (7 番)');
-    assert.ok(createIdx < list.indexOf('timerPauseResumeAction()'), '「タイマーを作る」は 8 番の前 (7 番)');
+    // 5 番 (開始 / 一時停止) の後、8 番 (全タイマー一時停止/再開) の前 = 6 番。その次に空き (7 番) が来る
+    assert.ok(createIdx < list.indexOf('timerPauseResumeAction()'), '「タイマーを作る」は 8 番の前 (6 番)');
+    const emptyIdx = list.indexOf("{ label: '', action: () => {} }", createIdx);
+    assert.ok(emptyIdx !== -1 && emptyIdx < list.indexOf('timerPauseResumeAction()'), '「タイマーを作る」の次は空き (7 番)');
+    assert.ok(!list.includes('タイマー|を|削除') && !list.includes('deleteTimer'), 'タイマー一覧に削除のマスは無い (#113 で介助者メニューへ)');
     assert.ok(!list.includes('createSleepTimerAction'), 'タイマー一覧にはおやすみタイマーを置かない');
+    assert.ok(!src.includes('10秒（テスト用）'), 'プリセットに「10秒（テスト用）」は無い (#113)');
+  });
+
+  test('GW-4f [#113]: 設定・音声の設定・続きからに、移した項目のマスが無い', () => {
+    const app = byName('App.tsx').source;
+    const settings = app.slice(app.indexOf('const settingsActions'), app.indexOf('const audioSettingsActions'));
+    assert.ok(!settings.includes('自動で次へ：') && !settings.includes('振動：') && !settings.includes('表示：'),
+      '設定の画面に自動で次へ・振動・表示のマスは無い (介助者メニューの使用準備へ)');
+    const audio = app.slice(app.indexOf('const audioSettingsActions'), app.indexOf('const speechSettingsActions'));
+    assert.ok(!audio.includes('ピッチ：') && !audio.includes('pitchCell'), '音声の設定にピッチのマスは無い (#113)');
+    const cont = byName('components/ContinueReading.tsx').source;
+    assert.ok(!cont.includes('removeProgress') && !cont.includes('項目を\\n削除'), '前回の続きの一覧に削除のマスは無い (#113 で介助者メニューへ)');
+    const fav = byName('components/FavoritesList.tsx').source;
+    assert.ok(fav.includes('お気に|入りから\\n外す'), 'お気に入り一覧の 6 番は「お気に入りから外す」のまま残る (#113 の例外)');
+    assert.ok(!fav.includes('この|項目を\\n削除'), 'お気に入り一覧に「この項目を削除」は無い');
+  });
+
+  test('GW-4g [#113]: 介助者メニューに移した設定と削除が配線されている', () => {
+    const menu = byName('components/CaregiverMenu.tsx').source;
+    assert.ok(menu.includes('SetupOptionsSection'), '使用準備タブに移した設定の欄が無い');
+    assert.ok(menu.includes('DataDeletionSection'), 'データタブに削除の欄が無い');
+    const setup = byName('components/SetupOptionsSection.tsx').source;
+    for (const key of ['vibration', 'theme', 'autoNavigation']) {
+      assert.ok(setup.includes(key), `SetupOptionsSection: ${key} を保存していない`);
+    }
+    const del = byName('components/DataDeletionSection.tsx').source;
+    assert.ok(del.includes('removeFavorite') && del.includes('removeProgress') && del.includes('deleteTimer'),
+      'DataDeletionSection: お気に入り・続き・タイマーの削除がそろっていない');
+    assert.ok(del.includes('はい、削除する') && del.includes('いいえ、やめる'), 'DataDeletionSection: 削除の確認が無い');
   });
 
   test('GW-4e: 14 画面すべてで sleepTimer.action() は 7 番 (index 6)、pauseResume.action() は 8 番 (index 7)', () => {

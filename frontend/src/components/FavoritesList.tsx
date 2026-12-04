@@ -59,16 +59,18 @@ export default function FavoritesList(props: FavoritesListProps) {
         action: () => { const fav = favorites()[currentIndex()]; if (!fav) { props.speech.speak('お気に入りがありません'); return; } props.speech.speak(`${fav.title} を開きます`); props.onSelectFavorite(fav); },
       },
       {
-        ...wrappedLabel('この|項目を\n削除'),
+        // 6 番は「お気に入りから外す」(追加と同じ切替の解除側)。データの削除ではなく、
+        // #113 で介助者メニューへ移した削除とは別扱いで、本人の画面に残す(#104 の記録)
+        ...wrappedLabel('お気に|入りから\n外す'),
         action: () => {
           const fav = favorites()[currentIndex()];
           if (!fav) { props.speech.speak('お気に入りがありません'); return; }
           removeFavorite(fav.id);
-          props.speech.speak(`${fav.title} をお気に入りから削除しました`);
+          props.speech.speak(`${fav.title} をお気に入りから外しました`);
           const updated = getFavorites();
           setFavorites(updated);
           if (currentIndex() >= updated.length && updated.length > 0) { setCurrentIndex(updated.length - 1); }
-          else if (updated.length === 0) { setCurrentIndex(0); setTimeout(() => { props.speech.speak('お気に入りがすべて削除されました'); }, 1500); }
+          else if (updated.length === 0) { setCurrentIndex(0); setTimeout(() => { props.speech.speak('お気に入りがすべて外されました'); }, 1500); }
         },
       },
       sleepTimer.action(),

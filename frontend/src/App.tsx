@@ -37,10 +37,7 @@ import {
   PITCH_FIXED_NOTICE,
   SPEED_PRESETS,
   audioSettingsSummary,
-  nextPitch,
   nextVolume,
-  pitchCell,
-  pitchFixedCell,
   nextValuesCell,
   createBuiltinWatcher,
   rateName,
@@ -87,10 +84,11 @@ export default function App() {
   const [speechVolume, setSpeechVolume] = createSignal(1.0)
   const [speechPitch, setSpeechPitch] = createSignal(1.0)
   const [speechRate, setSpeechRate] = createSignal(1.0)
-  // ダウンロードした声が有効(使っていない以外)の間は、ピッチを標準に固定する(#119)
-  const [builtinEnabled, setBuiltinEnabled] = createSignal(getBuiltinVoice().getState().kind !== 'off')
+  // ダウンロードした声が有効(使っていない以外)の間は、ピッチを標準に固定する(#119)。
+  // ピッチの設定自体は #113 で本人の画面から外した(保存値は残る)。固定の案内は watcher が鳴らす
   const [currentPage, setCurrentPage] = createSignal<Page>('main')
-  const [theme, setTheme] = createSignal<'dark' | 'light'>('dark')
+  // 表示の今の値は #113 から介助者メニューが <html data-theme> を見て決める。ここでは反映用の setter だけ使う
+  const [, setTheme] = createSignal<'dark' | 'light'>('dark')
 
   // テーマを <html data-theme> と theme-color に反映する
   const applyTheme = (resolved: 'dark' | 'light') => {
@@ -133,7 +131,9 @@ export default function App() {
     const watcher = createBuiltinWatcher({
       initialKind: getBuiltinVoice().getState().kind,
       getPitch: speechPitch,
-      setEnabled: setBuiltinEnabled,
+      // #113 でピッチは本人の画面に出なくなったので、有効/無効を画面へ反映する必要は無い。
+      // 保存ピッチが標準以外のままダウンロードした声を有効にしたときの固定の案内だけが残る
+      setEnabled: () => {},
       announce: () => speechManager()?.speak(PITCH_FIXED_NOTICE, { interrupt: false }),
     })
     getBuiltinVoice().subscribe((state) => watcher.onState(state.kind))
@@ -368,8 +368,8 @@ export default function App() {
     return actionList
   }
 
-  // 音量は「標準⇔小」のトグル、ピッチは「低→標準→高」のサイクル(ダウンロードした声が有効な間は標準に固定で、
-  // 設定にならない)にまとめて、8=一時停止/再開・9=画面案内 の固定セルを確保する。
+  // 設定の画面。本人に残すのは音声の設定への行き先と介助者メニューの入口だけ(#113)。
+  // 8=一時停止/再開・9=画面案内 の固定セルを確保する。
   const settingsActions = () => {
     const actionList: GridAction[] = [
       {
@@ -394,45 +394,11 @@ export default function App() {
           speechManager()?.speak('介助者向けの画面です。戻るには1番です')
         },
       },
-      {
-        ...wrappedLabel(store.state.autoNavigationEnabled ? '自動で次へ：|ON' : '自動で次へ：|OFF'),
-        action: () => {
-          const newValue = !store.state.autoNavigationEnabled
-          store.setAutoNavigation(newValue)
-          updateSetting('ui', { autoNavigation: newValue })
-          speechManager()?.speak(
-            newValue
-              ? '自動で次へを ON にしました。音声読み上げ後、自動的に次のコンテンツに移動します'
-              : '自動で次へを OFF にしました',
-          )
-        },
-      },
-      {
-        ...wrappedLabel(store.state.vibrationEnabled ? '振動：\nON' : '振動：\nOFF'),
-        action: () => {
-          const newValue = !store.state.vibrationEnabled
-          store.setVibration(newValue)
-          updateSetting('ui', { vibration: newValue })
-          speechManager()?.speak(
-            newValue
-              ? '振動フィードバックを有効にしました。対応端末では、タップで実行したときと、指を滑らせて別のエリアに入ったときに振動します'
-              : '振動フィードバックを無効にしました',
-          )
-        },
-      },
-      {
-        ...wrappedLabel(theme() === 'light' ? '表示：\n明るい' : '表示：\n暗い'),
-        action: () => {
-          const next = theme() === 'light' ? 'dark' : 'light'
-          updateSetting('ui', { theme: next })
-          applyTheme(next)
-          speechManager()?.speak(
-            next === 'light'
-              ? '表示を明るくしました。設定を保存しました'
-              : '表示を暗くしました。設定を保存しました',
-          )
-        },
-      },
+      // 5〜7 は空き。自動で次へ・振動・表示は #113 で介助者メニューの「使用準備」タブへ移した。
+      // 詰めない(利用者が位置を覚え直さないため)。保存形式(ui.autoNavigation / ui.vibration / ui.theme)は変えない
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
       pauseCell(),
       createGuideAction('設定', speechManager()!, () => actionList),
     ]
@@ -441,12 +407,9 @@ export default function App() {
 
   const audioSettingsActions = () => {
     const volume = speechVolume()
-    const pitch = speechPitch()
-    const fixed = builtinEnabled()
     const speed = speedCell(speechRate())
     const vol = volumeCell(volume)
-    const pit = fixed ? pitchFixedCell() : pitchCell(pitch)
-    const note = nextValuesCell(volume, pitch, fixed)
+    const note = nextValuesCell(volume)
     const cell = (c: { label: string; spoken: string }) => ({ ...wrappedLabel(c.label, c.spoken) })
     const actionList: GridAction[] = [
       {
@@ -475,24 +438,10 @@ export default function App() {
           )
         },
       },
-      {
-        ...cell(pit),
-        action: () => {
-          if (fixed) {
-            speechManager()?.speak(PITCH_FIXED_NOTICE)
-            return
-          }
-          const next = nextPitch(pitch)
-          updateSetting('speech', { pitch: next.pitch })
-          setSpeechPitch(next.pitch)
-          speechManager()?.setDefaults({ pitch: next.pitch })
-          speechManager()?.speak(
-            `ピッチを${next.name}にしました。設定を保存しました。次に押すと${nextPitch(next.pitch).name}になります`,
-          )
-        },
-      },
-      // 中央のマスに、押すと変わる次の値を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。
-      // ダウンロードした声が有効なときは、標準に固定の案内も出る。押すと声で読む
+      // 4 は空き。ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため)。
+      // 保存したピッチの値は消さず、ブラウザ標準の声ではそのまま使う。詰めない
+      { label: '', action: () => {} },
+      // 中央のマスに、押すと変わる次の値(音量)を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。押すと声で読む
       { ...cell(note), fullInGuide: true, action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
@@ -592,7 +541,7 @@ export default function App() {
         ...wrappedLabel('タッチ\n操作の\n説明'),
         action: () => {
           speechManager()?.speak(
-            'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。指を触れたまま滑らせて区切りを越えると、それまでの選択は解除され、次のタップは読み上げからになります。滑らせる操作では実行しません。対応端末では、滑らせて別のエリアに入ったときと、実行したときに短く振動します。ページを開いた直後の最初のドラッグは、振動しないことがあります。振動は設定でオフにできます。',
+            'タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。指を触れたまま滑らせて区切りを越えると、それまでの選択は解除され、次のタップは読み上げからになります。滑らせる操作では実行しません。対応端末では、滑らせて別のエリアに入ったときと、実行したときに短く振動します。ページを開いた直後の最初のドラッグは、振動しないことがあります。振動は介助者メニューでオフにできます。',
           )
         },
       },
@@ -608,7 +557,7 @@ export default function App() {
         ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
-            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。ダウンロードした声を使っているときは、ピッチは標準に固定されます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。',
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度と音量を調整できます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。',
           )
         },
       },
@@ -616,7 +565,7 @@ export default function App() {
         ...wrappedLabel('自動\nナビゲー|ション'),
         action: () => {
           speechManager()?.speak(
-            '自動ナビゲーション機能を説明します。設定の自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
+            '自動ナビゲーション機能を説明します。介助者メニューの使用準備で自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。',
           )
         },
       },
@@ -989,7 +938,7 @@ export default function App() {
                 // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
                 if (document.hidden) return
                 speechManager()?.speak(
-                  '設定画面です。音声の設定、自動で次へ、振動フィードバック、表示を変更できます。介助者メニューもあります',
+                  '設定画面です。音声の設定を変更できます。振動、表示、自動で次へは介助者メニューで変更できます',
                 )
               }}
             />
@@ -1003,7 +952,7 @@ export default function App() {
               onBack={() => { navigateTo('settings'); speechManager()?.speak('設定に戻りました') }}
               onInit={() =>
                 speechManager()?.speak(
-                  `音声の設定です。${builtinEnabled() ? '速度設定と音量を変更できます' : '速度設定、音量、ピッチを変更できます'}。${audioSettingsSummary(speechRate(), speechVolume(), speechPitch(), builtinEnabled())}`,
+                  `音声の設定です。速度設定と音量を変更できます。${audioSettingsSummary(speechRate(), speechVolume())}`,
                 )
               }
             />
