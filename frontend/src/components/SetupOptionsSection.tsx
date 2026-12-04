@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js'
+import { createSignal, onCleanup, onMount } from 'solid-js'
 import { loadSettings, updateSetting } from '../lib/storage'
 import { useAppStore } from '../lib/store'
 
@@ -32,6 +32,19 @@ export default function SetupOptionsSection() {
   const [theme, setTheme] = createSignal<ThemeChoice>(currentTheme())
   const [autoNavigation, setAutoNavigation] = createSignal(settings.ui.autoNavigation)
   const [status, setStatus] = createSignal('')
+
+  // 保存値が auto の間は、OS の明暗が切り替わると App が data-theme を書き換えるので、
+  // 開いたままのボタンの表示も追随させる(明示の保存値では App も data-theme を書き換えない)
+  if (settings.ui.theme === 'auto') {
+    onMount(() => {
+      const observer = new MutationObserver(() => setTheme(currentTheme()))
+      observer.observe(document.documentElement, {
+        attributes: true,
+        attributeFilter: ['data-theme'],
+      })
+      onCleanup(() => observer.disconnect())
+    })
+  }
 
   const toggleVibration = () => {
     const next = !vibration()
