@@ -3,11 +3,11 @@
  * ランダムにコンテンツを選択して連続再生する
  */
 
-import { getSubKey, setSubKey } from './storage-root'
-import { POPULAR_NOVELS } from './novels'
-import { POPULAR_PODCASTS } from './podcasts'
-import { getAllStations, type RadioStation } from './radio'
-import { RSSReader } from './rss'
+import { getSubKey, setSubKey } from './storage-root.ts'
+import { POPULAR_NOVELS } from './novels.ts'
+import { POPULAR_PODCASTS } from './podcasts.ts'
+import { getAllStations, type RadioStation } from './radio.ts'
+import { RSSReader } from './rss.ts'
 
 // コンテンツタイプ
 export type AutoplayContentType = 'novel' | 'podcast' | 'radio' | 'rss-news' | 'hatena'
