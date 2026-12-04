@@ -332,17 +332,23 @@ export class BuiltinPlayer {
       const started = Date.now()
       const promise = this.resolveAudio(segment, lengthScale, generation)
       promise.then(
-        () => {
+        (result) => {
           segment.synthMs = Date.now() - started
-          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)
-          this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
-          if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)。
+          // キャッシュヒットの時間は合成時間ではないので記録しない(見積もりが速い側に
+          // 歪んで、次の文の先読みが遅れて途切れる。#130 レビュー N1)
+          if (!result.fromCache) {
+            this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
+            if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
+          }
         },
         () => {},
       )
       // 世代が替わって捨てた要求の失敗が、未処理の拒否にならないようにする
       promise.catch(() => {})
-      segment.audio = promise
+      const audioPromise = promise.then((result) => result.audio)
+      audioPromise.catch(() => {})
+      segment.audio = audioPromise
     }
     return segment.audio
   }
@@ -351,10 +357,10 @@ export class BuiltinPlayer {
     segment: Segment,
     lengthScale: number,
     generation: number,
-  ): Promise<SynthesizedAudio> {
+  ): Promise<{ audio: SynthesizedAudio; fromCache: boolean }> {
     if (this.deps.cachedAudio) {
       const cached = await this.deps.cachedAudio(segment.text, { lengthScale }).catch(() => null)
-      if (cached) return cached
+      if (cached) return { audio: cached, fromCache: true }
       // キャッシュ確認のあいだに世代が替わっていたら、合成は始めない(合成側の isStale でも捨てる)
       if (generation !== this.generation) throw new StaleError()
     }
@@ -371,7 +377,7 @@ export class BuiltinPlayer {
         // キャッシュへ書けなくても再生は続ける
       }
     }
-    return audio
+    return { audio, fromCache: false }
   }
 
   private async run(generation: number): Promise<void> {

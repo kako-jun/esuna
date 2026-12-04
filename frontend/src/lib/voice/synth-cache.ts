@@ -22,6 +22,8 @@ export const DEFAULT_SYNTH_CACHE_MAX_BYTES = 20_000_000
 
 export const SAMPLE_RATE_HEADER = 'x-esuna-sample-rate'
 export const LAST_USED_HEADER = 'x-esuna-last-used'
+/** 本体のバイト数。保存時に必ず書く(容量計算は content-length 任せにしない。#130 レビュー N2) */
+export const SIZE_HEADER = 'x-esuna-size'
 /** キャッシュキーの URL の基点(実在しないホスト。Cache Storage のキーとしてだけ使う) */
 const KEY_BASE = 'https://synth.esuna.invalid'
 
@@ -99,19 +101,24 @@ export class SynthCache {
     const body = await hit.arrayBuffer()
     if (body.byteLength % 4 !== 0) return null
     const samples = new Float32Array(body.slice(0))
-    // 最終利用時刻の更新は失敗しても読み出しは成立させる
+    // 最終利用時刻の更新(LRU 用)は待ち合わせない(#130 レビュー S2)。更新の書き込みを
+    // 待ってから返すと、ヒットでも遅くなって再生側の「待ち案内を出さない」が崩れる。
+    // 更新は裏で進め、失敗は捨てる(時刻が古いまま残っても、消える順番が少しずれるだけ)
     try {
-      await cache.put(
-        url,
-        new Response(body.slice(0), {
-          headers: {
-            'content-type': 'application/octet-stream',
-            'content-length': String(body.byteLength),
-            [SAMPLE_RATE_HEADER]: String(sampleRate),
-            [LAST_USED_HEADER]: String(this.now()),
-          },
-        }),
-      )
+      void cache
+        .put(
+          url,
+          new Response(body.slice(0), {
+            headers: {
+              'content-type': 'application/octet-stream',
+              'content-length': String(body.byteLength),
+              [SAMPLE_RATE_HEADER]: String(sampleRate),
+              [LAST_USED_HEADER]: String(this.now()),
+              [SIZE_HEADER]: String(body.byteLength),
+            },
+          }),
+        )
+        .catch(() => {})
     } catch {
       // 時刻を更新できなくても、音声は返せる
     }
@@ -120,9 +127,12 @@ export class SynthCache {
 
   /** 音声を保存し、上限を超えていたら古いものから消す */
   async put(parts: SynthKeyParts, audio: SynthesizedAudio): Promise<void> {
+    const body = audio.samples.slice().buffer as ArrayBuffer
+    // 1 件で上限を超える音声は保存しない(#130 レビュー N2)。書いてから自分の
+    // evict で消すのは無駄で、「保存できたのに取り出せない」状態も紛らわしい
+    if (body.byteLength > this.maxBytes()) return
     const cache = await this.deps.caches.open(SYNTH_CACHE_NAME)
     const url = await this.urlFor(parts)
-    const body = audio.samples.slice().buffer as ArrayBuffer
     await cache.put(
       url,
       new Response(body, {
@@ -131,10 +141,27 @@ export class SynthCache {
           'content-length': String(body.byteLength),
           [SAMPLE_RATE_HEADER]: String(audio.sampleRate),
           [LAST_USED_HEADER]: String(this.now()),
+          [SIZE_HEADER]: String(body.byteLength),
         },
       }),
     )
     await this.evictIfNeeded()
+  }
+
+  /**
+   * 1 件のバイト数。保存時に書く SIZE_HEADER を正とし、無いエントリ(旧い形式など)は
+   * content-length、それも無ければ本体の実サイズで数える(数えられないエントリを
+   * 「容量に入らない・消せない」まま残さない。#130 レビュー N2)
+   */
+  private async entryBytes(hit: Response | undefined): Promise<number> {
+    if (!hit) return 0
+    // ヘッダが無いことは Number(null) = 0 と区別する(0 バイトと数えない)
+    const size = hit.headers.get(SIZE_HEADER)
+    if (size !== null && Number.isFinite(Number(size))) return Number(size)
+    const length = hit.headers.get('content-length')
+    if (length !== null && Number.isFinite(Number(length))) return Number(length)
+    const body = await hit.arrayBuffer()
+    return body.byteLength
   }
 
   /** いま保存してある合計サイズ(バイト) */
@@ -142,9 +169,7 @@ export class SynthCache {
     const cache = await this.deps.caches.open(SYNTH_CACHE_NAME)
     let sum = 0
     for (const request of await cache.keys()) {
-      const hit = await cache.match(request.url)
-      const length = Number(hit?.headers.get('content-length'))
-      if (Number.isFinite(length)) sum += length
+      sum += await this.entryBytes(await cache.match(request.url))
     }
     return sum
   }
@@ -156,8 +181,7 @@ export class SynthCache {
     let total = 0
     for (const request of await cache.keys()) {
       const hit = await cache.match(request.url)
-      const bytes = Number(hit?.headers.get('content-length'))
-      if (!Number.isFinite(bytes)) continue
+      const bytes = await this.entryBytes(hit)
       const lastUsed = Number(hit?.headers.get(LAST_USED_HEADER))
       entries.push({ url: request.url, bytes, lastUsed: Number.isFinite(lastUsed) ? lastUsed : 0 })
       total += bytes

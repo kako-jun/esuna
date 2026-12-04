@@ -4,6 +4,11 @@ import { describe, test } from 'node:test';
 const { BuiltinPlayer, DEFAULT_SLOW_MS } = await import(
   '../src/lib/voice/player.ts'
 );
+const { SynthCache } = await import('../src/lib/voice/synth-cache.ts');
+import { createHash } from 'node:crypto';
+
+const sha256 = async (data) =>
+  createHash('sha256').update(Buffer.from(data)).digest('hex');
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitUntil = async (fn, limit = 3000) => {
@@ -169,6 +174,55 @@ describe('事前合成キャッシュと再生(#130)', () => {
     await waitUntil(() => h.calls.length === 1);
     h.calls[0].resolve();
     await waitUntil(() => h.sources.length === 1 && h.sources[0].started);
+    h.sources[0].end();
+    await tick(10);
+    h.player.stop();
+  });
+
+  test('遅いキャッシュヒットでも、待ち案内は出ない(S2: LRU 更新を待たない)', async () => {
+    // match は 40ms、put(LRU の最終利用更新)は 300ms かかる偽キャッシュ。
+    // get が更新を待つ実装だと確認に 340ms かかり、しきい値(120ms)を超えて案内が出る
+    const stores = new Map();
+    const caches = {
+      open: async (name) => {
+        if (!stores.has(name)) stores.set(name, new Map());
+        const map = stores.get(name);
+        return {
+          match: async (url) => {
+            await tick(40);
+            const hit = map.get(url);
+            return hit ? new Response(hit.body.slice(0), { headers: hit.headers }) : undefined;
+          },
+          put: async (url, response) => {
+            const body = await response.arrayBuffer();
+            const headers = [...response.headers.entries()];
+            await tick(300);
+            map.set(url, { body, headers });
+          },
+          delete: async (url) => map.delete(url),
+          keys: async () => [...map.keys()].map((url) => ({ url })),
+        };
+      },
+      keys: async () => [...stores.keys()],
+      delete: async (name) => stores.delete(name),
+    };
+    const synthCache = new SynthCache({ caches, sha256 });
+    const keyParts = (text, lengthScale) => ({
+      voiceId: 'tsukuyomi-chan',
+      modelPath: 'voices/tsukuyomi-chan/v1/model.onnx',
+      lengthScale,
+      text,
+    });
+    await synthCache.put(keyParts('メインメニューです。', 1.2473), audio());
+    const h = makeHarness({
+      cachedAudio: (text, params) => synthCache.get(keyParts(text, params.lengthScale)),
+      slowMs: 120,
+    });
+    h.player.play(['メインメニューです。'], { ...OPTS, fixed: true }, true);
+    await waitUntil(() => h.sources.length === 1 && h.sources[0].started);
+    await tick(200); // しきい値を過ぎても案内は出ない
+    assert.equal(h.calls.length, 0, '合成は呼ばれない');
+    assert.ok(!h.events.includes('slow'), '待ち案内は出ない');
     h.sources[0].end();
     await tick(10);
     h.player.stop();
