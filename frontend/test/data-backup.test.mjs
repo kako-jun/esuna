@@ -271,6 +271,38 @@ describe('範囲外・悪意のある値の拒否（保存されない・今の�
   })
 })
 
+describe('おまかせ設定の境界（#111）', () => {
+  const wrap = (data) => JSON.stringify({ app: 'esuna', version: 1, data })
+
+  test('DB-1: playDuration は 60 を通し、61 を拒否する', () => {
+    const ok = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 60, shuffle: false } }))
+    assert.equal(ok.ok, true)
+    assert.equal(ok.data.autoplaySettings.playDuration, 60)
+    const ng = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 61, shuffle: false } }))
+    assert.equal(ng.ok, false)
+    assert.equal(ng.reason, 'invalid')
+  })
+
+  test('DB-2: endless=false は false のまま保持される（項目ごと消えたりしない）', () => {
+    const r = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 5, shuffle: false, endless: false } }))
+    assert.equal(r.ok, true)
+    assert.equal('endless' in r.data.autoplaySettings, true)
+    assert.equal(r.data.autoplaySettings.endless, false)
+  })
+
+  test('DB-3: endless が null・0 ならファイル全体を拒否し、今のデータは変わらない', () => {
+    for (const endless of [null, 0]) {
+      seed()
+      const before = storage.getItem('esuna')
+      const r = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 5, shuffle: false, endless } }))
+      assert.equal(r.ok, false, `endless=${String(endless)}`)
+      assert.equal(r.reason, 'invalid')
+      if (r.ok) backup.applyBackup(r.data)
+      assert.equal(storage.getItem('esuna'), before)
+    }
+  })
+})
+
 describe('書き出し時の検査', () => {
   test('壊れたローカルデータのキーは書き出さず skipped に出す（取り込めないファイルを作らない）', () => {
     seed({ settings: { speech: { volume: 0 } }, timers: 'x' })
