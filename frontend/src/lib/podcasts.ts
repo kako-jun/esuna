@@ -62,6 +62,41 @@ export function podcastEpisodeInfo(
   return [header, description, durationText].filter(Boolean).join('。').replace(/。+/g, '。')
 }
 
+/**
+ * 4 番「エピソードの説明」の要約→全文の状態機械 (#104 段階 3、レビュー S-3)。
+ * 同じ回で 2 回目に押したら全文、それ以外は要約から。
+ * 「回が変わったら要約から」は、番号の比較だけでは守れない: 回 A で全文まで読んだあと、
+ * 4 番を押さずに別の回へ移って A に戻ると、番号が同じまま全文から始まってしまう。
+ * そのため前/次への移動のたびに reset() を呼び、戻ってきた回も要約からにし直す。
+ * key は回の番号ではなく、呼び出し側が渡す回の同一性 (番組 id と番号) で見る
+ */
+export function createEpisodeInfoReadState() {
+  let lastKey: string | null = null
+  let fullRead = false
+  return {
+    /** 前/次へ移るなど、回が変わる操作のときに呼ぶ。次に読む回は要約からになる */
+    reset() {
+      lastKey = null
+      fullRead = false
+    },
+    /**
+     * 4 番を 1 回押したときに全文を読むべきかを返す。短い説明 (isLong=false) は常に全文扱い。
+     * 返したあと、その回は「全文まで読んだ」状態になる
+     */
+    consume(key: string, isLong: boolean): boolean {
+      if (lastKey !== key) {
+        lastKey = key
+        fullRead = false
+      }
+      const full = !isLong || fullRead
+      fullRead = true
+      return full
+    },
+  }
+}
+
+export type EpisodeInfoReadState = ReturnType<typeof createEpisodeInfoReadState>
+
 export const POPULAR_PODCASTS: Podcast[] = [
   {
     id: 'nhk-news',

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-const { EPISODE_SUMMARY_LIMIT, podcastEpisodeInfo, summarizeEpisodeDescription } = await import(
+const { EPISODE_SUMMARY_LIMIT, createEpisodeInfoReadState, podcastEpisodeInfo, summarizeEpisodeDescription } = await import(
   '../src/lib/podcasts.ts'
 );
 
@@ -45,6 +45,36 @@ describe('Podcast エピソードの 4 番の読み上げ (#104 段階 3)', () =
     const summary = summarizeEpisodeDescription('あ'.repeat(300));
     assert.equal(summary.length, EPISODE_SUMMARY_LIMIT + 1);
     assert.ok(summary.endsWith('…'));
+  });
+
+  test('要約→全文の状態機械: 同じ回は 1 回目が要約、2 回目が全文 (#104 段階 3 レビュー S-3)', () => {
+    const state = createEpisodeInfoReadState();
+    assert.equal(state.consume('pod:0', true), false);
+    assert.equal(state.consume('pod:0', true), true);
+    assert.equal(state.consume('pod:0', true), true);
+  });
+
+  test('要約→全文の状態機械: 短い説明はいつも全文扱い', () => {
+    const state = createEpisodeInfoReadState();
+    assert.equal(state.consume('pod:0', false), true);
+    assert.equal(state.consume('pod:0', false), true);
+  });
+
+  test('要約→全文の状態機械: 別の回へ移ったら要約から', () => {
+    const state = createEpisodeInfoReadState();
+    assert.equal(state.consume('pod:0', true), false);
+    assert.equal(state.consume('pod:0', true), true);
+    assert.equal(state.consume('pod:1', true), false);
+  });
+
+  test('要約→全文の状態機械: 全文まで読んだ回も、移動 (reset) を挟んで戻れば要約から', () => {
+    const state = createEpisodeInfoReadState();
+    // 回 A で 2 回押して全文まで読む
+    assert.equal(state.consume('pod:0', true), false);
+    assert.equal(state.consume('pod:0', true), true);
+    // 4 番を押さずに別の回へ移り (前/次は reset を呼ぶ)、回 A に戻る
+    state.reset();
+    assert.equal(state.consume('pod:0', true), false);
   });
 
   test('再生時間が 0 の回は再生時間を読まない', () => {

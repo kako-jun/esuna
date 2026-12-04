@@ -14,7 +14,7 @@ import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action'
 import { createSleepTimerAction } from '../lib/sleep-action'
 import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer'
-import { EPISODE_SUMMARY_LIMIT, podcastEpisodeInfo } from '../lib/podcasts'
+import { EPISODE_SUMMARY_LIMIT, createEpisodeInfoReadState, podcastEpisodeInfo } from '../lib/podcasts'
 import {
   PROGRESS_GUIDE_NOTE,
   clampResumeIndex,
@@ -113,6 +113,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       const episodes = await fetchPodcastEpisodes(selectedPodcast.feedUrl, 10)
       if (!stillSelected(selectedPodcast.id)) return
       let resumed: number | null = null
+      infoReadState.reset()
       batch(() => {
         resumed = clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
         baseline = resumed ?? 0
@@ -161,9 +162,10 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
 
   // 4 番: 番組名・題名・状態・何番目、続けて回の説明を読む (#104 段階 3)。
   // 説明が長いときは 1 回目で要約だけ、同じ回でもう一度押すと全文を読む (2 回押しで要約→全文)。
-  // 回が変わったら要約からに戻る
-  let infoEpisodeIndex = -1
-  let infoFullRead = false
+  // 回が変わったら要約からに戻る。要約→全文の状態は lib の状態機械が持ち、
+  // 前/次への移動では reset する (番号の比較だけだと、4 番を押さずに戻った回が
+  // 全文から始まってしまう。#104 段階 3 レビュー S-3)
+  const infoReadState = createEpisodeInfoReadState()
   const speakEpisodeInfo = () => {
     const ep = store.getCurrentEpisode()
     const podcast = store.state.selectedPodcast
@@ -172,18 +174,13 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       return
     }
     const index = store.state.currentEpisodeIndex
-    if (infoEpisodeIndex !== index) {
-      infoEpisodeIndex = index
-      infoFullRead = false
-    }
     const long =
       (ep.description ?? '').replace(/\s+/g, ' ').trim().length > EPISODE_SUMMARY_LIMIT
-    const full = !long || infoFullRead
+    const full = infoReadState.consume(`${podcast.id}:${index}`, long)
     props.speech.speak(
       podcastEpisodeInfo(podcast.title, ep, index, store.state.podcastEpisodes.length, isPlaying(), full),
       { interrupt: true },
     )
-    infoFullRead = true
   }
 
   // Audio 要素を完全にリリースする。
@@ -331,6 +328,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         action: () => {
           if (store.state.currentEpisodeIndex > 0) {
             releaseAudio()
+            infoReadState.reset()
             store.prevEpisode()
             later(speakEpisode, 100)
           } else {
@@ -343,6 +341,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         action: () => {
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
             releaseAudio()
+            infoReadState.reset()
             store.nextEpisode()
             later(speakEpisode, 100)
           } else {
