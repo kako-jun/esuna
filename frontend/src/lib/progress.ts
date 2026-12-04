@@ -93,6 +93,21 @@ export function hasUsableProgress(existing: Pick<Progress, 'currentIndex'> | nul
 }
 
 /**
+ * 小説専用: 保存位置が今の区切り数で使えるか。
+ * 判断: 区切りの作り方が変わると、古い区切り数で保存された位置は別の場所を指す
+ * （例: #131 で本文の切り方が直り、『こころ』は 3 区切りから 214 区切りになった）。
+ * 範囲内かどうかだけでは見分けられないので、保存時の totalCount が今の区切り数と
+ * 一致しない小説の保存位置は使えない扱いにし、先頭から始める。
+ * podcast など他の種類は区切りの作り方が変わっていないので、この確認はしない
+ */
+export function hasUsableNovelProgress(
+  existing: Pick<Progress, 'currentIndex' | 'totalCount'> | null,
+  count: number,
+): boolean {
+  return existing !== null && existing.totalCount === count && hasUsableProgress(existing, count)
+}
+
+/**
  * 開いただけでは、前回の保存位置を上書きしない（利用者が区切り・回を動かしたときに更新する）。
  * baseline は開いた時点の番号、moved は一度でも動かしたか、hasExisting は保存位置が既にあるか
  */

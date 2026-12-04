@@ -58,6 +58,15 @@ describe('4 番「本文を読む」と 5 番「区切りの案内」の分離 (
     assert.ok(novelSource.includes('action: () => speakSectionInfo()'), '5 番が区切りの案内でない');
     assert.ok(novelSource.includes("spokenLabel: '区切りの案内'"), '5 番の読み上げ名が無い');
   });
+
+  test('取得中・取得失敗の 5 番にも読み上げ名がある', () => {
+    assert.ok(novelSource.includes("spokenLabel: '取得中の案内'"), '取得中の読み上げ名が無い');
+    assert.ok(novelSource.includes("spokenLabel: '取得失敗の案内'"), '取得失敗の読み上げ名が無い');
+  });
+
+  test('再開は小説専用の totalCount 確認を通す', () => {
+    assert.ok(novelSource.includes('hasUsableNovelProgress(stored, content.sections.length)'), '区切り数の確認が配線されていない');
+  });
 });
 
 describe('開いた直後の自動開始 (#131)', () => {

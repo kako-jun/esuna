@@ -25,7 +25,7 @@ import {
   clampResumeIndex,
   decideProgressSave,
   getProgress,
-  hasUsableProgress,
+  hasUsableNovelProgress,
   progressNotice,
   saveProgress,
 } from '../lib/progress'
@@ -54,7 +54,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const content = store.state.novelContent
     const index = store.state.currentSectionIndex
     if (!novel || !content || content.sections.length === 0) return
-    const decision = decideProgressSave(index, baseline, moved, hasUsableProgress(getProgress('novel', novel.id), content.sections.length))
+    const decision = decideProgressSave(index, baseline, moved, hasUsableNovelProgress(getProgress('novel', novel.id), content.sections.length))
     moved = decision.moved
     if (!decision.save) {
       lastSaved = true
@@ -93,7 +93,15 @@ export default function NovelReader(props: NovelReaderProps) {
   const applyContent = (content: NovelContent): number | null => {
     let resumed: number | null = null
     batch(() => {
-      resumed = clampResumeIndex(store.state.resumeSectionIndex, content.sections.length)
+      // 小説は、保存時の区切り数（totalCount）と今の区切り数が違う保存位置を使わない。
+      // 区切りの作り方が変わると別の場所を指すため、先頭から始める (progress.ts の判断メモ参照)
+      const novelId = store.state.selectedNovel?.id
+      const stored = novelId ? getProgress('novel', novelId) : null
+      const resumeCandidate =
+        stored && !hasUsableNovelProgress(stored, content.sections.length)
+          ? null
+          : store.state.resumeSectionIndex
+      resumed = clampResumeIndex(resumeCandidate, content.sections.length)
       baseline = resumed ?? 0
       moved = false
       store.setNovelContent(content)
@@ -253,6 +261,8 @@ export default function NovelReader(props: NovelReaderProps) {
     if (loading()) {
       return {
         label: `取得中…\n${store.state.selectedNovel?.title ?? '作品'}`,
+        // 取得中・失敗の間も、最初のタップと画面案内では役割の名前を読む (通常時と同じ流儀)
+        spokenLabel: '取得中の案内',
         action: () =>
           props.speech.speak(
             `${loadingMessage(`${FORMAL_SERVICE_NAMES.aozora} の「${store.state.selectedNovel?.title ?? '作品'}」`)}。外部サイトから本文を取得しています。しばらく待っても進まない場合は、1番で戻って別の作品を試してください。`,
@@ -262,6 +272,7 @@ export default function NovelReader(props: NovelReaderProps) {
     if (error()) {
       return {
         label: `取得失敗\n${store.state.selectedNovel?.title ?? '作品'}`,
+        spokenLabel: '取得失敗の案内',
         action: () =>
           props.speech.speak(
             `${error()!} 1番で戻り、別の作品を試してください。 6番で本文を再取得することもできます。`,
