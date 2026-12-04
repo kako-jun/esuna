@@ -16,6 +16,10 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   const [playlist, setPlaylist] = createSignal<AutoplayItem[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [isPlaying, setIsPlaying] = createSignal(false);
+  // おまかせ再生を一時停止したまま保持しているか。再生中かどうか(!isPlaying)から逆算すると、
+  // まだ何も再生していない・最後まで再生し終えた状態でも「一時停止中」になってしまい、
+  // 8 番のラベルが 6 番(再生)と逆向きになるので、専用の印で持つ(Podcast・ラジオと同じ形。#104)
+  const [autoplayPaused, setAutoplayPaused] = createSignal(false);
   const [timeRemaining, setTimeRemaining] = createSignal(0);
   createEffect(() => setUpdateBusy('autoplay', isPlaying()));
   onCleanup(() => { setUpdateBusy('autoplay', false) });
@@ -70,6 +74,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     } else {
       props.speech.speak('プレイリストの最後に到達しました');
       setIsPlaying(false);
+      setAutoplayPaused(false);
     }
   };
 
@@ -96,9 +101,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   // 8 番: 再生時間のカウントと読み上げの両方を一時停止/再開する。6 番(一時停止/再生)と状態を共有する
   const pauseResume = createPauseResumeAction(props.speech, {
     extraActive: () => isPlaying(),
-    extraPaused: () => !isPlaying() && playlist().length > 0,
-    pauseExtra: () => setIsPlaying(false),
-    resumeExtra: () => setIsPlaying(true),
+    extraPaused: () => autoplayPaused(),
+    pauseExtra: () => { setIsPlaying(false); setAutoplayPaused(true); },
+    resumeExtra: () => { setIsPlaying(true); setAutoplayPaused(false); },
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
   });
@@ -116,7 +121,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           { ...wrappedLabel('次の\nコンテ|ンツ'), action: nextContent },
           { ...wrappedLabel('今の\n内容と\n残り時間'), action: () => { const item = currentItem()!; props.speech.speak(`現在：${getContentTypeName(item.type)}、${item.title}。${item.description}。残り時間：${fmtTime(timeRemaining())}。プレイリスト：${currentIndex() + 1}/${playlist().length}`); } },
           { label: currentItem() ? `${getContentTypeName(currentItem()!.type)}\n${currentItem()!.title}` : '再生中', action: () => { const item = currentItem(); if (item) props.speech.speak(`${getContentTypeName(item.type)}、${item.title}`); } },
-          { label: isPlaying() ? '一時停止' : '再生', action: () => { const playing = isPlaying(); setIsPlaying(!playing); if (playing) { props.speech.stop(); props.speech.speak('一時停止しました'); } else { props.speech.speak('再生を再開しました'); } } },
+          { label: isPlaying() ? '一時停止' : '再生', action: () => { const playing = isPlaying(); setIsPlaying(!playing); setAutoplayPaused(playing); if (playing) { props.speech.stop(); props.speech.speak('一時停止しました'); } else { props.speech.speak('再生を再開しました'); } } },
           { label: `残り：${fmtTime(timeRemaining())}`, action: () => { props.speech.speak(`残り時間：${fmtTime(timeRemaining())}`); } },
           pauseResume.action(),
           createGuideAction('おまかせモード', props.speech, () => actionList),
