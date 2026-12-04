@@ -226,6 +226,29 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     }
   });
 
+  test('GW-7 [#130 レビュー SHOULD-1]: 作品一覧・番組一覧の 6 番 (お気に入り切替) は dynamic で、状態で変わるラベルを固定文にしない', () => {
+    // 6 番のラベルは isFavoriteNow() で「お気に入りから外す / お気に入りに追加」に切り替わる。
+    // dynamic が無いと、切り替わった側の文が画面案内に埋まり、固定文として登録・事前合成されてしまう
+    for (const name of ['components/NovelList.tsx', 'components/PodcastList.tsx']) {
+      const f = files.find((x) => x.name === name);
+      assert.ok(f, `${name} が無い`);
+      const sf = ts.createSourceFile(name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      let found = null;
+      const visit = (node) => {
+        if (ts.isArrayLiteralExpression(node)) {
+          const texts = node.elements.map((e) => e.getText(sf));
+          if (texts.includes('sleepTimer.action()')) found = texts;
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+      assert.ok(found, `${name}: actions 配列が無い`);
+      assert.equal(found.length, 9, `${name}: actions は 9 マス`);
+      assert.ok(found[5].includes('isFavoriteNow()'), `${name}: 6 番はお気に入り切替のマス`);
+      assert.ok(found[5].includes('dynamic: true'), `${name}: 6 番のお気に入り切替に dynamic: true が無い`);
+    }
+  });
+
   test('GW-5: registerGlobalStop は Podcast・ラジオ・音声メモ・おまかせの再生画面だけ', () => {
     const expected = [
       'components/AutoplayPlayer.tsx',
