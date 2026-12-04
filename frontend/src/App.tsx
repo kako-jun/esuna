@@ -220,12 +220,13 @@ export default function App() {
         },
       },
       {
-        ...wrappedLabel('Mastodon\u00a0/ Bluesky', 'Mastodon / Bluesky'),
+        // 現行は Mastodon の投稿へ直接進む。Bluesky との選択は段階 4 の SNS ハブで入る (#104 段階 3 レビュー S-1)
+        label: 'Mastodon',
         action: () => {
           navigateTo('sns')
           store.setContentType('sns')
           speechManager()?.speak(
-            `Mastodon と Bluesky の画面へ移動しました。${getFeatureStatusSummary('sns')}`,
+            `Mastodon の画面へ移動しました。${getFeatureStatusSummary('sns')}`,
           )
         },
       },
@@ -533,7 +534,7 @@ export default function App() {
         label: '機能説明',
         action: () => {
           speechManager()?.speak(
-            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。`,
+            `利用可能な機能を説明します。${FORMAL_SERVICE_NAMES.hatena}では人気エントリーとコメントを確認できます。${FORMAL_SERVICE_NAMES.sns} では Mastodon の公開投稿を確認できます。X には未対応です。${FORMAL_SERVICE_NAMES.fivech} は現在未対応で、板名の確認までです。${FORMAL_SERVICE_NAMES.aozora}は現在取得に失敗する場合があります。`,
           )
         },
       },
@@ -775,12 +776,19 @@ export default function App() {
                     }
                     break
                   case 'rss-feed':
-                    // 記事画面は sessionStorage の選択中フィードを読むので、お気に入りのデータから復元する (#104 段階 3)
-                    if (favorite.data?.url && typeof window !== 'undefined') {
-                      sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
+                    // 記事画面は sessionStorage の選択中フィードを読むので、お気に入りのデータから復元する (#104 段階 3)。
+                    // URL が無いときは記事画面へ進まない (前に選んだフィードが残っていて別の記事が
+                    // 開いてしまうため)。他の種類と同じく一覧画面へ落とす (#104 段階 3 レビュー S-4)
+                    if (favorite.data?.url) {
+                      if (typeof window !== 'undefined') {
+                        sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
+                      }
+                      navigateTo('rss-articles')
+                      speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)
+                    } else {
+                      navigateTo('rss-feeds')
+                      speechManager()!.speak('RSSフィード一覧に移動しました')
                     }
-                    navigateTo('rss-articles')
-                    speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)
                     break
                   case 'radio':
                     if (favorite.data?.id) {

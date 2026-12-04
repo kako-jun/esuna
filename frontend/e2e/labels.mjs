@@ -17,7 +17,7 @@ export const LABELS = {
   // メインメニューの行き先
   main: {
     hatena: 'はてなブックマーク',
-    sns: 'Mastodon/Bluesky',
+    sns: 'Mastodon',
     rss: 'RSSニュース',
     novel: '青空文庫',
     audio: 'Podcast/ラジオ',

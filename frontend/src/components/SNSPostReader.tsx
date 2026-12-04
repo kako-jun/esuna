@@ -20,7 +20,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
   // 切り替えのマスは廃止したので、表示先は Mastodon 固定 (Bluesky は段階 4 の SNS ハブから開く)
-  const [platform] = createSignal<'mastodon' | 'bluesky'>('mastodon')
+  const platform = 'mastodon' as const
 
   onMount(() => {
     if (store.state.snsPosts.length === 0) {
@@ -31,15 +31,15 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   const loadPosts = async () => {
     setLoading(true)
     try {
-      const posts = await fetchSNSPosts(platform(), undefined, 20)
+      const posts = await fetchSNSPosts(platform, undefined, 20)
       store.setSNSPosts(posts)
       props.speech.speak(
-        `${platform() === 'mastodon' ? 'Mastodon' : 'Bluesky'} の投稿を${posts.length}件読み込みました。`,
+        `Mastodon の投稿を${posts.length}件読み込みました。`,
       )
     } catch (err) {
       console.error('Failed to load posts:', err)
       props.speech.speak(
-        `${platform() === 'mastodon' ? 'Mastodon' : 'Bluesky'} の投稿を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、6番でもう一度試せます。`,
+        'Mastodon の投稿を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、6番でもう一度試せます。',
       )
     } finally {
       setLoading(false)
@@ -114,7 +114,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
       { ...wrappedLabel('投稿を\n読む'), action: speakPost },
       {
         label: loading()
-          ? `${platform() === 'mastodon' ? 'Mastodon' : 'Bluesky'}\n取得中…`
+          ? 'Mastodon\n取得中…'
           : store.getCurrentSNSPost()
             ? `${store.getCurrentSNSPost()!.author}\n${previewText(store.getCurrentSNSPost()!.text, 58)}`
             : '投稿なし',

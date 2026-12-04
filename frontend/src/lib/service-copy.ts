@@ -49,7 +49,8 @@ export function retryFailureSpeech(targetName: string): string {
 
 export const FORMAL_SERVICE_NAMES = {
   hatena: 'はてなブックマーク',
-  sns: 'Mastodon / Bluesky',
+  // 現行の SNS 画面は Mastodon のみ。Bluesky との選択は段階 4 の SNS ハブで入る (#104 段階 3 レビュー S-1)
+  sns: 'Mastodon',
   fivech: '5ちゃんねる',
   rss: 'RSSニュース',
   aozora: '青空文庫',
@@ -62,7 +63,7 @@ export function getFeatureStatusSummary(key: keyof typeof FORMAL_SERVICE_NAMES):
     case 'hatena':
       return '人気記事とコメントを確認できます。'
     case 'sns':
-      return 'Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。'
+      return 'Mastodon の公開投稿を確認できます。X には未対応です。'
     case 'fivech':
       return '現在未対応です。板名の確認までで、スレッド一覧とレス取得は使えません。'
     case 'rss':
