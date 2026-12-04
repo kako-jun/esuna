@@ -4,6 +4,7 @@
 // - 合成や再生に失敗したら、失敗した文と残りを onFailure に渡す(標準の声で続けるのは呼び出し側)
 // DOM・ONNX には触れない。合成と音の出力は deps から受け取る(単体テストでは偽物を渡す)。
 import { SYNTH_PARAMS } from './manifest.ts'
+import { applyEnglishReadings } from './english-readings.ts'
 
 export interface SynthesizedAudio {
   samples: Float32Array
@@ -299,11 +300,16 @@ export class BuiltinPlayer {
     if (!segment.audio) {
       const { lengthScale } = playbackParams(segment.options)
       const started = Date.now()
-      const promise = this.deps.synthesize(segment.text, { lengthScale }, () => generation !== this.generation)
+      // 英単語の読み割り当て(#81)は合成に渡す文面だけに適用する。segment.text は原文のまま
+      // 残し、合成に失敗して標準の声へ渡す文(onFailure)や表示には影響させない
+      const synthText = applyEnglishReadings(segment.text)
+      const promise = this.deps.synthesize(synthText, { lengthScale }, () => generation !== this.generation)
       promise.then(
         () => {
           segment.synthMs = Date.now() - started
-          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)
+          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)。
+          // 見積もり側(estimateSynthMs)は原文 segment.text の長さを掛けるので、記録側も
+          // 置換後の synthText ではなく原文の長さで割って基準をそろえる(#81 レビュー)
           this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
           if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
         },
