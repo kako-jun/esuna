@@ -1,6 +1,6 @@
 {
 "_note": "implemented_stage は実装済みの段階（docs/grid-layout.md の実装の段階の表の「完了」と一致させる。e2e の規則スモークの既定の有効段階もこれ）。実装 PR で上げる。 esuna 9マスの割り付けの正本（#104 案B 確定版）。docs の全画面×9マスの表と、種別ごとの 2〜7 の表は、このデータから layout_check.py が生成する。直接 docs の表を編集しない。cells は [役割, 表示ラベル] を 1〜9 番の順に 9 個。",
-"implemented_stage": 1,
+"implemented_stage": 2,
 "types": {"MAIN": "メイン", "M": "メニュー", "L": "一覧", "R": "本文", "P": "再生", "P2": "再生の操作", "O": "自分の物の一覧"},
 "rules": {
  "fixed": {"1": "BACK", "8": "PAUSE", "9": "GUIDE"},

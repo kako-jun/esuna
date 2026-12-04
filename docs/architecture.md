@@ -100,7 +100,7 @@ frontend/src/
 │   ├── VoiceMemoRecorder.tsx    # 音声メモ録音
 │   ├── TimerManager.tsx         # タイマー管理
 │   ├── AutoplayPlayer.tsx       # おまかせモード
-│   ├── AutoplaySettings.tsx     # おまかせ設定
+│   ├── AutoplaySection.tsx      # 介助者メニューの「おまかせ」タブ（おまかせ設定。#111 で本人の画面から移動）
 │   ├── CaregiverMenu.tsx        # 介助者メニュー（9マスではない画面）
 │   ├── InstallSection.tsx       # 介助者メニューのインストール欄
 │   ├── IdleRing.tsx             # 自動で閉じるまでの円
