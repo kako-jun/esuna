@@ -256,7 +256,9 @@ function sanitizeAutoplay(v: unknown): Checked<unknown> {
       return types.includes(FAIL as never) ? FAIL : types
     }) &&
     take(out, v, 'playDuration', (x) => int(x, ...LIMITS.playDurationMinutes)) &&
-    take(out, v, 'shuffle', bool)
+    take(out, v, 'shuffle', bool) &&
+    // endless は #111 で足した任意項目。無いファイル（旧形式）もそのまま通す
+    take(out, v, 'endless', bool)
   return ok ? out : FAIL
 }
 

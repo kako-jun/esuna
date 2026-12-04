@@ -186,6 +186,15 @@ describe('範囲外・悪意のある値の拒否（保存されない・今の�
     assertRejectedAndUntouched({ autoplaySettings: { playDuration: 2.5 } })
     assertRejectedAndUntouched({ autoplaySettings: { enabledTypes: ['novel', 'virus'] } })
   })
+  test('autoplay の endless（#111）は任意項目: 真偽は通し、それ以外は拒否し、無い旧形式も通す', () => {
+    const withEndless = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 5, shuffle: false, endless: true } }))
+    assert.equal(withEndless.ok, true)
+    assert.equal(withEndless.data.autoplaySettings.endless, true)
+    const without = backup.parseBackupJson(wrap({ autoplaySettings: { enabledTypes: ['novel'], playDuration: 5, shuffle: false } }))
+    assert.equal(without.ok, true)
+    assert.equal('endless' in without.data.autoplaySettings, false)
+    assertRejectedAndUntouched({ autoplaySettings: { endless: 'yes' } })
+  })
   test('timers・progress は非負の整数', () => {
     const timer = { id: 't', title: 'x', durationSeconds: 10, remainingSeconds: 5, isActive: false }
     assertRejectedAndUntouched({ timers: [{ ...timer, remainingSeconds: -1 }] })

@@ -3,6 +3,7 @@
 // ドラッグの振動はこの画面に届かない。
 
 import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
+import AutoplaySection from './AutoplaySection'
 import DataSection from './DataSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
@@ -23,6 +24,7 @@ import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 const TABS = [
   { id: 'setup', label: '使用準備' },
   { id: 'voice', label: '音声' },
+  { id: 'autoplay', label: 'おまかせ' },
   { id: 'data', label: 'データ' },
   { id: 'credits', label: 'クレジット' },
   { id: 'about', label: 'このアプリ' },
@@ -275,6 +277,9 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </Show>
         <Show when={tab() === 'voice'}>
           <VoiceSection onShowCredits={() => selectTab('credits')} />
+        </Show>
+        <Show when={tab() === 'autoplay'}>
+          <AutoplaySection />
         </Show>
         <Show when={tab() === 'data'}>
           <DataSection />
