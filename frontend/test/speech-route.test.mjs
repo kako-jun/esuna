@@ -89,7 +89,8 @@ describe('SpeechManager の経路選択', () => {
     reset();
     b.handlers.onFailure(['一', '二'], new Error('boom'));
     assert.equal(b.failed, 1);
-    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一']);
+    // 残りの文は全て即時にブラウザのキューへ発行される (1 文ずつ onend を待たない)
+    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一', '二']);
   });
 
   test('出力が使えないだけ(AudioBlockedError)なら、ダウンロードした声は失敗にせず、案内も付けない', () => {
