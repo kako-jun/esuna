@@ -278,4 +278,48 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     assert.ok(unfreezeIdx !== -1, 'App: navigateTo がおやすみタイマーの凍結を解いていない');
     assert.ok(unfreezeIdx < nav.indexOf('setCurrentPage(page)'), 'App: 凍結解除は画面遷移の前に行う');
   });
+
+  test('GW-8 [#130 レビュー SHOULD-2 の (b)]: 全画面の中央 (5 番) は、案内での静的な名指し (guideLabel) を持つ', () => {
+    // 中央の生ラベルはタイトル・次の値などの動的な文なので画面案内には入れず、
+    // 静的な役割名 (guideLabel) で名指しする。付け忘れると案内が「5 は状態で変わります。」に
+    // 倒れて中身が伝わらなくなるので、createGuideAction で終わる全ての actions 配列を固定する
+    let checked = 0;
+    for (const f of files) {
+      if (!f.source.includes('createGuideAction(')) continue;
+      const sf = ts.createSourceFile(f.name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const visit = (node) => {
+        if (ts.isArrayLiteralExpression(node)) {
+          const texts = node.elements.map((e) => e.getText(sf));
+          if (texts.length > 0 && texts[texts.length - 1].startsWith('createGuideAction(')) {
+            checked++;
+            const spread = texts.find((t) => t.startsWith('...'));
+            if (spread) {
+              // 速度設定のプリセット列のようにマスを展開で作る画面は、展開側で名指しを持つ
+              assert.ok(spread.includes('guideLabel:'), `${f.name}: 展開で作るマスに guideLabel が無い`);
+            } else if (texts.length === 9) {
+              const centre = texts[4];
+              if (centre.includes('centerCell()')) {
+                // 中央を関数で作る画面は、下の centerCell 側の検査で固定する
+              } else if (!/label:\s*''/.test(centre)) {
+                assert.ok(centre.includes('guideLabel:'), `${f.name}: 中央 (5 番) に guideLabel が無い`);
+              }
+            }
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    assert.ok(checked >= 27, `案内を持つ actions 配列が 27 本以上あるはず (実際: ${checked})`);
+
+    // 中央を centerCell() で作る 4 画面は、返す 3 つの状態 (取得中・失敗・通常) すべてに名指しを付ける
+    for (const name of ['components/NovelReader.tsx', 'components/PodcastPlayer.tsx', 'components/RSSArticleReader.tsx', 'components/RadioPlayer.tsx']) {
+      const src = byName(name).source;
+      const start = src.indexOf('const centerCell');
+      assert.ok(start !== -1, `${name}: centerCell が無い`);
+      const body = src.slice(start, src.indexOf('const actions', start));
+      const count = (body.match(/guideLabel:/g) || []).length;
+      assert.ok(count >= 3, `${name}: centerCell の全ての返り値に guideLabel が必要 (実際: ${count})`);
+    }
+  });
 });

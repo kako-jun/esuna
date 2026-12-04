@@ -248,6 +248,8 @@ export default function App() {
       },
       {
         ...wrappedLabel('Podcast\u00a0/ ラジオ', 'Podcast / ラジオ'),
+        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
+        guideLabel: 'Podcast / ラジオ',
         action: () => {
           navigateTo('audio')
           speechManager()?.speak(
@@ -311,6 +313,7 @@ export default function App() {
       },
       {
         label: 'タイマー',
+        guideLabel: 'タイマー',
         action: () => {
           navigateTo('timer')
           speechManager()?.speak('タイマーに移動しました')
@@ -446,7 +449,8 @@ export default function App() {
       // 保存したピッチの値は消さず、ブラウザ標準の声ではそのまま使う。詰めない
       { label: '', action: () => {} },
       // 中央のマスに、押すと変わる次の値(音量)を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。押すと声で読む
-      { ...cell(note), action: () => speechManager()?.speak(note.spoken) },
+      // 案内では値そのものでなく静的な役割名で名指しする(#130 レビュー SHOULD-2 の (b))
+      { ...cell(note), guideLabel: '次の値の案内', action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       pauseCell(),
@@ -467,6 +471,9 @@ export default function App() {
       ...SPEED_PRESETS.map(({ rate, label }) => ({
         ...wrappedLabel(speedPresetCell(rate, speechRate()).label, speedPresetCell(rate, speechRate()).spoken),
         badge: speedPresetCell(rate, speechRate()).badge,
+        // プリセットの名前(○倍速)は静的なので、案内では役割名としてそのまま名指しする。
+        // 状態で変わるのは「いま選ばれています」の添えだけ(#130 レビュー SHOULD-2 の (b))
+        guideLabel: `${rate}倍速`,
         // 選ばれているプリセットは読み上げ名に「いま選ばれています」が付く状態依存の文なので、
         // 固定文として事前合成しない(#130 レビュー M1 残件)
         dynamic: true,
@@ -500,6 +507,7 @@ export default function App() {
       empty,
       {
         ...wrappedLabel('介助者メニュー|を開く'),
+        guideLabel: '介助者メニューを開く',
         action: () => {
           navigateTo('caregiver-menu')
           speechManager()?.speak('介助者向けの画面です。ボタンを60秒押さなければ、設定に戻ります')
@@ -554,6 +562,7 @@ export default function App() {
       },
       {
         ...wrappedLabel('キーボード|操作の説明'),
+        guideLabel: 'キーボード操作の説明',
         action: () => {
           speechManager()?.speak(
             'キーボード操作を説明します。1から9キー（テンキーも使えます）：そのエリアをタップしたのと同じ動きで、1回目は読み上げ、同じキーをもう一度押すと実行。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：戻る（1番と同じ）。読み上げを止める・再開するのは8番です。ゲームパッドの十字キーとAボタン、Bボタンも、矢印、Enter、Escapeと同じように使えます。',

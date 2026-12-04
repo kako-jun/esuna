@@ -32,41 +32,47 @@ describe('画面案内', () => {
     assert.equal(guide, 'テストです。1 は 戻る。2 は 次のタイマー。右下は画面案内です。');
   });
 
-  test('中央の長い内容は省略する', () => {
+  test('中央の長い内容は入れず、静的な役割名(guideLabel)で名指しする', () => {
     const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
-    actions.push(action({ label: 'あ'.repeat(15) + '\n' + 'い'.repeat(15) }));
-    assert.equal(buildGridGuide('テスト', actions), 'テストです。5 はコンテンツです。右下は画面案内です。');
+    actions.push(action({ label: 'あ'.repeat(15) + '\n' + 'い'.repeat(15), guideLabel: 'いまの項目の題名' }));
+    assert.equal(buildGridGuide('テスト', actions), 'テストです。5 は いまの項目の題名です。右下は画面案内です。');
   });
 });
 
-describe('中央と dynamic なマスの案内は値を埋めない(#130 レビュー M1 残件)', () => {
-  test('中央のマスは、短くても・fullInGuide 相当でも常に抽象化する(次の値などの動的な値が案内に入らない)', () => {
+describe('中央と dynamic なマスの案内は値を埋めない(#130 レビュー M1 残件・SHOULD-2 の (b))', () => {
+  test('中央のマスは、短くても・fullInGuide 相当でも生ラベルを入れず、静的な役割名で名指しする(次の値などの動的な値が案内に入らない)', () => {
     const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
     const long = '音量を押すと小になります。音量をもう一度押すと標準になります';
-    actions.push(action({ ...wrappedLabel('音量を|押すと小', long), fullInGuide: true }));
-    assert.equal(buildGridGuide('テスト', actions), 'テストです。5 はコンテンツです。右下は画面案内です。');
-    // 短い中央ラベル(メニューの行き先等)も、値が変わりうる前提で抽象化する
+    actions.push(action({ ...wrappedLabel('音量を|押すと小', long), fullInGuide: true, guideLabel: '次の値の案内' }));
+    const guide = buildGridGuide('テスト', actions);
+    assert.equal(guide, 'テストです。5 は 次の値の案内です。右下は画面案内です。');
+    assert.ok(!guide.includes('音量を押すと小'), '中央の生ラベルは案内に入らない');
+    // guideLabel が無い中央は、値を含まない言い方に倒す(短いラベルでも値を埋めない)
     const short = [0, 1, 2, 3].map(() => action({ label: '' }));
     short.push(action({ label: 'タイマーなし' }));
-    assert.equal(buildGridGuide('テスト', short), 'テストです。5 はコンテンツです。右下は画面案内です。');
+    const shortGuide = buildGridGuide('テスト', short);
+    assert.equal(shortGuide, 'テストです。5 は状態で変わります。右下は画面案内です。');
+    assert.ok(!shortGuide.includes('タイマーなし'), '中央の生ラベルは案内に入らない');
+    assert.ok(!shortGuide.includes('コンテンツ'), '「コンテンツ」のような中身の分からない言い方はしない');
   });
 
-  test('dynamic なマスは、値そのものではなく位置だけを固定文で伝える', () => {
+  test('dynamic なマスは、静的な役割名(guideLabel)があればそれで名指しし、無ければ位置だけを固定文で伝える', () => {
     const guide = buildGridGuide('テスト', [
       action({ label: '戻る' }),
       action({ label: '速度設定、いまは1.5倍', dynamic: true }),
       action({ label: '' }),
       action({ label: '' }),
       action({ label: '' }),
-      action({ label: '' }),
+      action({ label: '1.5倍速、いま選ばれています', dynamic: true, guideLabel: '1.5倍速' }),
       action({ label: 'おやすみ 30分', dynamic: true }),
       action({ label: '一時停止', dynamic: true }),
     ]);
     assert.equal(
       guide,
-      'テストです。1 は 戻る。2 は状態で変わります。7 は状態で変わります。8 は状態で変わります。右下は画面案内です。',
+      'テストです。1 は 戻る。2 は状態で変わります。6 は 1.5倍速。7 は状態で変わります。8 は状態で変わります。右下は画面案内です。',
     );
-    assert.ok(!guide.includes('1.5倍'), 'いまの値は案内に入らない');
+    assert.ok(!guide.includes('いまは1.5倍'), 'いまの値は案内に入らない');
+    assert.ok(!guide.includes('いま選ばれています'), '状態を表す添えは案内に入らない');
     assert.ok(!guide.includes('おやすみ 30分'), '状態で変わる値は案内に入らない');
   });
 });
@@ -96,7 +102,7 @@ describe('固定文の登録(#130 レビュー M1)', () => {
       action({ label: '前へ' }),
       action({ label: '' }),
       action({ label: '' }),
-      action({ label: centreTitle }),
+      action({ label: centreTitle, guideLabel: 'いまの作品の題名' }),
       action({ label: '' }),
       action({ label: 'おやすみ 30分', dynamic: true }),
       action({ label: '一時停止', dynamic: true }),
@@ -111,7 +117,7 @@ describe('固定文の登録(#130 レビュー M1)', () => {
     assert.ok(!texts.includes('おやすみ 30分'), 'dynamic なラベルは登録しない');
     assert.ok(!texts.includes('一時停止'), 'dynamic なラベルは登録しない');
     const guide = texts[texts.length - 1];
-    assert.ok(guide.includes('5 はコンテンツです。'), '画面案内文は中央を抽象化して登録する');
+    assert.ok(guide.includes('5 は いまの作品の題名です。'), '画面案内文は中央を静的な役割名で名指しして登録する');
     assert.ok(!guide.includes('おやすみ 30分'), '画面案内文にも dynamic な値は入らない');
     assert.ok(!guide.includes(centreTitle), '画面案内文にも中央の生ラベルは入らない');
   });

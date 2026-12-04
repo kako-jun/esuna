@@ -275,6 +275,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
         label: memos()[currentIndex()]
           ? `${memos()[currentIndex()]!.title}\n${Math.floor(memos()[currentIndex()]!.duration / 60)}分${Math.floor(memos()[currentIndex()]!.duration % 60)}秒${isPlaying() ? '（再生中）' : ''}`
           : 'メモなし',
+        guideLabel: 'いまのメモ',
         action: playMemo,
       },
       // ラベルは録音状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)

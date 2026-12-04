@@ -110,6 +110,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
           : store.getCurrentSNSPost()
             ? `${store.getCurrentSNSPost()!.author}\n${previewText(store.getCurrentSNSPost()!.text, 58)}`
             : '投稿なし',
+        guideLabel: 'いまの投稿',
         action: speakPost,
       },
       {

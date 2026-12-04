@@ -94,6 +94,7 @@ export default function NovelList(props: NovelListProps) {
         label: POPULAR_NOVELS[currentIndex()]
           ? centerTitle(POPULAR_NOVELS[currentIndex()].title, currentIndex())
           : '作品なし',
+        guideLabel: 'いまの作品の題名',
         action: () => {
           const novel = POPULAR_NOVELS[currentIndex()]
           store.setSelectedNovel(novel)

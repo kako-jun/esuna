@@ -77,6 +77,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
         : store.getCurrentBoard()
           ? centerTitle(store.getCurrentBoard()!.title, store.state.currentBoardIndex)
           : '板なし',
+      guideLabel: 'いまの板の名前',
       action: speakBoard,
     },
     {

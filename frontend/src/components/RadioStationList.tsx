@@ -101,6 +101,7 @@ export default function RadioStationList(props: RadioStationListProps) {
           : allStations[currentIndex()].service === 'radiko'
             ? `${allStations[currentIndex()].name}\n再生未対応`
             : allStations[currentIndex()].name,
+        guideLabel: 'いまの局の名前',
         status: allStations[currentIndex()]?.service === 'radiko' ? 'unimplemented' : 'default',
         action: () => {
           const station = allStations[currentIndex()]

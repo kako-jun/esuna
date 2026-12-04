@@ -255,10 +255,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     }),
   )
 
+  // 中央(5 番)の案内での名指しは、状態(取得中・失敗・エピソード)によらない静的な役割名で統一する
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
         label: `取得中…\n${store.state.selectedPodcast?.title ?? '番組'}`,
+        guideLabel: 'いまのエピソードの題名',
         action: () =>
           props.speech.speak(
             `${loadingMessage(`${store.state.selectedPodcast?.title ?? '番組'}のエピソード`)}。外部の番組フィードを取得しています。しばらく待っても進まない場合は、1番で戻って別の番組を試してください。`,
@@ -268,6 +270,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     if (error()) {
       return {
         label: `取得失敗\n${store.state.selectedPodcast?.title ?? '番組'}`,
+        guideLabel: 'いまのエピソードの題名',
         action: () => props.speech.speak(`${error()!} 1番で戻り、別の番組を試してください。`),
       }
     }
@@ -275,6 +278,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       label: store.getCurrentEpisode()
         ? centerTitle(store.getCurrentEpisode()!.title, store.state.currentEpisodeIndex)
         : 'エピソードなし',
+      guideLabel: 'いまのエピソードの題名',
       action: speakEpisode,
     }
   }

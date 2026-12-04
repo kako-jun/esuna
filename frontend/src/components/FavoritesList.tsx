@@ -56,6 +56,7 @@ export default function FavoritesList(props: FavoritesListProps) {
         label: favorites()[currentIndex()]
           ? centerTitle(favorites()[currentIndex()]!.title, currentIndex())
           : 'お気に入りなし',
+        guideLabel: 'いまのお気に入りの題名',
         action: () => { const fav = favorites()[currentIndex()]; if (!fav) { props.speech.speak('お気に入りがありません'); return; } props.speech.speak(`${fav.title} を開きます`); props.onSelectFavorite(fav); },
       },
       {

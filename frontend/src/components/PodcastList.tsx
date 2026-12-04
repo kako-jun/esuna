@@ -70,6 +70,7 @@ export default function PodcastList(props: PodcastListProps) {
         label: POPULAR_PODCASTS[currentIndex()]
           ? centerTitle(POPULAR_PODCASTS[currentIndex()].title, currentIndex())
           : '番組なし',
+        guideLabel: 'いまの番組の題名',
         action: () => {
           const podcast = POPULAR_PODCASTS[currentIndex()];
           store.setSelectedPodcast(podcast);

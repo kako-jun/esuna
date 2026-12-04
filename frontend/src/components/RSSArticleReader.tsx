@@ -92,10 +92,12 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     delay: 2000,
   })
 
+  // 中央(5 番)の案内での名指しは、状態(取得中・失敗・記事)によらない静的な役割名で統一する
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
         label: `取得中…\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
+        guideLabel: 'いまの記事の題名',
         action: () =>
           props.speech.speak(
             `${loadingMessage(feedName() ? `${feedName()}の記事` : `${FORMAL_SERVICE_NAMES.rss}の記事`)}。外部ニュースサイトから記事一覧を取得しています。しばらく待っても進まない場合は、1番で戻って別のサイトを試してください。`,
@@ -105,6 +107,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (error()) {
       return {
         label: `取得失敗\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
+        guideLabel: 'いまの記事の題名',
         action: () =>
           props.speech.speak(`${error()!} 1番で戻り、別のニュースサイトを試してください。`),
       }
@@ -113,6 +116,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       label: articles()[currentIndex()]
         ? centerTitle(articles()[currentIndex()]!.title, currentIndex())
         : '記事なし',
+      guideLabel: 'いまの記事の題名',
       action: speakArticle,
     }
   }

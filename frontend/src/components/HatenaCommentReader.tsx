@@ -139,6 +139,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           : store.getCurrentComment()
             ? `${store.getCurrentComment()!.user_name}\n${previewText(store.getCurrentComment()!.text, 58)}`
             : 'コメントなし',
+        guideLabel: 'いまのコメント',
         action: speakComment,
       },
       { ...wrappedLabel('コメント|を|再取得'), action: reload },

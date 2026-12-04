@@ -313,7 +313,7 @@ describe('動的ラベルの除外(M1)', () => {
       { label: '前へ', action: () => {} },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
-      { label: centreTitle, action: () => {} },
+      { label: centreTitle, guideLabel: 'いまの作品の題名', action: () => {} },
       { label: '', action: () => {} },
       { label: 'おやすみ 30分', dynamic: true, action: () => {} },
       { label: '一時停止', dynamic: true, action: () => {} },
@@ -326,8 +326,8 @@ describe('動的ラベルの除外(M1)', () => {
     assert.ok(!registered.includes('一時停止'), 'dynamic なラベルは登録されない');
     assert.ok(registered.includes('戻る'), '固定ラベルは登録される');
     assert.ok(
-      registered.some((t) => t.includes('5 はコンテンツです。')),
-      '画面案内文(中央は抽象化)は登録される',
+      registered.some((t) => t.includes('5 は いまの作品の題名です。')),
+      '画面案内文(中央は静的な役割名で名指し)は登録される',
     );
 
     // レジストリから計画を組むスケジューラ(BuiltinVoice と同じ配線)で最後まで回す

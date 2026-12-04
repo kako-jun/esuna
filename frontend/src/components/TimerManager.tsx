@@ -101,6 +101,7 @@ export default function TimerManager(props: TimerManagerProps) {
         label: timers()[currentIndex()]
           ? `${timers()[currentIndex()]!.title}\n残り ${formatTime(timers()[currentIndex()]!.remainingSeconds)}${timers()[currentIndex()]!.isActive ? '（動作中）' : ''}`
           : 'タイマーなし',
+        guideLabel: 'いまのタイマー',
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('タイマーがありません'); return; }
@@ -130,6 +131,7 @@ export default function TimerManager(props: TimerManagerProps) {
       { ...wrappedLabel('プリ|セット名'), action: speakPreset },
       {
         label: PRESET_TIMERS[presetIndex()].title,
+        guideLabel: 'いまのプリセットの名前',
         action: () => {
           const preset = PRESET_TIMERS[presetIndex()];
           createTimer(preset.title, preset.seconds);

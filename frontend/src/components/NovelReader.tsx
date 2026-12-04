@@ -206,10 +206,12 @@ export default function NovelReader(props: NovelReaderProps) {
     delay: 2000,
   })
 
+  // 中央(5 番)の案内での名指しは、状態(取得中・失敗・区切り)によらない静的な役割名で統一する
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
         label: `取得中…\n${store.state.selectedNovel?.title ?? '作品'}`,
+        guideLabel: 'いまの区切りの題名',
         action: () =>
           props.speech.speak(
             `${loadingMessage(`${FORMAL_SERVICE_NAMES.aozora} の「${store.state.selectedNovel?.title ?? '作品'}」`)}。外部サイトから本文を取得しています。しばらく待っても進まない場合は、1番で戻って別の作品を試してください。`,
@@ -219,6 +221,7 @@ export default function NovelReader(props: NovelReaderProps) {
     if (error()) {
       return {
         label: `取得失敗\n${store.state.selectedNovel?.title ?? '作品'}`,
+        guideLabel: 'いまの区切りの題名',
         action: () =>
           props.speech.speak(
             `${error()!} 1番で戻り、別の作品を試してください。 6番で本文を再取得することもできます。`,
@@ -233,6 +236,7 @@ export default function NovelReader(props: NovelReaderProps) {
             `区切り ${store.state.currentSectionIndex + 1}`,
           )
         : '本文なし',
+      guideLabel: 'いまの区切りの題名',
       action: () => speakSection(),
     }
   }
