@@ -17,7 +17,7 @@ export const LABELS = {
   // メインメニューの行き先
   main: {
     hatena: 'はてなブックマーク',
-    sns: 'Mastodon/Bluesky',
+    sns: 'Mastodon',
     rss: 'RSSニュース',
     novel: '青空文庫',
     audio: 'Podcast/ラジオ',
@@ -60,12 +60,12 @@ export const LABELS = {
 export const SCREEN_MARKERS = {
   main: ['=Podcast/ラジオ', '=保存/補助'],
   'hatena-entry': ['記事の概要'],
-  sns: ['SNSを切替'],
+  sns: ['投稿を再取得'],
   'rss-feeds': ['フィード名'],
   'novel-list': ['作品の紹介'],
   audio: ['=Podcast', '=ラジオ'],
   'podcast-list': ['番組の紹介'],
-  'podcast-ep': ['番組名と再生状態'],
+  'podcast-ep': ['エピソードの説明'],
   'radio-list': ['局の紹介'],
   'radio-player': ['局と再生状態'],
   tools: ['=おまかせ', '=タイマー', '=メモ'],

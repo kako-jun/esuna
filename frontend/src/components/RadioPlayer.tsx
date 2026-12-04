@@ -99,7 +99,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
                 '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
               )
               props.speech.speak(
-                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。6番で再生を試みるか、1番で戻ってください。',
+                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。5番で再生を試みるか、1番で戻ってください。',
               )
             })
         })
@@ -125,7 +125,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
               '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
             )
             props.speech.speak(
-              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。6番で再生を試みるか、1番で戻ってください。',
+              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。5番で再生を試みるか、1番で戻ってください。',
             )
           })
       })
@@ -265,11 +265,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           ),
       }
     }
+    // 5 番は再生 / 一時停止。中央のラベルは局名と再生状態 (#104 段階 3)
     return {
       label: `${props.station.name}\n${isPlaying() ? '再生中' : '一時停止中'}`,
-      action: () => {
-        props.speech.speak(`${props.station.name}。${isPlaying() ? '再生中' : '一時停止中'}`)
-      },
+      action: togglePlay,
     }
   }
 
@@ -304,7 +303,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         },
       },
       centerCell(),
-      { label: isPlaying() ? '一時停止' : '再生', action: togglePlay },
+      { label: '', action: () => {} },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('ラジオ再生画面', props.speech, () => actionList),

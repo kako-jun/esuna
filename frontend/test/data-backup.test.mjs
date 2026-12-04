@@ -21,6 +21,7 @@ const storage = installStorage()
 
 const backup = await import('../src/lib/data-backup.ts')
 const root = await import('../src/lib/storage-root.ts')
+const radio = await import('../src/lib/radio.ts')
 
 const SAMPLE = {
   settings: {
@@ -68,6 +69,153 @@ describe('往復', () => {
     assert.equal(parsed.ok, true)
     assert.equal(backup.applyBackup(parsed.data), true)
     assert.deepEqual(current(), SAMPLE)
+  })
+
+  test('ラジオのお気に入りは data の name・service・requiresBackend が往復で残る (#104 段階 3 レビュー M-1)', () => {
+    const json = JSON.stringify({
+      app: 'esuna',
+      version: 1,
+      data: {
+        favorites: [{
+          id: 'radio_nhk-r1',
+          type: 'radio',
+          title: 'NHKラジオ第1',
+          description: 'ニュース、スポーツ、情報番組',
+          data: { id: 'nhk-r1', name: 'NHKラジオ第1', description: 'ニュース、スポーツ、情報番組', service: 'nhk', requiresBackend: true },
+          addedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      },
+    })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true)
+    assert.deepEqual(parsed.data.favorites[0].data, {
+      id: 'nhk-r1',
+      name: 'NHKラジオ第1',
+      description: 'ニュース、スポーツ、情報番組',
+      service: 'nhk',
+      requiresBackend: true,
+    })
+  })
+
+  test('ラジオのお気に入りは streamUrl も往復で残る', () => {
+    const json = JSON.stringify({
+      app: 'esuna',
+      version: 1,
+      data: {
+        favorites: [{
+          id: 'radio_local',
+          type: 'radio',
+          title: 'ローカル局',
+          data: { id: 'local-1', name: 'ローカル局', description: '地域の放送', service: 'other', streamUrl: 'https://example.test/stream.m3u8', requiresBackend: false },
+          addedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      },
+    })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.data.favorites[0].data.streamUrl, 'https://example.test/stream.m3u8')
+    assert.equal(parsed.data.favorites[0].data.name, 'ローカル局')
+    assert.equal(parsed.data.favorites[0].data.service, 'other')
+    assert.equal(parsed.data.favorites[0].data.requiresBackend, false)
+  })
+
+  test('NHK WORLD RADIO JAPAN (streamUrl が空文字) のお気に入りは往復で残り、streamUrl だけ落ちる (ラウンド 2 再レビュー MUST-1)', () => {
+    // カタログ実物の形を使う。streamUrl: '' を持つのはこの局だけ
+    const station = radio.getStationById('nhk-world')
+    assert.ok(station, 'カタログに nhk-world が無い')
+    assert.equal(station.streamUrl, '')
+    // RadioStationList の 6 番が保存する形 (toggleFavorite が id と addedAt を足す)
+    const favorite = {
+      id: 'radio_1',
+      type: 'radio',
+      title: station.name,
+      description: station.description,
+      data: station,
+      addedAt: '2026-01-01T00:00:00.000Z',
+    }
+    seed({ favorites: [favorite] })
+    // 書き出しで favorites キーごと落ちない
+    const exported = backup.exportCurrentData()
+    assert.deepEqual(exported.skipped, [])
+    const parsed = backup.parseBackupJson(exported.json)
+    assert.equal(parsed.ok, true)
+    // streamUrl は落ち、それ以外は元の形のまま残る
+    assert.deepEqual(parsed.data.favorites, [{
+      id: 'radio_1',
+      type: 'radio',
+      title: station.name,
+      description: station.description,
+      data: { id: 'nhk-world', name: station.name, description: station.description, service: 'other' },
+      addedAt: '2026-01-01T00:00:00.000Z',
+    }])
+    // 取り込んだ data でも、再生画面の入口 (id でカタログを引き直す getStreamUrl) は
+    // カタログの局にたどり着ける。streamUrl が落ちても引き直しには要らない
+    assert.equal(radio.getStationById(parsed.data.favorites[0].data.id)?.id, 'nhk-world')
+    // 取り込みまで通す
+    storage.removeItem('esuna')
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.deepEqual(current().favorites, parsed.data.favorites)
+  })
+
+  test('streamUrl が空文字でない不正な値なら、やはり取り込まない', () => {
+    const json = JSON.stringify({
+      app: 'esuna',
+      version: 1,
+      data: {
+        favorites: [{
+          id: 'radio_badurl',
+          type: 'radio',
+          title: 'x',
+          data: { id: 'b2', name: 'x', service: 'other', streamUrl: 'javascript:alert(1)' },
+          addedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      },
+    })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, false)
+    assert.equal(parsed.reason, 'invalid')
+  })
+
+  test('RSS フィードのお気に入りは data の name・url が往復で残る (#104 段階 3 レビュー M-1)', () => {
+    const json = JSON.stringify({
+      app: 'esuna',
+      version: 1,
+      data: {
+        favorites: [{
+          id: 'rss_nhk',
+          type: 'rss-feed',
+          title: 'NHKニュース',
+          description: 'https://www3.nhk.or.jp/rss/news/cat0.xml',
+          data: { name: 'NHKニュース', url: 'https://www3.nhk.or.jp/rss/news/cat0.xml' },
+          addedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      },
+    })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true)
+    assert.deepEqual(parsed.data.favorites[0].data, {
+      name: 'NHKニュース',
+      url: 'https://www3.nhk.or.jp/rss/news/cat0.xml',
+    })
+  })
+
+  test('ラジオの service が未知の値なら、そのお気に入りは取り込まない', () => {
+    const json = JSON.stringify({
+      app: 'esuna',
+      version: 1,
+      data: {
+        favorites: [{
+          id: 'radio_bad',
+          type: 'radio',
+          title: 'x',
+          data: { id: 'b1', name: 'x', service: 'unknown-service' },
+          addedAt: '2026-01-01T00:00:00.000Z',
+        }],
+      },
+    })
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, false)
+    assert.equal(parsed.reason, 'invalid')
   })
 
   test('ファイルに無い対象キーは消え、対象外のキーは残る', () => {

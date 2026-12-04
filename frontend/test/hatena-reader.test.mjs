@@ -11,7 +11,6 @@ const {
   hatenaCommentStartQueue,
   hatenaCommentTexts,
   hatenaCommentsBelongToEntry,
-  hatenaEntryInfo,
   hatenaEntryStartQueue,
   hatenaEntryTexts,
 } = await import('../src/lib/hatena-reader.ts');
@@ -30,12 +29,6 @@ describe('はてな記事 (#131)', () => {
     assert.equal(texts[2], '42ブックマーク');
   });
 
-  test('案内 (5 番) は何番目かと題名とブックマーク数だけで、概要は読まない', () => {
-    const info = hatenaEntryInfo(entry, 0, 10);
-    assert.equal(info, '記事 1（全10件）。記事の題名。42ブックマーク');
-    assert.ok(!info.includes('概要の文章'));
-  });
-
   test('開いた直後は「案内＋最初の記事」が 1 本のキューになる', () => {
     const queue = hatenaEntryStartQueue([entry, { ...entry, title: '次の記事' }]);
     assert.equal(queue[0], '2件の記事を読み込みました');
@@ -43,10 +36,11 @@ describe('はてな記事 (#131)', () => {
     assert.deepEqual(hatenaEntryStartQueue([]), []);
   });
 
-  test('コンポーネントでは読み込み完了でキューを流し、5 番は案内になっている', () => {
+  test('コンポーネントでは読み込み完了でキューを流し、5 番はコメント一覧を開く (#104 段階 3)', () => {
     assert.ok(entrySource.includes('props.speech.speakQueue(startQueue)'), '自動開始のキューが無い');
-    assert.ok(entrySource.includes('action: speakEntryInfo'), '5 番が記事の案内でない');
-    assert.ok(entrySource.includes("spokenLabel: '記事の案内'"), '5 番の読み上げ名が無い');
+    assert.ok(entrySource.includes('action: openComments'), '5 番がコメント一覧を開く操作でない');
+    assert.ok(!entrySource.includes("spokenLabel: '記事の案内'"), '5 番に記事の案内の読み上げ名が残っている');
+    assert.ok(!entrySource.includes('コメント\\n表示'), '6 番にコメント表示が残っている');
   });
 });
 

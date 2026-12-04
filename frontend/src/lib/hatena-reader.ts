@@ -30,12 +30,6 @@ export function hatenaEntryTexts(entry: HatenaEntryLike): string[] {
   return texts
 }
 
-/** 記事の案内（5 番）。何番目かと題名とブックマーク数だけを伝え、概要は読まない */
-export function hatenaEntryInfo(entry: HatenaEntryLike, index: number, total: number): string {
-  const base = `記事 ${index + 1}（全${total}件）。${entry.title}`
-  return entry.bookmark_count > 0 ? `${base}。${entry.bookmark_count}ブックマーク` : base
-}
-
 /** 記事一覧を開いた直後の自動開始のキュー（読み込みの案内＋最初の記事） */
 export function hatenaEntryStartQueue(entries: HatenaEntryLike[]): string[] {
   if (entries.length === 0) return []
