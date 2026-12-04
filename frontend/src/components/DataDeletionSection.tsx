@@ -2,14 +2,15 @@ import { For, Show, createEffect, createSignal } from 'solid-js'
 import { getFavorites, removeFavorite } from '../lib/favorites'
 import type { Favorite } from '../lib/favorites'
 import { getAllProgress, removeProgress } from '../lib/progress'
-import type { Progress } from '../lib/progress'
+import type { Progress, ProgressType } from '../lib/progress'
 import { formatTime, getAllTimers, deleteTimer } from '../lib/timer'
 import type { Timer } from '../lib/timer'
 import { removeFromTimerGroup } from '../lib/timer-group'
 
 type Deletable =
   | { kind: 'favorite'; id: string; label: string }
-  | { kind: 'progress'; id: string; label: string }
+  // 前回の続きは種類と ID の組で 1 件を指す(取り込みで ID が他の種類と重なっても、別の 1 件を消さない)
+  | { kind: 'progress'; type: ProgressType; id: string; label: string }
   | { kind: 'timer'; id: string; label: string }
 
 /**
@@ -45,18 +46,31 @@ export default function DataDeletionSection() {
   const confirmDelete = () => {
     const item = pending()
     if (!item) return
-    if (item.kind === 'favorite') removeFavorite(item.id)
-    else if (item.kind === 'timer') {
+    // 保存側は書き込みの失敗を握りつぶすので、削除のあとに読み直して確かめる
+    // (お気に入りの切り替え・進捗の保存と同じ)。対象がすでに無いときも、消えたとは伝えない
+    let deleted = false
+    if (item.kind === 'favorite') {
+      const existed = getFavorites().some((f) => f.id === item.id)
+      removeFavorite(item.id)
+      deleted = existed && !getFavorites().some((f) => f.id === item.id)
+    } else if (item.kind === 'timer') {
+      const existed = getAllTimers().some((t) => t.id === item.id)
       // 8 番で止めた組に残っていると、再開の対象がずれる(タイマー一覧の削除と同じ後始末)
       removeFromTimerGroup(item.id)
       deleteTimer(item.id)
+      deleted = existed && !getAllTimers().some((t) => t.id === item.id)
     } else {
-      const target = progressList().find((p) => p.id === item.id)
-      if (target) removeProgress(target.type, target.id)
+      const existed = getAllProgress().some((p) => p.type === item.type && p.id === item.id)
+      removeProgress(item.type, item.id)
+      deleted = existed && !getAllProgress().some((p) => p.type === item.type && p.id === item.id)
     }
     setPending(null)
     refresh()
-    setStatus(`「${item.label}」を削除しました。`)
+    setStatus(
+      deleted
+        ? `「${item.label}」を削除しました。`
+        : `「${item.label}」を削除できませんでした。`,
+    )
   }
 
   const cancelDelete = () => {
@@ -103,7 +117,7 @@ export default function DataDeletionSection() {
             {(p) => (
               <li>
                 <span class="data-delete-label">{p.title}</span>
-                {deleteButton({ kind: 'progress', id: p.id, label: p.title })}
+                {deleteButton({ kind: 'progress', type: p.type, id: p.id, label: p.title })}
               </li>
             )}
           </For>
