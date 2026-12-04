@@ -4,6 +4,10 @@ import { describe, test } from 'node:test';
 // SpeechManager の一時停止・再開 (#104 段階 2a) の単体テスト。
 // 偽 speechSynthesis はブラウザのキューをまねる: speak() は utterance をキューへ積むだけで、
 // 読み終わらない。テスト側が utterance ごとに onstart / onend / onerror を進める。
+// speaking / pending は実機の意味に合わせる: speaking は先頭の utterance が読み始めて
+// いる間だけ true、pending はまだ読み始めていない utterance がキューに残っている間 true。
+// なので「1 件積んだだけでまだ読み始めていない」状態は speaking=false / pending=true になる
+// (旧い偽物の pending = queue.length > 1 は、この状態を表せていなかった)。
 // (段階 2a 初版の「1 文ずつ onend を待って次を出す」鎖は、onend が来ない環境で
 // 最初の文しか読まれなかったため、全 utterance を即時に発行する形に直した)
 globalThis.SpeechSynthesisUtterance = class {
@@ -26,7 +30,18 @@ function makeEnv({ builtinState = { kind: 'off' }, pauseMode = 'effective' } = {
     resumeCalls: 0,
     cancelCalls: 0,
     getVoices: () => [{ lang: 'ja-JP', name: 'ja' }],
-    speak(u) { utterances.push(u); this.queue.push(u); this.syncQueue(); },
+    speak(u) {
+      // 読み始めたかどうかは onstart で分かる。実機の speaking / pending を再現するため、
+      // 発行された utterance の onstart を包んで「読み始め」を記録してから元の処理へ渡す
+      const origStart = u.onstart;
+      u.onstart = (...args) => {
+        u.__started = true;
+        this.syncQueue();
+        if (typeof origStart === 'function') return origStart(...args);
+        return undefined;
+      };
+      utterances.push(u); this.queue.push(u); this.syncQueue();
+    },
     cancel() { this.cancelCalls++; this.queue = []; this.paused = false; this.syncQueue(); },
     pause() {
       this.pauseCalls++;
@@ -34,7 +49,11 @@ function makeEnv({ builtinState = { kind: 'off' }, pauseMode = 'effective' } = {
       // 'ineffective': speaking のまま paused にもならない (browserPauseFailed の機種)
     },
     resume() { this.resumeCalls++; this.paused = false; },
-    syncQueue() { this.speaking = this.queue.length > 0; this.pending = this.queue.length > 1; },
+    syncQueue() {
+      const head = this.queue[0];
+      this.speaking = !!head && head.__started === true;
+      this.pending = this.queue.some((u) => u.__started !== true);
+    },
   };
   globalThis.window = { speechSynthesis: synth };
 
@@ -163,10 +182,28 @@ describe('SpeechManager 一時停止 (標準経路)', () => {
   test('SP-25: 読み始めていなくても、キューに残っている (pending) 間は pause できる', () => {
     const env = makeEnv();
     startChain(env);
-    env.synth.speaking = false; // まだ読み始めていないが、キューには残っている
+    // 偽物は実機どおり、まだ 1 件も読み始めていない間は speaking=false / pending=true
+    assert.equal(env.synth.speaking, false);
     assert.equal(env.synth.pending, true);
     assert.equal(env.manager.pause(), true);
     assert.equal(env.manager.isPaused(), true);
+  });
+
+  test('SP-30: 読み始めていない (pending のみ) 状態でも、一時停止が効かない機種として分類され、予備の resume になる', () => {
+    const env = makeEnv();
+    startChain(env);
+    assert.equal(env.synth.speaking, false);
+    assert.equal(env.synth.pending, true);
+    // 効かない機種の pause に差し替える (止まらず paused にもならない)
+    env.synth.pause = function () { this.pauseCalls++; };
+    assert.equal(env.manager.pause(), true);
+    const cancels = env.synth.cancelCalls;
+    assert.equal(env.manager.resume(), true);
+    // speaking でなく pending で分類できた証拠: 通常の synthesis.resume ではなく予備 (cancel + 発行し直し) になる
+    assert.equal(env.synth.cancelCalls, cancels + 1);
+    assert.equal(env.synth.resumeCalls, 0);
+    assert.deepEqual(env.synth.queue.map((u) => u.text), ['一。', '二。', '三。']);
+    assert.equal(env.manager.isPaused(), false);
   });
 
   test('SP-26: speak は全文を 1 つの utterance で即時に発行する (挨拶・画面案内の全文が 1 発話で届く)', () => {
@@ -258,6 +295,41 @@ describe('SpeechManager 再開の予備 (browserPauseFailed: 文の頭から読�
     endCurrent(env);
     assert.equal(env.utterances.length, n, '進んでも新しい utterance は発行されない (発行済み)');
     assert.equal(currentOf(env).text, '三。');
+  });
+
+  test('SP-28 [P0-spec]: 予備の resume のあと、旧い utterance の stale な onerror も二重読み・飛ばしを起こさない', () => {
+    const env = makeEnv();
+    const old = pausedAt(env, 1); // 二。 の旧 utterance
+    assert.equal(old, env.utterances[1]);
+    assert.equal(env.manager.resume(), true);
+    assert.equal(currentOf(env), env.utterances[3], '二。 の新しい utterance が現在');
+    const n = env.utterances.length;
+    old.onerror?.({ error: 'interrupted' }); // cancel で捨てられたはずの旧い発行の onerror
+    assert.equal(env.utterances.length, n, 'stale onerror で新しい utterance は発行されない');
+    assert.equal(currentOf(env), env.utterances[3], 'stale onerror で次の文へ進まない');
+    // 現在の utterance は変わっておらず、その onend ではちょうど 1 回だけ次へ進む
+    endCurrent(env);
+    assert.equal(env.utterances.length, n, '進んでも新しい utterance は発行されない (発行済み)');
+    assert.equal(currentOf(env).text, '三。');
+  });
+
+  test('SP-29: speak の予備の resume は全文を 1 つの utterance のまま頭から発行し直す', () => {
+    const env = makeEnv();
+    const text = '長い読み上げです。最初の文です。次の文です。最後の文です。';
+    env.manager.speak(text);
+    assert.equal(env.utterances.length, 1);
+    assert.equal(env.utterances[0].text, text, 'speak は全文を 1 つの utterance で発行する');
+    // 効かない機種の pause に差し替える (止まらず paused にもならない)
+    env.synth.pause = function () { this.pauseCalls++; };
+    assert.equal(env.manager.pause(), true);
+    const cancels = env.synth.cancelCalls;
+    assert.equal(env.manager.resume(), true);
+    assert.equal(env.synth.cancelCalls, cancels + 1);
+    assert.equal(env.synth.resumeCalls, 0, '通常の synthesis.resume は使わない');
+    assert.equal(env.utterances.length, 2, '再発行は 1 回だけ (文単位に割らない)');
+    assert.equal(env.utterances[1].text, text, '全文が 1 つの utterance で頭から読み直される');
+    assert.equal(currentOf(env), env.utterances[1]);
+    assert.equal(env.manager.isPaused(), false);
   });
 
   test('SP-20: 予備を使ったあとも、次の pause は再び synthesis.pause を試みる (印が残らない)', () => {
