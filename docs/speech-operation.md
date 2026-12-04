@@ -73,7 +73,7 @@ speech.isPaused()             // 一時停止中か
 一時停止の経路ごとの実装（段階 2a）:
 
 - **ダウンロードした声（音声データ）**: `BuiltinPlayer.pause()` / `resume()` が `AudioContext` の suspend / resume を呼ぶ。時計ごと止まるので、文の間の予約（#122 の「前の文の終わり + 間」）も止まり、再開すると間の残りだけ待つ
-- **ブラウザ標準の声**: まず `speechSynthesis.pause()` / `resume()` を使う。標準の声の読み上げは文単位の鎖（`splitSpeechSentences` で区切り、onend で次へ）で現在位置を数える。`pause()` を呼んでも止まらず `paused` にもならない機種では印（`browserPauseFailed`）を付け、再開時に**予備**として、いま読んでいた文の頭から鎖を読み直す。`pause()` が効く機種・効かない機種の切り分けは、この印による実行時の判定で、機種ごとの実機確認（特に Android の Chrome）は未確認
+- **ブラウザ標準の声**: まず `speechSynthesis.pause()` / `resume()` を使う。標準の声の読み上げは、`speakQueue` では文単位の鎖（`splitSpeechSentences` で区切る）で現在位置を数え、`speak` では全文を 1 つの単位として数える。どちらの場合も utterance は全て即時に発行して順番に読むのはブラウザ側のキューに任せ、現在位置だけを utterance の `onstart` / `onend` / `onerror` で追う（1 文ずつ `onend` を待って次を出す形は、`onend` が来ない環境で先頭の文しか読まれないため採らない。`speak` を文単位に割らないのも同じ理由で、挨拶や画面案内の全文が 1 回の `speak` で届く形を保つ）。1 文のエラーでは残りの文を cancel しない（すでにキューに入っていてブラウザが続けて読む）。`pause()` を呼んでも止まらず `paused` にもならない機種では印（`browserPauseFailed`）を付け、再開時に**予備**として、いま読んでいた文（`speak` では全文）の頭から鎖を発行し直す。`pause()` が効く機種・効かない機種の切り分けは、この印による実行時の判定で、機種ごとの実機確認（特に Android の Chrome）は未確認
 - 割り込みの `speak()` / `speakQueue()` と `stop()` は、一時停止の状態を捨てる（画面を離れたときと同じ）
 
 ## ダウンロードした声（#82）
