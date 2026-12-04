@@ -482,9 +482,26 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
 
   return (
     <Show when={currentItem()} fallback={
-      <div class="grid-container" role="status" aria-live="polite">
-        <div class="grid-item" style={{ "grid-column": '1 / -1', "grid-row": '1 / -1' }}>プレイリストが空です</div>
-      </div>
+      // プレイリストが空（介助者設定で全種類オフなど）でも、通常の画面と同じ 9 マスで出す。
+      // グリッドが無いと読み上げ利用者は 1 番（戻る）にも 9 番（画面案内）にも辿り着けないため、
+      // 1=戻る・5=空の案内・9=画面案内だけを置き、ほかのマスは空にする
+      <GridSystem actions={(() => {
+        const actionList: GridAction[] = [
+          { label: '戻る', action: endAutoplay },
+          { label: '', action: () => {} },
+          { label: '', action: () => {} },
+          { label: '', action: () => {} },
+          {
+            label: 'プレイリストが空です',
+            action: () => props.speech.speak('おまかせモードで再生するコンテンツがありません。介助者メニューのおまかせ設定を確認してください'),
+          },
+          { label: '', action: () => {} },
+          { label: '', action: () => {} },
+          { label: '', action: () => {} },
+          createGuideAction('おまかせモード', props.speech, () => actionList),
+        ];
+        return actionList;
+      })()} speech={props.speech} onBack={endAutoplay} />
     }>
       <GridSystem actions={(() => {
         const actionList: GridAction[] = [
