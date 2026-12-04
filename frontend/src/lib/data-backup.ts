@@ -167,19 +167,33 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
   return out
 }
 
-/** お気に入り・続きからの data。対象を開くのに使う項目だけを残す（取得先になる URL・ID は形式も見る） */
+/** ラジオ局の配信元 (lib/radio.ts の RadioStation.service と同じ値) */
+const RADIO_SERVICES = ['nhk', 'radiko', 'other'] as const
+
+/**
+ * お気に入り・続きからの data。対象を開くのに使う項目だけを残す（取得先になる URL・ID は形式も見る）。
+ * 種類ごとの形: 小説・Podcast は id/title/author/feedUrl など、RSS フィードは {name, url}、
+ * ラジオ局は RadioStation の形 {id, name, description, service, streamUrl, requiresBackend}。
+ * name を落とすと、取り込んだお気に入りを開くときに名前が undefined になるので落とさない
+ * (#104 段階 3 レビュー M-1)。ラジオは再生画面が id で配信を引き直すが、お気に入りの
+ * データとしては元の形のまま往復させる
+ */
 function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null> {
   if (v === null) return null
   if (!isObject(v)) return FAIL
   const out: Record<string, unknown> = {}
   const ok =
     take(out, v, 'id', (x) => str(x, 200)) &&
+    take(out, v, 'name', str) &&
     take(out, v, 'title', str) &&
     take(out, v, 'description', str) &&
     take(out, v, 'author', str) &&
     take(out, v, 'category', str) &&
     take(out, v, 'feedUrl', httpUrl) &&
     take(out, v, 'url', httpUrl) &&
+    take(out, v, 'service', (x) => oneOf(x, RADIO_SERVICES)) &&
+    take(out, v, 'streamUrl', httpUrl) &&
+    take(out, v, 'requiresBackend', bool) &&
     take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
     take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50))
   return ok ? out : FAIL
