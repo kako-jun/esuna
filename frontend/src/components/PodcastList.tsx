@@ -81,7 +81,7 @@ export default function PodcastList(props: PodcastListProps) {
         ...(isFavoriteNow()
           ? wrappedLabel('お気に|入りから\n外す')
           : wrappedLabel('お気に|入りに\n追加')),
-        // ラベルはお気に入りの状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1)
+        // ラベルはお気に入りの状態で切り替わるので、固定文として事前合成しない(#130 レビュー SHOULD-1)
         dynamic: true,
         action: () => {
           const podcast = POPULAR_PODCASTS[currentIndex()];
