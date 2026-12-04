@@ -107,7 +107,7 @@ export default function App() {
 
   onMount(() => {
     const manager = new SpeechManager()
-    manager.subscribePaused(setSpeechPaused)
+    const unsubscribePaused = manager.subscribePaused(setSpeechPaused)
 
     const settings = loadSettings()
     if (settings.speech.voice) {
@@ -174,6 +174,7 @@ export default function App() {
     }, 1000)
 
     onCleanup(() => {
+      unsubscribePaused()
       manager.stop()
     })
   })
