@@ -530,6 +530,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         setIsPlaying(true);
         setAutoplayPaused(false);
         deliver();
+        // 「始まらない」判定の起点は届けた時刻に直す。取得完了から数えると、
+        // 長く一時停止していた場合に、届けた直後に始まる前のアイテムを飛ばしてしまう
+        itemLoadedAt = Date.now();
         return;
       }
       if (audioRef && (currentItem()?.type === 'podcast' || currentItem()?.type === 'radio')) {
