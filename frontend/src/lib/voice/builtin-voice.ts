@@ -150,30 +150,35 @@ export class BuiltinVoice {
     this.presynth = new PresynthScheduler({
       plan: () => this.fixedTexts.plan().map((item) => item.text),
       segmentsOf: (text) => splitForSynthesis(text),
-      cacheGet: async (segment) => {
-        const parts = this.synthKeyParts(segment, this.currentLengthScale())
+      // lengthScale はスケジューラが 1 件ごとに捕まえて渡してくる値を使う。
+      // ここで現在値を取り直すと、合成の途中で話速が変わったときに、旧い速度で合成した
+      // 音声が新しい速度のキーで保存されてしまう(再生側が player.ts で捕まえた値を
+      // storeAudio へ渡すのと同じ扱い。#130 レビュー M2)
+      lengthScale: () => this.currentLengthScale(),
+      cacheGet: async (segment, lengthScale) => {
+        const parts = this.synthKeyParts(segment, lengthScale)
         const cache = this.getSynthCache()
         if (!parts || !cache) return null
         return cache.get(parts)
       },
-      cachePut: async (segment, audio) => {
-        const parts = this.synthKeyParts(segment, this.currentLengthScale())
+      cachePut: async (segment, audio, lengthScale) => {
+        const parts = this.synthKeyParts(segment, lengthScale)
         const cache = this.getSynthCache()
         if (!parts || !cache) return
         await cache.put(parts, audio)
       },
-      synthesize: (segment) => {
+      synthesize: (segment, lengthScale) => {
         const engine = this.engine
         if (!engine) return Promise.reject(new Error('ダウンロードした声が準備できていません'))
-        return engine.synthesize(segment, { lengthScale: this.currentLengthScale() }, () => false)
+        return engine.synthesize(segment, { lengthScale }, () => false)
       },
       isReady: () => this.state.kind === 'ready' && this.engine !== null,
       isBusy: () => this.player.isActive(),
-      keyOf: (segment) =>
+      keyOf: (segment, lengthScale) =>
         synthKeyString({
           voiceId: this.voiceId ?? '',
           modelPath: this.modelPath ?? '',
-          lengthScale: this.currentLengthScale(),
+          lengthScale,
           text: segment,
         }),
       inFlight: this.inFlight,

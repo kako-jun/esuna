@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 const { FixedTextRegistry } = await import('../src/lib/voice/fixed-texts.ts');
 const { PresynthScheduler } = await import('../src/lib/voice/presynth.ts');
 const { splitForSynthesis } = await import('../src/lib/voice/player.ts');
+const { createGuideAction } = await import('../src/lib/grid-guide.ts');
 
 const tick = (ms = 0) => new Promise((resolve) => setTimeout(resolve, ms));
 const waitUntil = async (fn, limit = 3000) => {
@@ -51,18 +52,25 @@ describe('FixedTextRegistry', () => {
 
 /** スケジューラの偽の依存。合成は手動で完了させる */
 function makeScheduler({ ready = true, busy = false } = {}) {
-  const state = { ready, busy };
+  const state = { ready, busy, lengthScale: 1.25 };
   const synthCalls = [];
+  const cacheGets = [];
+  const cachePuts = [];
   const cached = new Map();
   const deps = {
     plan: () => [],
     segmentsOf: (text) => splitForSynthesis(text),
-    cacheGet: async (segment) => cached.get(segment) ?? null,
-    cachePut: async (segment, audio) => {
+    lengthScale: () => state.lengthScale,
+    cacheGet: async (segment, lengthScale) => {
+      cacheGets.push({ segment, lengthScale });
+      return cached.get(segment) ?? null;
+    },
+    cachePut: async (segment, audio, lengthScale) => {
+      cachePuts.push({ segment, lengthScale });
       cached.set(segment, audio);
     },
-    synthesize: (segment) => {
-      const call = { segment };
+    synthesize: (segment, lengthScale) => {
+      const call = { segment, lengthScale };
       call.promise = new Promise((resolve) => {
         call.resolve = () =>
           resolve({ samples: new Float32Array(10), sampleRate: 22050 });
@@ -72,11 +80,11 @@ function makeScheduler({ ready = true, busy = false } = {}) {
     },
     isReady: () => state.ready,
     isBusy: () => state.busy,
-    keyOf: (segment) => segment,
+    keyOf: (segment, lengthScale) => `${lengthScale}:${segment}`,
     inFlight: new Map(),
-    idleWait: () => tick(1),
+    wait: () => tick(1),
   };
-  return { deps, state, synthCalls, cached };
+  return { deps, state, synthCalls, cached, cacheGets, cachePuts };
 }
 
 describe('PresynthScheduler', () => {
@@ -173,6 +181,76 @@ describe('PresynthScheduler', () => {
     scheduler.stop();
   });
 
+  test('計画変更(kick)では実行中の件とキューを捨てず、確認済みは再確認しない(S1)', async () => {
+    const h = makeScheduler();
+    h.deps.plan = () => ['一文目。', '二文目。', '三文目。'];
+    const scheduler = new PresynthScheduler(h.deps);
+    scheduler.start();
+    await waitUntil(() => h.synthCalls.length === 1);
+    // 1 件目の合成中に、画面遷移などで計画が変わったことにする(計画自体は同じ)
+    scheduler.kick();
+    h.synthCalls[0].resolve();
+    // 世代が進んでいないので、残りのキューはそのまま続く
+    await waitUntil(() => h.synthCalls.length === 2);
+    assert.equal(h.synthCalls[1].segment, '二文目。');
+    h.synthCalls[1].resolve();
+    await waitUntil(() => h.synthCalls.length === 3);
+    h.synthCalls[2].resolve();
+    await waitUntil(() => h.cached.size === 3);
+    // もう一度 kick しても、確認済みの 3 件は cacheGet すらやり直さない
+    const getsBefore = h.cacheGets.length;
+    scheduler.kick();
+    await tick(30);
+    assert.equal(h.cacheGets.length, getsBefore, '確認済みは再確認しない');
+    assert.equal(h.synthCalls.length, 3, '再合成もしない');
+    scheduler.stop();
+  });
+
+  test('計画変更(kick)で新しい計画の文が、確認済みを飛ばして取り込まれる(S1)', async () => {
+    const h = makeScheduler();
+    let plan = ['一文目。', '二文目。'];
+    h.deps.plan = () => plan;
+    const scheduler = new PresynthScheduler(h.deps);
+    scheduler.start();
+    await waitUntil(() => h.synthCalls.length === 1);
+    h.synthCalls[0].resolve();
+    await waitUntil(() => h.cached.has('一文目。'));
+    // 画面が変わり、新しい文が計画に入る
+    plan = ['一文目。', '新しい文。'];
+    scheduler.kick();
+    // 始まっている合成を順に終わらせていくと、新しい文の合成まで進む
+    const resolved = new Set();
+    const end = Date.now() + 3000;
+    while (!h.cached.has('新しい文。') && Date.now() < end) {
+      for (const call of h.synthCalls) {
+        if (!resolved.has(call)) {
+          resolved.add(call);
+          call.resolve();
+        }
+      }
+      await tick(5);
+    }
+    assert.ok(h.cached.has('新しい文。'), '新しい文が合成・保存される');
+    // 一文目は計画の組み直しでも再確認されない
+    assert.equal(h.cacheGets.filter((g) => g.segment === '一文目。').length, 1);
+    scheduler.stop();
+  });
+
+  test('合成の途中で話速が変わっても、保存は捕まえた lengthScale のキーになる(M2)', async () => {
+    const h = makeScheduler();
+    h.deps.plan = () => ['文です。'];
+    const scheduler = new PresynthScheduler(h.deps);
+    scheduler.start();
+    await waitUntil(() => h.synthCalls.length === 1);
+    assert.equal(h.synthCalls[0].lengthScale, 1.25, '合成は捕まえた値で始まる');
+    // 合成の途中で話速が変わる(新しい lengthScale は 0.625)
+    h.state.lengthScale = 0.625;
+    h.synthCalls[0].resolve();
+    await waitUntil(() => h.cachePuts.length === 1);
+    assert.equal(h.cachePuts[0].lengthScale, 1.25, '保存キーは合成に使った値のまま');
+    scheduler.stop();
+  });
+
   test('合成に失敗した文があっても、残りは続ける', async () => {
     const h = makeScheduler();
     h.deps.plan = () => ['失敗する。', '成功する。'];
@@ -186,5 +264,55 @@ describe('PresynthScheduler', () => {
     scheduler.start();
     await waitUntil(() => h.cached.has('成功する。'));
     scheduler.stop();
+  });
+});
+
+describe('動的ラベルの除外(M1)', () => {
+  test('中央の動的タイトルと dynamic なラベルは、登録も事前合成もキャッシュ保存もされない', async () => {
+    const registry = new FixedTextRegistry();
+    const speech = {
+      registerFixedScreen: (id, texts) => registry.registerScreen(id, texts),
+      speak: () => {},
+    };
+    const centreTitle = '動的な作品タイトルがここに入ります、話の題名です';
+    const actions = [
+      { label: '戻る', action: () => {} },
+      { label: '前へ', action: () => {} },
+      { label: '', action: () => {} },
+      { label: '', action: () => {} },
+      { label: centreTitle, action: () => {} },
+      { label: '', action: () => {} },
+      { label: 'おやすみ 30分', dynamic: true, action: () => {} },
+      { label: '一時停止', dynamic: true, action: () => {} },
+    ];
+    createGuideAction('テスト画面', speech, () => actions);
+    const registered = registry.textsOf('テスト画面');
+    assert.ok(!registered.includes(centreTitle), '中央の生ラベルは登録されない');
+    assert.ok(!registered.includes('おやすみ 30分'), 'dynamic なラベルは登録されない');
+    assert.ok(!registered.includes('一時停止'), 'dynamic なラベルは登録されない');
+    assert.ok(registered.includes('戻る'), '固定ラベルは登録される');
+    assert.ok(
+      registered.some((t) => t.includes('5 はコンテンツです。')),
+      '画面案内文(中央は抽象化)は登録される',
+    );
+
+    // レジストリから計画を組むスケジューラ(BuiltinVoice と同じ配線)で最後まで回す
+    const h = makeScheduler();
+    h.deps.plan = () => registry.plan().map((item) => item.text);
+    h.deps.synthesize = (segment) => {
+      h.synthCalls.push({ segment, resolve: () => {} });
+      return Promise.resolve({ samples: new Float32Array(10), sampleRate: 22050 });
+    };
+    const scheduler = new PresynthScheduler(h.deps);
+    scheduler.start();
+    await waitUntil(() => h.cached.has('戻る'));
+    await tick(50);
+    scheduler.stop();
+    const touched = [...h.cacheGets, ...h.cachePuts].map((c) => c.segment);
+    assert.ok(!touched.some((s) => s.includes('動的な作品タイトル')), '中央タイトルは確認も保存もされない');
+    // dynamic なラベルそのものは対象外(画面案内文の一部として読まれる分は、案内文が対象なので別)
+    assert.ok(!touched.includes('おやすみ 30分'), 'dynamic なラベルは単独では確認も保存もされない');
+    assert.ok(!touched.includes('一時停止'), 'dynamic なラベルは単独では確認も保存もされない');
+    assert.ok(h.cached.has('テスト画面です。'), '画面案内文は事前合成の対象のまま');
   });
 });
