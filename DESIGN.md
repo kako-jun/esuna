@@ -133,7 +133,7 @@ Full viewport: `100vw × 100vh`, `overflow: hidden`.
 A separate full-screen page for a sighted helper (`.caregiver`). It never adds anything to the user's 3x3 screens. Same color tokens in both themes, no radius, shadows, or transitions.
 
 - Header: title and a top-right 閉じる button (double border), vertically centered with each other. The title, tabs, and tab panel content share the same left edge
-- Two tabs; the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
+- Tabs for each section (使用準備 / 音声 / おまかせ / データ / クレジット / このアプリ, in that order); the current one uses `--ff-selected-bg`, bold text, and a thick bottom border (not color alone)
 - Body text is 16px regular weight; buttons and links are at least 48px tall
 - Short copy stays on one line by shrinking within a readable range rather than wrapping: the intro sentences above the install button and steps (14px to 16px), the three links in one row (12px to 16px, tightening their side padding first), and the footer caption (12px to 14px). These ranges are at the default 16px browser font; the floors and ceilings are also expressed in `rem`, so a larger browser font setting scales them up. Nothing goes below these floors: copy that does not fit at the floor wraps into two lines at a single chosen clause boundary, such as after a comma. Install steps and longer sentences keep 16px and wrap at word boundaries. This applies only to the caregiver menu; 3x3 grid labels are read by low-vision users and are never shrunk for this
 - The tab panel scrolls when its content does not fit (the exception to the no-scroll rule)

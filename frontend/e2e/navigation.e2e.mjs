@@ -4,7 +4,7 @@
 //
 // - boot-and-navigate: 起動で9マスが出る → 保存/補助 → メモ(音声メモ画面)→ 戻る → 戻る でメインへ戻る
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
-// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは5つ(使用準備/音声/データ/クレジット/このアプリ)・矢印キーで循環・
+// - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは6つ(使用準備/音声/おまかせ/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ色(computed style。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
@@ -105,7 +105,7 @@ async function checkCaregiverTabs(chromium) {
     await page.waitForSelector('[role="tablist"]')
 
     const labels = await page.locator('[role="tab"]').allTextContents()
-    const expected = ['使用準備', '音声', 'データ', 'クレジット', 'このアプリ']
+    const expected = ['使用準備', '音声', 'おまかせ', 'データ', 'クレジット', 'このアプリ']
     if (JSON.stringify(labels) !== JSON.stringify(expected)) {
       failures.push(`タブの並びが違う: ${JSON.stringify(labels)}`)
     }
@@ -113,14 +113,14 @@ async function checkCaregiverTabs(chromium) {
       failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
     }
 
-    // 矢印キーで 5 タブを循環する(右へ 5 回で元に戻る)
+    // 矢印キーで 6 タブを循環する(右へ 6 回で元に戻る)
     await page.getByRole('tab', { name: '使用準備' }).focus()
     const seen = []
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < 6; i++) {
       await page.keyboard.press('ArrowRight')
       seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim()))
     }
-    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
+    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'おまかせ', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
       failures.push(`右矢印の循環が違う: ${JSON.stringify(seen)}`)
     }
     await page.keyboard.press('ArrowLeft')
@@ -314,7 +314,7 @@ async function checkCaregiverTabArrows(chromium) {
           await page.locator('.caregiver-tab-scroll[aria-label="次のタブを表示"]').click()
           await page.waitForTimeout(450)
         }
-        if (seen.size !== 5) failures.push(`${tag}: 矢印で届いたタブが ${seen.size} 個: ${[...seen].join()}`)
+        if (seen.size !== 6) failures.push(`${tag}: 矢印で届いたタブが ${seen.size} 個: ${[...seen].join()}`)
         const end = await tabBarState(page)
         if (!end.left) failures.push(`${tag}: 右端で左の矢印が出ていない`)
         if (end.right) failures.push(`${tag}: 右端で右の矢印が残っている`)

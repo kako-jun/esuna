@@ -4,7 +4,7 @@
 //
 // 段階ごとの有効化:
 //  - 規則・画面には since_stage を付ける。有効段階 STAGE 以上ではじめて検査する。
-//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = layout.json の implemented_stage。現行は 1)。非整数は例外。
+//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = layout.json の implemented_stage。現行は 2)。非整数は例外。
 //  - 段階 N の実装 PR で layout.json の implemented_stage を N に上げ、docs の段階表に「完了」を付ける(layout_check.py が一致を検査)。必要なら labels.mjs のラベルも差し替える。
 //    まだ実装されていない規則を有効にしてはならない。
 // 画面への道は、メインから「ラベルで探して押す」手順(位置の番号を直書きしない)。{ cell: n } は
@@ -49,9 +49,9 @@ const ROUTES = {
   'timer-preset': { route: [L.main.tools, T.timer, L.timerCreate] },
   memo: { route: [L.main.tools, T.memo] },
   help: { route: [L.main.tools, T.help] },
-  // 現行は、おまかせの再生画面の「戻る」は再生時間の画面を飛ばして 1 つ前の設定画面へ戻る(back_steps: 2)。
-  // 段階 4 の再編で戻り先が変わるときに back_steps を外す
-  'autoplay-player': { back_steps: 2, route: [L.main.tools, T.autoplay, L.autoplayTime, OPEN] },
+  // #111 で、おまかせの設定は介助者メニューへ移り、本人の画面では「おまかせ」が直接開始になった。
+  // 戻る（1 番）は 1 つ前の「お気に入りと道具」へ戻る（back_steps は既定の 1）
+  'autoplay-player': { route: [L.main.tools, T.autoplay] },
   settings: { route: [L.main.settings] },
   'audio-settings': { route: [L.main.settings, L.settings.audio] },
   speed: { route: [L.main.settings, L.settings.audio, L.audioSettings.speed] },
