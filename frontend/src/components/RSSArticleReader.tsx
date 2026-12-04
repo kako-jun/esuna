@@ -92,10 +92,19 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     delay: 2000,
   })
 
+  // 5 番「記事の案内」。本文も概要も読まず、何番目かと題名だけを伝える (#104 段階 3。R の 4/5 分担)
+  const speakArticleInfo = () => {
+    const a = articles()[currentIndex()]
+    if (!a) return
+    const title = a.title.trim() ? `。${a.title}` : ''
+    props.speech.speak(`記事 ${currentIndex() + 1}（全${articles().length}件）${title}`)
+  }
+
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
         label: `取得中…\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
+        spokenLabel: '取得中の案内',
         action: () =>
           props.speech.speak(
             `${loadingMessage(feedName() ? `${feedName()}の記事` : `${FORMAL_SERVICE_NAMES.rss}の記事`)}。外部ニュースサイトから記事一覧を取得しています。しばらく待っても進まない場合は、1番で戻って別のサイトを試してください。`,
@@ -105,6 +114,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (error()) {
       return {
         label: `取得失敗\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
+        spokenLabel: '取得失敗の案内',
         action: () =>
           props.speech.speak(`${error()!} 1番で戻り、別のニュースサイトを試してください。`),
       }
@@ -113,7 +123,9 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       label: articles()[currentIndex()]
         ? centerTitle(articles()[currentIndex()]!.title, currentIndex())
         : '記事なし',
-      action: speakArticle,
+      // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131 と同じ流儀)
+      spokenLabel: '記事の案内',
+      action: speakArticleInfo,
     }
   }
 
@@ -133,7 +145,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=主対象 6=記事を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=記事の案内 6=記事を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
