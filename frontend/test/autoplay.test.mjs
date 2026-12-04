@@ -21,6 +21,9 @@ const autoplay = await import('../src/lib/autoplay.ts')
 const { POPULAR_NOVELS } = await import('../src/lib/novels.ts')
 const { getAllStations } = await import('../src/lib/radio.ts')
 
+// テスト番号（AP-n）について: AP-11 は欠番。当初予定していたテストを取り下げたためで、
+// 以後の番号はコード・文書内の参照（例: lib/autoplay.ts の「AP-15 / AP-16」）と
+// 一致させるため振り直さない
 const ALL_TYPES = ['novel', 'podcast', 'radio', 'rss-news', 'hatena']
 const settings = (over = {}) => ({
   enabledTypes: ALL_TYPES,
@@ -181,8 +184,9 @@ describe('選択肢と名前', () => {
 })
 
 // ---------------------------------------------------------------------------
-// 検証の仕様（想定ギャップ R5）: 読み込み側でも範囲外・未知の値を既定へ寄せるべき、
-// という仕様で書いたテスト。今の実装が従っていなければ落ちたまま残し、所見として報告する。
+// 検証の仕様（想定ギャップ R5）: 読み込み側でも範囲外・未知の値を既定へ寄せる、
+// という仕様で書いたテスト。実装はこの仕様に沿っており（lib/autoplay.ts の
+// loadAutoplaySettings が playDuration・enabledTypes を検証する）、以下はその確認。
 // ---------------------------------------------------------------------------
 
 describe('読み込み時の検証（仕様）', () => {
@@ -208,5 +212,20 @@ describe('読み込み時の検証（仕様）', () => {
       'radio',
       'rss-news',
     ])
+  })
+
+  test('AP-17: shuffle は本物の true だけを真とし、enabledTypes の重複は取り除かれる', () => {
+    for (const value of ['true', 1, null]) {
+      seedSettings({ enabledTypes: ['novel'], playDuration: 10, shuffle: value, endless: false })
+      assert.equal(autoplay.loadAutoplaySettings().shuffle, false, `shuffle=${String(value)}`)
+    }
+    seedSettings({
+      enabledTypes: ['novel', 'novel', 'radio', 'novel'],
+      playDuration: 10,
+      shuffle: true,
+      endless: false,
+    })
+    assert.deepEqual(autoplay.loadAutoplaySettings().enabledTypes, ['novel', 'radio'])
+    assert.equal(autoplay.loadAutoplaySettings().shuffle, true)
   })
 })

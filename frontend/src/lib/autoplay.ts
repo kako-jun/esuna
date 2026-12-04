@@ -55,15 +55,15 @@ export function loadAutoplaySettings(): AutoplaySettings {
       merged.playDuration <= 60
         ? merged.playDuration
         : DEFAULT_AUTOPLAY_SETTINGS.playDuration
-    // enabledTypes は配列のときだけ、知っている種類だけに絞る。
+    // enabledTypes は配列のときだけ、知っている種類だけに絞り、重複も取り除く。
     // 配列でなければ既定に戻す（未知の値だけが混ざった場合は、残りを保つ）
     const knownTypes: readonly string[] = ['novel', 'podcast', 'radio', 'rss-news', 'hatena']
     const enabledTypes = Array.isArray(merged.enabledTypes)
-      ? (merged.enabledTypes.filter((t) => typeof t === 'string' && knownTypes.includes(t)) as AutoplayContentType[])
+      ? ([...new Set(merged.enabledTypes.filter((t) => typeof t === 'string' && knownTypes.includes(t)))] as AutoplayContentType[])
       : [...DEFAULT_AUTOPLAY_SETTINGS.enabledTypes]
     // endless は #111 で足した項目。古い保存データには無いので、その場合は既定（1周で終える）にする。
-    // 型が違う値が入っていたら真とはみなさない
-    return { ...merged, playDuration, enabledTypes, endless: merged.endless === true }
+    // 型が違う値が入っていたら真とはみなさない。shuffle も同じ基準で、本物の true だけを真とする
+    return { ...merged, playDuration, enabledTypes, shuffle: merged.shuffle === true, endless: merged.endless === true }
   } catch (error) {
     console.error('Failed to load autoplay settings:', error)
     return DEFAULT_AUTOPLAY_SETTINGS
