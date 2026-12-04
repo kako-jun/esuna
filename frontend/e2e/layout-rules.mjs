@@ -4,7 +4,7 @@
 //
 // 段階ごとの有効化:
 //  - 規則・画面には since_stage を付ける。有効段階 STAGE 以上ではじめて検査する。
-//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = layout.json の implemented_stage。現行は 1)。非整数は例外。
+//  - 有効段階は環境変数 E2E_LAYOUT_STAGE(既定 = layout.json の implemented_stage。現行は 2)。非整数は例外。
 //  - 段階 N の実装 PR で layout.json の implemented_stage を N に上げ、docs の段階表に「完了」を付ける(layout_check.py が一致を検査)。必要なら labels.mjs のラベルも差し替える。
 //    まだ実装されていない規則を有効にしてはならない。
 // 画面への道は、メインから「ラベルで探して押す」手順(位置の番号を直書きしない)。{ cell: n } は
