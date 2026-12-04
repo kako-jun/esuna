@@ -751,6 +751,60 @@ body {
   cursor: not-allowed;
 }
 
+/* 「データ」タブの削除欄(#113)。項目名と削除ボタンを 1 行に並べる */
+.data-deletion-section {
+  margin-top: 24px;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.data-deletion-section h2 {
+  font-size: 1.125rem;
+}
+
+.data-deletion-section h3 {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.data-delete-list {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.data-delete-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-top: 1px solid var(--ff-border-inner);
+}
+
+.data-delete-label {
+  overflow-wrap: anywhere;
+}
+
+/* 「使用準備」タブへ移した設定(#113) */
+.setup-options-section {
+  margin-top: 24px;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.setup-options-section h2 {
+  font-size: 1.125rem;
+}
+
+.setup-options-status:empty {
+  display: none;
+}
+
 /* タブ内の操作ボタン(声のダウンロード・クレジットを見る・インストール)は左右中央に置く。
    幅いっぱいに広がるボタン(.voice-actions 内)は幅いっぱいのまま、文字だけ中央 */
 .caregiver-tabpanel .caregiver-button {

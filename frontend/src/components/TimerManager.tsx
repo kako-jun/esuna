@@ -1,6 +1,6 @@
 import { createSignal, onMount, onCleanup } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
-import { getAllTimers, createTimer, startTimer, pauseTimer, deleteTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
+import { getAllTimers, createTimer, startTimer, pauseTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
 import { isTimerGroupPaused, removeFromTimerGroup, toggleAllTimers as toggleTimerGroup } from '../lib/timer-group';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
@@ -11,7 +11,7 @@ interface TimerManagerProps {
 }
 
 const PRESET_TIMERS = [
-  { title: '10秒（テスト用）', seconds: 10 },
+  // テスト用のプリセット(10秒)は #113 で外した(本人の画面に出さない)
   { title: '1分', seconds: 60 },
   { title: '3分', seconds: 180 },
   { title: '5分', seconds: 300 },
@@ -87,8 +87,8 @@ export default function TimerManager(props: TimerManagerProps) {
     props.speech.speak(`プリセット ${presetIndex() + 1}。${preset.title}`, { interrupt: true });
   };
 
-  // 一覧の 7 番「タイマーを作る」は、段階 3 の位置の統一(6 番へ移動・7 番は空き)で移す。
-  // 段階 2b ではおやすみタイマーを置かず(タイマー一覧は O の例外)、作る入口を消さないために残す
+  // 一覧の並びは #113 で確定: 6 番「タイマーを作る」、7 番は空き(タイマー一覧は O の例外で
+  // おやすみタイマーを置かない)。削除は介助者メニューの「データ」タブへ移した
   const listActions = () => {
     const actionList: GridAction[] = [
       { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
@@ -110,22 +110,9 @@ export default function TimerManager(props: TimerManagerProps) {
           loadTimers();
         },
       },
-      {
-        ...wrappedLabel('この\nタイマー|を|削除'),
-        action: () => {
-          const timer = timers()[currentIndex()];
-          if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
-          removeFromTimerGroup(timer.id);
-          setAllTimersPaused(isTimerGroupPaused());
-          deleteTimer(timer.id);
-          props.speech.speak('タイマーを削除しました');
-          const updated = getAllTimers();
-          setTimers(updated);
-          if (currentIndex() >= updated.length && updated.length > 0) { setCurrentIndex(updated.length - 1); }
-          else if (updated.length === 0) { setCurrentIndex(0); }
-        },
-      },
       { ...wrappedLabel('タイマー|を|作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
+      // 7 番は空き。タイマーの削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
+      { label: '', action: () => {} },
       timerPauseResumeAction(),
       createGuideAction('タイマー一覧', props.speech, () => actionList),
     ];
