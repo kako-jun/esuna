@@ -109,6 +109,22 @@ function take<T>(
   return true
 }
 
+/**
+ * URL の項目で、空文字は「値なし」として項目ごと落とす（空を通すわけではない）。
+ * カタログの NHK WORLD RADIO JAPAN は streamUrl: '' を持つ唯一の局で、そのまま URL として
+ * 検査すると '' が落ちてお気に入り全体（ひいては favorites キー全体）が取り込めなくなる。
+ * 空は配信なしの印なので、項目が無い形にそろえる。再生画面は id でカタログを引き直す
+ * (getStreamUrl) ので、streamUrl が落ちても再生の動きは変わらない
+ */
+function takeUrlDroppingEmpty(
+  out: Record<string, unknown>,
+  src: Record<string, unknown>,
+  key: string,
+): boolean {
+  if (src[key] === '') return true
+  return take(out, src, key, httpUrl)
+}
+
 /** 必須の項目を検査して out に入れる */
 function need<T>(
   out: Record<string, unknown>,
@@ -176,7 +192,8 @@ const RADIO_SERVICES = ['nhk', 'radiko', 'other'] as const
  * ラジオ局は RadioStation の形 {id, name, description, service, streamUrl, requiresBackend}。
  * name を落とすと、取り込んだお気に入りを開くときに名前が undefined になるので落とさない
  * (#104 段階 3 レビュー M-1)。ラジオは再生画面が id で配信を引き直すが、お気に入りの
- * データとしては元の形のまま往復させる
+ * データとしては元の形のまま往復させる。ただし streamUrl が空文字のときだけは項目ごと
+ * 落とす (takeUrlDroppingEmpty の説明を参照)
  */
 function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null> {
   if (v === null) return null
@@ -192,7 +209,7 @@ function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null
     take(out, v, 'feedUrl', httpUrl) &&
     take(out, v, 'url', httpUrl) &&
     take(out, v, 'service', (x) => oneOf(x, RADIO_SERVICES)) &&
-    take(out, v, 'streamUrl', httpUrl) &&
+    takeUrlDroppingEmpty(out, v, 'streamUrl') &&
     take(out, v, 'requiresBackend', bool) &&
     take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
     take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50))
