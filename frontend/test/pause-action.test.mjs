@@ -3,6 +3,7 @@ import { describe, test } from 'node:test';
 
 // 8 番「一時停止 / 再開」の共通部品 (#104 段階 2a) の単体テスト。SpeechManager は stub。
 const { performPauseToggle, createPauseResumeAction } = await import('../src/lib/pause-action.ts');
+const { getSleepTimer } = await import('../src/lib/sleep-timer.ts');
 
 function stubSpeech({ speaking = false, paused = false, pauseResult, resumeResult } = {}) {
   const s = {
@@ -180,5 +181,127 @@ describe('createPauseResumeAction のラベル (PA-10)', () => {
     const speech = stubSpeech({ paused: true });
     const { action } = createPauseResumeAction(speech);
     assert.equal(action().label, '再開');
+  });
+});
+
+describe('おやすみタイマーとの連動 (PA-S)', () => {
+  const sleep = getSleepTimer();
+
+  // シングルトンを必ず「切 + 凍結なし」に戻す (テストの実行順に依存しないため)
+  function resetSleep() {
+    sleep.setPaused(false);
+    while (sleep.getMinutes() !== 0) sleep.cycle();
+    sleep.setPaused(false);
+    assert.equal(sleep.getMinutes(), 0);
+    assert.equal(sleep.isPaused(), false);
+  }
+
+  // 15分に設定して凍結した状態を作る
+  function setupFrozen() {
+    resetSleep();
+    sleep.cycle(); // 15分
+    sleep.setPaused(true);
+    assert.equal(sleep.isPaused(), true);
+  }
+
+  const tick = () => new Promise((r) => setTimeout(r, 0));
+
+  test('PA-S1: 読み上げだけの再開が成功すると、おやすみタイマーの凍結が解ける', () => {
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: true, resumeResult: true });
+      performPauseToggle(speech, true, {});
+      assert.equal(speech.calls.resume, 1);
+      assert.equal(sleep.isPaused(), false, '再開に合わせてカウントも再開する');
+      assert.notEqual(sleep.remainingMs(), null);
+    } finally { resetSleep(); }
+  });
+
+  test('PA-S2: 画面の再生の再開が同期 false / 非同期 reject のときは凍結したまま', async () => {
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: false });
+      performPauseToggle(speech, true, {
+        extraPaused: () => true, resumeExtra: () => false, resumeMessage: '再開しました',
+      });
+      assert.equal(sleep.isPaused(), true, '同期で失敗したらカウントは止めたまま');
+    } finally { resetSleep(); }
+
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: false });
+      performPauseToggle(speech, true, {
+        extraPaused: () => true,
+        resumeExtra: () => Promise.reject(new Error('play failed')),
+        resumeMessage: '再開しました',
+      });
+      await tick();
+      assert.equal(sleep.isPaused(), true, '非同期で失敗 (reject) したらカウントは止めたまま');
+    } finally { resetSleep(); }
+
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: false });
+      performPauseToggle(speech, true, {
+        extraPaused: () => true,
+        resumeExtra: async () => false,
+        resumeMessage: '再開しました',
+      });
+      await tick();
+      assert.equal(sleep.isPaused(), true, '非同期で false を返したらカウントは止めたまま');
+    } finally { resetSleep(); }
+  });
+
+  test('PA-S3: 非同期の再開は、成功が確定してから凍結が解ける', async () => {
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: false });
+      let resolvePlay;
+      const playPromise = new Promise((r) => { resolvePlay = r; });
+      performPauseToggle(speech, true, {
+        extraPaused: () => true, resumeExtra: () => playPromise, resumeMessage: '再開しました',
+      });
+      assert.equal(sleep.isPaused(), true, '成否が決まるまでは凍結したまま');
+      resolvePlay(true);
+      await tick();
+      assert.equal(sleep.isPaused(), false, '成功が確定したらカウントも再開する');
+    } finally { resetSleep(); }
+  });
+
+  test('PA-S4 [仕様・Q-2]: 読み上げの再開が成功したら、画面の再生の再開が失敗してもカウントは再開するはず', () => {
+    // 読み上げは再び流れ始めるのに、おやすみタイマーだけ止まったままでは、
+    // 「全部止める」はずの期限が来ないまま読み上げが続く。再生が再開したものが
+    // 1 つでもあればカウントも再開する、が筋の通った仕様。
+    setupFrozen();
+    try {
+      const speech = stubSpeech({ paused: true, resumeResult: true });
+      performPauseToggle(speech, true, {
+        extraPaused: () => true, resumeExtra: () => false, resumeMessage: '再開しました',
+      });
+      assert.equal(speech.calls.resume, 1, '読み上げは再開している');
+      assert.equal(sleep.isPaused(), false, '読み上げが再開した以上、カウントも再開するはず');
+    } finally { resetSleep(); }
+  });
+
+  test('PA-S5a: 一時停止側: 止めるものが無いときは凍結しない', () => {
+    resetSleep();
+    try {
+      sleep.cycle(); // 15分、凍結なし
+      const speech = stubSpeech();
+      performPauseToggle(speech, false, {});
+      assert.deepEqual(speech.spoken, ['止めるものがありません']);
+      assert.equal(sleep.isPaused(), false);
+    } finally { resetSleep(); }
+  });
+
+  test('PA-S5b: 一時停止側: 読み上げだけの一時停止でも凍結する', () => {
+    resetSleep();
+    try {
+      sleep.cycle(); // 15分、凍結なし
+      const speech = stubSpeech({ speaking: true, pauseResult: true });
+      performPauseToggle(speech, false, {});
+      assert.equal(speech.calls.pause, 1);
+      assert.equal(sleep.isPaused(), true, '読み上げを止めたらカウントも止める');
+    } finally { resetSleep(); }
   });
 });
