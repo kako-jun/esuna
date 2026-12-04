@@ -100,6 +100,38 @@ describe('toggleAllTimers (TG)', () => {
     assert.equal(isTimerGroupPaused(), false);
   });
 
+  // #113: 介助者メニュー「データ」タブの削除 (DataDeletionSection.confirmDelete のタイマー分岐) と
+  // 同じ順序・同じ lib 呼び出しで消したとき、組 (再開の対象) と全停止の旗がずれないこと。
+  // DataDeletionSection はコンポーネントで単体テストから import できないため、lib 層で確かめる
+  const deleteViaCaregiverPath = (id) => {
+    removeFromTimerGroup(id)
+    deleteTimer(id)
+  }
+
+  test('T-17 (#113): 介助者経路で組のタイマーを消すと再開の対象から外れ、残りはそのまま再開する', () => {
+    seed([timer('a', true, 42), timer('b', true, 100), timer('c', false, 7)])
+    assert.equal(toggleAllTimers(), 'paused')
+    assert.deepEqual(getTimerGroupPausedIds().sort(), ['a', 'b'])
+    deleteViaCaregiverPath('a')
+    assert.equal(byId('a'), undefined, '消したタイマーは保存からも消える')
+    assert.deepEqual(getTimerGroupPausedIds(), ['b'], '再開の対象は残りの組だけ')
+    assert.equal(toggleAllTimers(), 'resumed')
+    assert.equal(byId('b').isActive, true, '残りの組は再開する')
+    assert.equal(byId('b').remainingSeconds, 100, '残り時間は止めた時点のまま')
+    assert.equal(byId('c').isActive, false, '組に入っていないタイマーは動かさない')
+  })
+
+  test('T-18 (#113): 介助者経路で組の最後の 1 件を消すと、全停止の旗が落ちてラベルが戻る', () => {
+    seed([timer('a', true)])
+    assert.equal(toggleAllTimers(), 'paused')
+    assert.equal(isTimerGroupPaused(), true)
+    deleteViaCaregiverPath('a')
+    assert.deepEqual(getTimerGroupPausedIds(), [])
+    assert.equal(isTimerGroupPaused(), false, '組が空になったら「再開」でなく「一時停止」に戻る')
+    assert.equal(toggleAllTimers(), 'none', 'タイマーが無いので切り替えは起きない')
+    assert.equal(isTimerGroupPaused(), false)
+  })
+
   test('TG-6 [S-1]: 組の状態はモジュール側に残る (画面を作り直しても読み直せる)', () => {
     seed([timer('a', true)]);
     assert.equal(toggleAllTimers(), 'paused');
