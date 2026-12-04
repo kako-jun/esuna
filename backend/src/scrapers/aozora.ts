@@ -87,6 +87,13 @@ export function parseAozoraHtml(html: string): NovelContent {
     }
   };
 
+  // node のツリーが target を含むか（見出しを含む子ツリーを本文の走査から外すため）
+  const containsNode = (node: AnyNode, target: AnyNode): boolean => {
+    if (node === target) return true;
+    const children = (node as Element).children as AnyNode[] | undefined;
+    return Array.isArray(children) && children.some((c) => containsNode(c, target));
+  };
+
   const walk = (nodes: ArrayLike<AnyNode>) => {
     for (const node of Array.from(nodes)) {
       if (node.type === "text") {
@@ -110,6 +117,17 @@ export function parseAozoraHtml(html: string): NovelContent {
       if (headingEl.length > 0) {
         const heading = cleanRuby(headingEl.text()).replace(/\s+/g, " ").trim();
         if (heading) startSection(heading);
+        if (!HEADING_TAGS.has(el.name)) {
+          // 見出しを含む div は、見出し以外の子に本文が混ざることがあるので、
+          // 見出しを含む子ツリーだけを除いて残りを本文としてたどる。
+          // 実際の青空文庫の見出し div (div.jisage_*) の中身は見出しだけなので、
+          // この場合の残りは空になり、従来どおり見出しだけが区切りの題になる
+          walk(
+            (el.children as AnyNode[]).filter(
+              (child) => !containsNode(child, headingEl[0] as AnyNode),
+            ),
+          );
+        }
         continue;
       }
       // それ以外の要素（字下げ div・ruby・装飾など）は中身を文書順にたどる
@@ -120,8 +138,10 @@ export function parseAozoraHtml(html: string): NovelContent {
   walk(mainTextElem[0].children as AnyNode[]);
   flushParagraph();
 
-  // 最後のセクションを追加
-  if (currentSection.content || currentSection.title) {
+  // 最後のセクションを追加。末尾の見出しだけ（本文が空）の区切りは出さない:
+  // 最後の見出しのあとに奥付しか無いと、見出しだけを読む区切りができてしまう。
+  // 途中の見出しの重なり（部→章）は startSection が題へ重ねるので、ここでは扱わない
+  if (currentSection.content) {
     sections.push(currentSection);
   }
 

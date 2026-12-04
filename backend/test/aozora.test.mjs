@@ -123,4 +123,31 @@ describe('parseAozoraHtml: 見出しの無い作品・字下げ div', () => {
     assert.deepEqual(result.sections, []);
     assert.equal(result.content, '');
   });
+
+  test('末尾の見出しのあとに奥付しか無ければ、見出しだけの区切りは出さない', () => {
+    const html = page(`
+　本文の始まりである。<br />
+<div class="jisage_5" style="margin-left: 5em"><h4 class="naka-midashi"><a class="midashi_anchor" id="midashi130">三</a></h4></div>
+<div class="chitsuki_1" style="text-align:right">（大正三年八月）</div>
+`);
+    const result = parseAozoraHtml(html);
+    assert.equal(result.sections.length, 1);
+    assert.ok(result.sections[0].content.includes('本文の始まりである'));
+    assert.ok(result.sections.every((s) => s.content.length > 0), '本文の空の区切りがある');
+    assert.ok(!result.sections.some((s) => s.title.includes('三')), '末尾の見出しが区切りになっている');
+  });
+
+  test('見出しと本文が混ざる div では、見出しを題にして本文も残る', () => {
+    const html = page(`
+　導入の本文である。<br />
+<div class="jisage_2" style="margin-left: 2em"><h3 class="o-midashi"><a class="midashi_anchor" id="midashi140">序章</a></h3>見出しと同じ div にある本文の一文目。<br />本文の二文目。</div>
+`);
+    const result = parseAozoraHtml(html);
+    const all = result.sections.map((s) => s.content).join('\n');
+    assert.ok(all.includes('見出しと同じ div にある本文の一文目'), 'div 内の本文が落ちている');
+    assert.ok(all.includes('本文の二文目'), 'div 内の本文 (2 文目) が落ちている');
+    const section = result.sections.find((s) => s.title.includes('序章'));
+    assert.ok(section, '見出しが区切りの題になっていない');
+    assert.ok(section.content.includes('見出しと同じ div にある本文の一文目'));
+  });
 });
