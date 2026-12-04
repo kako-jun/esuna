@@ -78,7 +78,7 @@ describe('開いた直後の自動開始 (#131)', () => {
       sections,
       index: 0,
       resumed: null,
-      progressNote: '読んだ位置は自動で記録され、保存と補助の続きからで再開できます',
+      progressNote: '読んだ位置は自動で記録され、メインの5番「前回の続きから」や、お気に入りと道具の「前回の続きの一覧」で再開できます',
       alreadyLoaded: false,
     });
     assert.equal(texts.length, 2);

@@ -135,7 +135,11 @@ describe('保存に失敗したとき（容量超過）', () => {
     assert.match(prog.progressNotice(ok), /記録できませんでした/)
     map.failWrites = false
     assert.equal(prog.saveProgress({ id: novel.id, type: 'novel', title: novel.title, currentIndex: 1, totalCount: 4, data: novel }), true)
-    assert.match(prog.progressNotice(true), /自動で記録/)
+    // 再開の行き先 (メインの 5 番「前回の続きから」) まで含めて文言を固定する
+    assert.equal(
+      prog.progressNotice(true),
+      '読んだ位置は自動で記録され、メインの5番「前回の続きから」や、お気に入りと道具の「前回の続きの一覧」で再開できます',
+    )
   })
 })
 
@@ -272,6 +276,24 @@ describe('メインの 5 番「前回の続きから」の直近 1 件 (#104 段
     const newer = item('new', '2026-02-01T00:00:00.000Z')
     assert.equal(prog.pickLatestProgress([older, newer]).id, 'new')
     assert.equal(prog.pickLatestProgress([newer, older]).id, 'new')
+  })
+  test('lastReadAt が同点のときは、並びの先にあるものを優先する', () => {
+    const first = item('first', '2026-02-01T00:00:00.000Z')
+    const second = item('second', '2026-02-01T00:00:00.000Z')
+    assert.equal(prog.pickLatestProgress([first, second]).id, 'first')
+    assert.equal(prog.pickLatestProgress([second, first]).id, 'second')
+  })
+  test('lastReadAt が読めない記録だけのときは、並びの先にあるものを返す', () => {
+    const first = item('first', '日時不明')
+    const second = item('second', '')
+    assert.equal(prog.pickLatestProgress([first, second]).id, 'first')
+    assert.equal(prog.pickLatestProgress([second, first]).id, 'second')
+  })
+  test('読める日時と読めない記録が混ざるときは、読める日時のものを選ぶ', () => {
+    const unreadable = item('unreadable', '日時不明')
+    const readable = item('readable', '2026-01-01T00:00:00.000Z')
+    assert.equal(prog.pickLatestProgress([unreadable, readable]).id, 'readable')
+    assert.equal(prog.pickLatestProgress([readable, unreadable]).id, 'readable')
   })
   test('保存した進捗では、最後に読み進めたものが直近になる', () => {
     prog.saveProgress({ id: novel.id, type: 'novel', title: novel.title, currentIndex: 0, totalCount: 9, data: novel })

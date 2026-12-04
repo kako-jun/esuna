@@ -460,6 +460,11 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
     assert.ok(app.includes('platform={snsPlatform()}'), 'App: SNS 投稿画面へ選んだサイトを渡していない');
     assert.ok(app.includes("currentPage() === 'sns-hub'"), 'App: SNS ハブの画面が無い');
     assert.ok(app.includes("currentPage() === 'news-hub'"), 'App: ニュースの画面が無い');
+    // サイト切替時は投稿を空にして取り直す (取得完了まで前のサイトの投稿・件数・操作が残らないように)
+    const hubStart = app.indexOf('const snsHubActions');
+    const hubBlock = app.slice(hubStart, app.indexOf('const toolsMenuActions'));
+    assert.ok(hubBlock.includes('store.setSNSPosts([])'), 'App: SNS 切替時に投稿を空にしていない');
+    assert.ok(hubBlock.includes('snsPlatform() !== platform'), 'App: SNS の空化が「サイトが変わるとき」だけになっていない');
   });
 
   test('GW-8d: お気に入りと道具は 2=今の時刻 3=お気に入り 4=おまかせ 5=タイマー 6=音声メモ 7=前回の続きの一覧', () => {

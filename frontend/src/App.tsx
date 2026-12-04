@@ -402,6 +402,8 @@ export default function App() {
   const snsHubActions = () => {
     const empty: GridAction = { label: '', action: () => {} }
     const openSNS = (platform: SNSPlatform, name: string) => {
+      // サイトが変わるときは投稿を空にして取り直す (前のサイトの投稿が残らないように。ニュースの種別変更と同じ)
+      if (snsPlatform() !== platform) store.setSNSPosts([])
       setSnsPlatform(platform)
       navigateTo('sns')
       store.setContentType('sns')
