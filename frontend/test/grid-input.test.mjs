@@ -35,6 +35,16 @@ describe('キー→コマンド', () => {
     assert.equal(commandFromKey({ key: 'ArrowLeft', altKey: true }), null);
     assert.equal(commandFromKey({ key: 'a' }), null);
   });
+
+  test('GI-1: Ctrl / Alt / Meta + Escape は「戻る」にしない', () => {
+    assert.equal(commandFromKey({ key: 'Escape', ctrlKey: true }), null);
+    assert.equal(commandFromKey({ key: 'Escape', altKey: true }), null);
+    assert.equal(commandFromKey({ key: 'Escape', metaKey: true }), null);
+  });
+
+  test('GI-2 [現行挙動の固定]: Shift+Escape は現行では「戻る」になる (仕様未決)', () => {
+    assert.deepEqual(commandFromKey({ key: 'Escape', shiftKey: true }), { type: 'back' });
+  });
 });
 
 describe('選択の移動', () => {
@@ -93,6 +103,11 @@ describe('ゲームパッド', () => {
       { type: 'move', direction: 'left' },
       { type: 'move', direction: 'right' },
     ]);
+  });
+
+  test('GI-3: ゲームパッドの B だけを押すと「戻る」が 1 つだけ出る', () => {
+    const { commands } = detectGamepadPresses([], buttons(1));
+    assert.deepEqual(commands, [{ type: 'back' }]);
   });
 
   test('押下の立ち上がりだけ検出し、押しっぱなしでは繰り返さない', () => {
