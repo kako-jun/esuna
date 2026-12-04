@@ -40,7 +40,6 @@ export const LABELS = {
   audioSettings: { speed: '速度設定', volume: '音量', pitch: 'ピッチ' },
   // 画面の中の操作
   timerCreate: 'タイマーを作る',
-  autoplayTime: '再生時間と開始の画面へ',
   favAdd: 'お気に入りに追加',
   favRemove: 'お気に入りから外す',
   recStart: '録音開始',
