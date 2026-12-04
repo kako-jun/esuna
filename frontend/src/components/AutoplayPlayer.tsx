@@ -49,7 +49,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   let audioRef: HTMLAudioElement | null = null;
   let hlsRef: Hls | null = null;
   let startGeneration = 0; // アイテムを切り替えるたびに進める。古い取得結果を捨てるため
-  let itemStartedAt = 0;
+  let itemLoadedAt = 0; // 取得が終わった時刻。「始まらない」判定は読み込み時間を含めないため、取得開始とは別に持つ
   let loadingItem = false;
   let speechSeenActive = false;
   let silentTicks = 0;
@@ -247,7 +247,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     if (!item) return;
     stopCurrentPlayback();
     const gen = startGeneration;
-    itemStartedAt = Date.now();
+    itemLoadedAt = 0;
     loadingItem = true;
     speechSeenActive = false;
     silentTicks = 0;
@@ -266,7 +266,12 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         props.speech.speak(`${getContentTypeName(item.type)}、${item.title} を取得できませんでした。次のコンテンツへ進みます`, { interrupt: true });
       })
       .finally(() => {
-        if (gen === startGeneration) loadingItem = false;
+        if (gen === startGeneration) {
+          loadingItem = false;
+          // 「読み上げが始まらない」判定はここから数える。取得に 30 秒以上かかっても、
+          // 取得できたアイテムは紹介の読み上げを待たずに即座に飛ばされないようにするため
+          itemLoadedAt = Date.now();
+        }
       });
   };
 
@@ -356,7 +361,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           return;
         }
         silentTicks++;
-        if (speechSeenActive ? silentTicks >= 2 : Date.now() - itemStartedAt > 5000) {
+        if (speechSeenActive ? silentTicks >= 2 : Date.now() - itemLoadedAt > 5000) {
           const start = pendingAudioStart;
           pendingAudioStart = null;
           silentTicks = 0;
@@ -374,7 +379,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         } else if (!loadingItem) {
           silentTicks++;
           const settled = speechSeenActive && silentTicks >= 3;
-          const neverStarted = !speechSeenActive && Date.now() - itemStartedAt > 30000;
+          // 取得が終わってから 30 秒たっても読み上げが始まらないときだけ「始まらなかった」とみなす。
+          // アイテム開始（取得開始）から数えると、遅い取得のあとに即座に発火してアイテムを飛ばしてしまう
+          const neverStarted = !speechSeenActive && itemLoadedAt > 0 && Date.now() - itemLoadedAt > 30000;
           if (settled || neverStarted) {
             if (!audioFailed && continueSpeechItem?.()) {
               speechSeenActive = false;
