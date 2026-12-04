@@ -41,6 +41,10 @@ export class SpeechManager {
     pitch: number
     volume: number
     session: number
+    // 発話ごとの通し番号。予備の再開で同じ鎖のまま文を読み直すと session が新しい値に
+    // そろってしまい、旧い utterance の onend を session だけでは捨てられないため、
+    // onend 側は自分が最新utterance かをこの番号でも確かめる
+    utteranceSeq: number
   } | null = null
   // speechSynthesis.pause() が効かなかった(止まらず paused にもならない)機種か。再開時に文の頭から読み直す予備へ切り替える
   private browserPauseFailed = false
@@ -119,7 +123,7 @@ export class SpeechManager {
     const sessionId = ++this.queueSessionId
     this.synthesis.cancel()
     if (notice) this.synthesis.speak(this.createUtterance(FALLBACK_NOTICE, rate, pitch, volume))
-    this.standardChain = { sentences, index: 0, rate, pitch, volume, session: sessionId }
+    this.standardChain = { sentences, index: 0, rate, pitch, volume, session: sessionId, utteranceSeq: 0 }
     this.speakStandardChainFrom(0)
   }
 
@@ -133,8 +137,11 @@ export class SpeechManager {
     }
     chain.index = index
     const utterance = this.createUtterance(chain.sentences[index], chain.rate, chain.pitch, chain.volume)
+    const seq = ++chain.utteranceSeq
     utterance.onend = () => {
       if (this.standardChain !== chain || this.queueSessionId !== chain.session) return // stale chain after cancel()
+      // 同じ鎖のまま読み直された(予備の再開など)場合、旧い utterance の onend は最新でないので進めない
+      if (chain.utteranceSeq !== seq) return
       this.speakStandardChainFrom(index + 1)
     }
     this.synthesis.speak(utterance)
