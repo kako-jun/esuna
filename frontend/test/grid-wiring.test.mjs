@@ -52,6 +52,22 @@ describe('GridSystem の配線 (静的検査)', () => {
     assert.equal(fallbacks, 1, 'onBack 無しの例外はメインメニューの 1 箇所だけ');
   });
 
+  test('GW-3: 長文の本文 (青空文庫の区切り・RSS の本文) は speak でなく speakQueue で文単位に読む', () => {
+    // speak の全文 1 単位だと、一時停止が効かない機種の予備の再開で本文の頭から読み直しになる (#104 段階 2a レビュー Q-1)
+    const novel = files.find((f) => f.name === 'components/NovelReader.tsx');
+    assert.ok(novel, 'NovelReader.tsx が無い');
+    assert.ok(
+      novel.source.includes('props.speech.speakQueue([`${sectionTitle}。${section.content}`])'),
+      'NovelReader: speakSection は speakQueue で区切りを読む',
+    );
+    const rss = files.find((f) => f.name === 'components/RSSArticleReader.tsx');
+    assert.ok(rss, 'RSSArticleReader.tsx が無い');
+    assert.ok(
+      rss.source.includes('props.speech.speakQueue([`本文。${a.content}`])'),
+      'RSSArticleReader: speakBody の本文は speakQueue で読む',
+    );
+  });
+
   test('GW-2: 各画面コンポーネントは 8 番に createPauseResumeAction を使う (App は pauseCell + performPauseToggle)', () => {
     for (const f of withGrid) {
       if (f.name === 'components/GridSystem.tsx') continue;

@@ -180,7 +180,9 @@ export default function NovelReader(props: NovelReaderProps) {
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
     const sectionTitle = centerTitle(section.title, idx, `区切り ${idx + 1}`)
-    props.speech.speak(`${sectionTitle}。${section.content}`, { interrupt: true })
+    // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
+    // 一時停止が効かない機種の予備の再開で区切りの頭から読み直しになるため (#104 段階 2a レビュー Q-1)
+    props.speech.speakQueue([`${sectionTitle}。${section.content}`])
   }
 
   useAutoNavigation({

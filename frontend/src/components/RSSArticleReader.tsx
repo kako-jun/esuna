@@ -118,7 +118,9 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   const speakBody = () => {
     const a = articles()[currentIndex()]
     if (a?.content) {
-      props.speech.speak(`本文。${a.content}`, { interrupt: true })
+      // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
+      // 一時停止が効かない機種の予備の再開で本文の頭から読み直しになるため (#104 段階 2a レビュー Q-1)
+      props.speech.speakQueue([`本文。${a.content}`])
     } else if (a) {
       props.speech.speak(`この記事は本文も概要も配信されていません。${a.title.trim() ? `見出し。${a.title}` : ''}`, {
         interrupt: true,
