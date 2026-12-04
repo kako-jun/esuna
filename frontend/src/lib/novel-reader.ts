@@ -1,0 +1,101 @@
+import { FORMAL_SERVICE_NAMES } from './service-copy.ts'
+
+/**
+ * 青空文庫 本文画面（NovelReader）の文言の組み立て（#131）。
+ * 4 番「本文を読む」と 5 番「区切りの案内」を分け、中央マスのラベルで
+ * 「区切り N」だけが表示・読み上げされることが無いようにする。
+ * 共有の centerTitle は「本文の抜粋を出さない」が仕様（service-copy.ts）なので、
+ * 書き出しを出すのは小説専用のこちらだけにする。
+ */
+
+export interface NovelSectionLike {
+  title: string
+  content: string
+}
+
+const normalize = (text: string): string => text.replace(/\s+/g, ' ').trim()
+
+/** 区切りの見出し（空白を整えたもの）。見出しが無ければ空文字 */
+export function novelHeading(section: NovelSectionLike): string {
+  return normalize(section.title ?? '')
+}
+
+/** 本文の書き出し（先頭 maxLength 字。長いときは … を付ける） */
+export function novelOpening(content: string, maxLength = 20, ellipsis = true): string {
+  const normalized = normalize(content)
+  if (normalized.length <= maxLength) return normalized
+  return normalized.slice(0, maxLength) + (ellipsis ? '…' : '')
+}
+
+/**
+ * 中央マスのラベル。見出しがあれば見出しそのもの。
+ * 見出しが無い区切りは、作品名と「区切り N/総数」と書き出しを並べ、
+ * 「区切り N」だけにはしない。
+ */
+export function novelSectionLabel(
+  section: NovelSectionLike,
+  index: number,
+  total: number,
+  workTitle: string,
+): string {
+  const heading = novelHeading(section)
+  if (heading) return heading
+  const base = `${workTitle} 区切り ${index + 1}/${total}`
+  const opening = novelOpening(section.content)
+  return opening ? `${base} ${opening}` : base
+}
+
+/** 本文読み上げ（4 番）の 1 テキスト。見出し（無ければ作品名つきの区切り番号）に本文を続ける */
+export function novelSectionSpeechText(
+  section: NovelSectionLike,
+  index: number,
+  workTitle: string,
+): string {
+  const heading = novelHeading(section) || `${workTitle}の区切り ${index + 1}`
+  return `${heading}。${section.content}`
+}
+
+/**
+ * 5 番「区切りの案内」の読み上げ。作品名と何番目（N/総数）を伝え、
+ * 見出しがあれば見出しを、無ければ本文の書き出しを添える（本文そのものは読まない）。
+ */
+export function novelSectionInfo(
+  section: NovelSectionLike,
+  index: number,
+  total: number,
+  workTitle: string,
+): string {
+  const detail = novelHeading(section) || novelOpening(section.content, 20, false)
+  return `「${workTitle}」、区切り ${index + 1}（全${total}個）。${detail}`
+}
+
+/**
+ * 作品を開いた直後の自動開始のキュー。開始案内と本文を 1 本の speakQueue にし、
+ * 案内を固定時間で区切って本文を割り込ませない（#131）。
+ * alreadyLoaded は、本文が読み込み済みのまま画面へ入り直したとき（短い案内にする）。
+ */
+export function novelStartQueueTexts(args: {
+  workTitle: string
+  sections: NovelSectionLike[]
+  index: number
+  resumed: number | null
+  progressNote: string
+  alreadyLoaded: boolean
+}): string[] {
+  const { workTitle, sections, index, resumed, progressNote, alreadyLoaded } = args
+  const section = sections[index]
+  if (alreadyLoaded) {
+    if (!section) return []
+    return [
+      `「${workTitle}」を開きました。${index + 1}番目の区切りから読み上げます。`,
+      novelSectionSpeechText(section, index, workTitle),
+    ]
+  }
+  const announcement =
+    `${FORMAL_SERVICE_NAMES.aozora} の「${workTitle}」を開きました。` +
+    `全${sections.length}個の区切りがあります。` +
+    `${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。` +
+    `${progressNote}`
+  if (!section) return [announcement]
+  return [announcement, novelSectionSpeechText(section, index, workTitle)]
+}

@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import fs from 'node:fs';
+
+const {
+  HATENA_COMMENTS_LOADING_NOTICE,
+  hatenaCommentInfo,
+  hatenaCommentInfoSpeech,
+  hatenaCommentInitQueue,
+  hatenaCommentReadQueue,
+  hatenaCommentStartQueue,
+  hatenaCommentTexts,
+  hatenaCommentsBelongToEntry,
+  hatenaEntryInfo,
+  hatenaEntryStartQueue,
+  hatenaEntryTexts,
+} = await import('../src/lib/hatena-reader.ts');
+
+const entrySource = fs.readFileSync(new URL('../src/components/HatenaEntryReader.tsx', import.meta.url), 'utf8');
+const commentSource = fs.readFileSync(new URL('../src/components/HatenaCommentReader.tsx', import.meta.url), 'utf8');
+
+const entry = { title: '記事の題名', description: '概要の文章。'.repeat(60), bookmark_count: 42 };
+const comment = { user_name: 'user1', text: 'これはコメントの本文です。もっと長く続きます。' };
+
+describe('はてな記事 (#131)', () => {
+  test('読む (4 番) は題名・概要 (200 字まで)・ブックマーク数の列', () => {
+    const texts = hatenaEntryTexts(entry);
+    assert.equal(texts[0], '記事の題名');
+    assert.equal(texts[1].length, 200);
+    assert.equal(texts[2], '42ブックマーク');
+  });
+
+  test('案内 (5 番) は何番目かと題名とブックマーク数だけで、概要は読まない', () => {
+    const info = hatenaEntryInfo(entry, 0, 10);
+    assert.equal(info, '記事 1（全10件）。記事の題名。42ブックマーク');
+    assert.ok(!info.includes('概要の文章'));
+  });
+
+  test('開いた直後は「案内＋最初の記事」が 1 本のキューになる', () => {
+    const queue = hatenaEntryStartQueue([entry, { ...entry, title: '次の記事' }]);
+    assert.equal(queue[0], '2件の記事を読み込みました');
+    assert.deepEqual(queue.slice(1), hatenaEntryTexts(entry));
+    assert.deepEqual(hatenaEntryStartQueue([]), []);
+  });
+
+  test('コンポーネントでは読み込み完了でキューを流し、5 番は案内になっている', () => {
+    assert.ok(entrySource.includes('props.speech.speakQueue(startQueue)'), '自動開始のキューが無い');
+    assert.ok(entrySource.includes('action: speakEntryInfo'), '5 番が記事の案内でない');
+    assert.ok(entrySource.includes("spokenLabel: '記事の案内'"), '5 番の読み上げ名が無い');
+  });
+});
+
+describe('はてなコメント (#131)', () => {
+  test('読む (4 番) は名前と本文を 1 本の鎖にする列', () => {
+    assert.deepEqual(hatenaCommentTexts(comment), ['user1さん', comment.text]);
+  });
+
+  test('案内 (5 番) は何番目かと名前と書き出しだけで、本文の続きは読まない', () => {
+    const info = hatenaCommentInfo(comment, 2, 7);
+    assert.equal(info, 'コメント 3（全7件）。user1さん。これはコメントの本文です。もっと長く続き');
+    assert.ok(!info.includes('続きます'));
+  });
+
+  test('開いた直後は「案内＋最初のコメント」が 1 本のキューになる', () => {
+    const queue = hatenaCommentStartQueue([comment]);
+    assert.deepEqual(queue, ['1件のコメントを読み込みました', 'user1さん', comment.text]);
+    assert.deepEqual(hatenaCommentStartQueue([]), []);
+  });
+
+  test('入り直し (onInit): キャッシュが今のエントリーのものなら案内＋今のコメントを読む', () => {
+    const queue = hatenaCommentInitQueue([comment], comment, 'https://example.com/a/comments', 'https://example.com/a/comments');
+    assert.deepEqual(queue, ['はてなブックマーク コメント一覧', '1件のコメントがあります', 'user1さん', comment.text]);
+  });
+
+  test('入り直し (onInit): キャッシュが前のエントリーのものなら画面名だけを読み、前のコメントは読まない', () => {
+    const queue = hatenaCommentInitQueue([comment], comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.deepEqual(queue, ['はてなブックマーク コメント一覧']);
+    assert.ok(!queue.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
+  });
+
+  test('入り直し (onInit): コメントが無ければ画面名だけを読む', () => {
+    assert.deepEqual(hatenaCommentInitQueue([], null, 'https://example.com/a/comments', 'https://example.com/a/comments'), ['はてなブックマーク コメント一覧']);
+    assert.deepEqual(hatenaCommentInitQueue([], null, null, undefined), ['はてなブックマーク コメント一覧']);
+  });
+
+  test('コンポーネントの onInit は出典ガード付きのキューを使う', () => {
+    assert.ok(commentSource.includes('hatenaCommentInitQueue('), 'onInit がガード付きキューを使っていない');
+    assert.ok(commentSource.includes('store.state.hatenaCommentsSourceUrl'), 'onInit が出典 URL を渡していない');
+  });
+
+  test('コンポーネントでは名前と本文を固定時間で分けず、5 番は案内になっている', () => {
+    assert.ok(commentSource.includes('props.speech.speakQueue(hatenaCommentStartQueue(comments))'), '自動開始のキューが無い');
+    assert.ok(commentSource.includes('hatenaCommentReadQueue('), '4 番が名前と本文の 1 本の鎖を使っていない');
+    assert.ok(!commentSource.includes('}, 1000)'), '固定 1 秒タイマーが残っている');
+    assert.ok(commentSource.includes('action: speakCommentInfo'), '5 番がコメントの案内でない');
+    assert.ok(commentSource.includes("spokenLabel: 'コメントの案内'"), '5 番の読み上げ名が無い');
+  });
+
+  test('出典確認: URL が一致するときだけ今のエントリーのものとみなす', () => {
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', 'https://example.com/a/comments'), true);
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', 'https://example.com/b/comments'), false);
+    assert.equal(hatenaCommentsBelongToEntry(null, 'https://example.com/a/comments'), false);
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', undefined), false);
+  });
+
+  test('読む (4 番): 出典が合えば名前と本文、合わなければ取得中の案内だけで前の本文は読まない', () => {
+    assert.deepEqual(
+      hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/a/comments'),
+      ['user1さん', comment.text],
+    );
+    const stale = hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.deepEqual(stale, [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.ok(!stale.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
+    assert.ok(!stale.join('').includes(comment.user_name), '前のエントリーの名前が混入している');
+    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(hatenaCommentReadQueue(null, 'https://example.com/a/comments', 'https://example.com/a/comments'), []);
+  });
+
+  test('案内 (5 番): 出典が合えば案内、合わなければ取得中の案内だけで前の名前・書き出しは読まない', () => {
+    assert.equal(
+      hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/a/comments'),
+      hatenaCommentInfo(comment, 2, 7),
+    );
+    const stale = hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.equal(stale, HATENA_COMMENTS_LOADING_NOTICE);
+    assert.ok(!stale.includes(comment.user_name), '前のエントリーの名前が混入している');
+    assert.ok(!stale.includes('これはコメントの本文です'), '前のエントリーの書き出しが混入している');
+    assert.equal(hatenaCommentInfoSpeech(null, 0, 0, 'https://example.com/a/comments', 'https://example.com/a/comments'), null);
+  });
+
+  test('コンポーネントの手動パス (4 番・5 番・自動送り) は出典ガードを通る', () => {
+    assert.ok(commentSource.includes('hatenaCommentInfoSpeech('), '5 番が出典ガード付きの案内を使っていない');
+    // 自動送り (onNext) と前後移動は speakComment 経由なので、同じガードで守られる
+    assert.ok(commentSource.includes('setTimeout(speakComment, 100)'), '移動後の読み上げが speakComment 経由でない');
+    assert.ok(
+      (commentSource.match(/store\.state\.hatenaCommentsSourceUrl/g) ?? []).length >= 3,
+      'onInit・4 番・5 番のすべてが出典 URL を渡していない',
+    );
+  });
+});

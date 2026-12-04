@@ -5,6 +5,11 @@ import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { centerTitle } from '../lib/service-copy'
+import {
+  hatenaEntryInfo,
+  hatenaEntryStartQueue,
+  hatenaEntryTexts,
+} from '../lib/hatena-reader'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
@@ -33,7 +38,13 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
     try {
       const entries = props.type === 'hot' ? await fetchHatenaHot() : await fetchHatenaLatest()
       store.setHatenaEntries(entries)
-      props.speech.speak(`${entries.length}件の記事を読み込みました`)
+      // 開いたら、読み込みの案内に続けて最初の記事を 1 本の鎖で読み始める (#131)
+      const startQueue = hatenaEntryStartQueue(entries)
+      if (startQueue.length > 0) {
+        props.speech.speakQueue(startQueue)
+      } else {
+        props.speech.speak('0件の記事を読み込みました')
+      }
     } catch (err) {
       console.error('Failed to load entries:', err)
       props.speech.speak(
@@ -47,15 +58,16 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
   const speakEntry = () => {
     const currentEntry = store.getCurrentEntry()
     if (!currentEntry) return
+    props.speech.speakQueue(hatenaEntryTexts(currentEntry))
+  }
 
-    const texts: string[] = [currentEntry.title]
-    if (currentEntry.description) {
-      texts.push(currentEntry.description.slice(0, 200))
-    }
-    if (currentEntry.bookmark_count > 0) {
-      texts.push(`${currentEntry.bookmark_count}ブックマーク`)
-    }
-    props.speech.speakQueue(texts)
+  // 5 番「記事の案内」。概要は読まず、何番目かと題名とブックマーク数だけを伝える (#131)
+  const speakEntryInfo = () => {
+    const currentEntry = store.getCurrentEntry()
+    if (!currentEntry) return
+    props.speech.speak(
+      hatenaEntryInfo(currentEntry, store.state.currentEntryIndex, store.state.hatenaEntries.length),
+    )
   }
 
   useAutoNavigation({
@@ -116,7 +128,9 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           : store.getCurrentEntry()
             ? centerTitle(store.getCurrentEntry()!.title, store.state.currentEntryIndex)
             : '記事なし',
-        action: speakEntry,
+        // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131)
+        spokenLabel: '記事の案内',
+        action: speakEntryInfo,
       },
       {
         ...wrappedLabel('コメント\n表示'),
@@ -145,13 +159,21 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         speech={props.speech}
         onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
-          props.speech.speak(
+          const pageName =
             props.type === 'hot'
               ? 'はてなブックマーク 人気エントリー'
-              : 'はてなブックマーク 新着エントリー',
-          )
-          if (store.state.hatenaEntries.length > 0) {
-            props.speech.speak(`${store.state.hatenaEntries.length}件の記事があります`)
+              : 'はてなブックマーク 新着エントリー'
+          const entries = store.state.hatenaEntries
+          const currentEntry = store.getCurrentEntry()
+          if (entries.length > 0 && currentEntry) {
+            // 読み込み済みのまま入り直したときも、案内に続けて今の記事を読み始める (#131)
+            props.speech.speakQueue([
+              pageName,
+              `${entries.length}件の記事があります`,
+              ...hatenaEntryTexts(currentEntry),
+            ])
+          } else {
+            props.speech.speak(pageName)
           }
         }}
       />

@@ -58,7 +58,7 @@ describe('GridSystem の配線 (静的検査)', () => {
     const novel = files.find((f) => f.name === 'components/NovelReader.tsx');
     assert.ok(novel, 'NovelReader.tsx が無い');
     assert.ok(
-      novel.source.includes('props.speech.speakQueue([`${sectionTitle}。${section.content}`])'),
+      novel.source.includes('props.speech.speakQueue([novelSectionSpeechText(section, idx, workTitle)])'),
       'NovelReader: speakSection は speakQueue で区切りを読む',
     );
     const rss = files.find((f) => f.name === 'components/RSSArticleReader.tsx');

@@ -1222,7 +1222,7 @@ async function checkFavoritesEdgeCases(chromium) {
       if (!(await center()).includes('乙一')) failures.push(`同じ作品の開き直しで古い結果が入った: ${await center()}`)
     })
 
-    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後の案内・2 秒後の本文)
+    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後に案内と本文を 1 本の鎖で読む #131)
     await step('離れた後の読み上げ', async () => {
       await page.unroute('**/api/novels/content*')
       await page.route('**/api/novels/content*', (route) =>
@@ -1253,16 +1253,32 @@ async function checkFavoritesEdgeCases(chromium) {
       await waitForCell(page, LABELS.favAdd, 3000)
       if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
       await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
-      await page.waitForTimeout(3500) // 案内(500ms)と本文(さらに 2 秒)のタイマーが動くはずの時間
+      await page.waitForTimeout(3500) // 案内と本文の鎖が動くはずの時間(500ms 後)
       // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
       const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
       if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
     })
 
-    // 6) 本文の再取得(6 番)でも、今の区切りを保つ(以前の保存位置が範囲外でも丸めて再開)
-    await step('範囲外の保存位置と再取得', async () => {
+    // 6) 使えない保存位置は先頭から始める(#131: 小説は保存時の区切り数 totalCount が
+    //    今の区切り数と違う位置を使わない。範囲外の番号も、丸めず先頭から)。
+    //    使える保存位置はそのまま再開し、本文の再取得(6 番)でも今の区切りを保つ
+    let n6 = 0
+    const seedNovelProgress = async (currentIndex, totalCount) => {
+      await page.evaluate(({ currentIndex, totalCount }) => {
+        const st = JSON.parse(localStorage.getItem('esuna') ?? '{}')
+        st.progress = [{ id: '773_14560', type: 'novel', title: 'こころ', currentIndex, totalCount, lastReadAt: '2026-01-01T00:00:00.000Z', data: { id: '773_14560', title: 'こころ', author: '夏目漱石', authorId: '000148', fileId: '773_14560', url: 'https://www.aozora.gr.jp/cards/000148/files/773_14560.html' } }]
+        localStorage.setItem('esuna', JSON.stringify(st))
+      }, { currentIndex, totalCount })
+      await page.reload()
+      await page.waitForSelector('[role="gridcell"]')
+      await pressLabel(page, LABELS.main.tools)
+      await waitForCell(page, LABELS.tools.continue)
+      await pressLabel(page, LABELS.tools.continue)
+      await waitForCell(page, LABELS.back)
+      await pressUntilCenterChanges('5') // 続きから開く
+    }
+    const setupRefetchMock = async () => {
       await page.unroute('**/api/novels/content*')
-      let n6 = 0
       await page.route('**/api/novels/content*', async (route) => {
         n6++
         if (n6 > 1) await new Promise((r) => setTimeout(r, 800))
@@ -1281,26 +1297,42 @@ async function checkFavoritesEdgeCases(chromium) {
           return orig.call(this, k, v)
         }
       })
-      await page.evaluate(() => {
-        const st = JSON.parse(localStorage.getItem('esuna') ?? '{}')
-        st.progress = [{ id: '773_14560', type: 'novel', title: 'こころ', currentIndex: 50, totalCount: 60, lastReadAt: '2026-01-01T00:00:00.000Z', data: { id: '773_14560', title: 'こころ', author: '夏目漱石', authorId: '000148', fileId: '773_14560', url: 'https://www.aozora.gr.jp/cards/000148/files/773_14560.html' } }]
-        localStorage.setItem('esuna', JSON.stringify(st))
-      })
-      await page.reload()
-      await page.waitForSelector('[role="gridcell"]')
-      await pressLabel(page, LABELS.main.tools)
-      await waitForCell(page, LABELS.tools.continue)
-      await pressLabel(page, LABELS.tools.continue)
-      await waitForCell(page, LABELS.back)
-      await pressUntilCenterChanges('5') // 範囲外の保存位置(50)から開く → 最後の区切りに丸める
-      await waitForCell(page, '戊四', 8000)
+    }
+    // 使えない保存位置は、先頭(戊一)から始まり、先頭で保存し直される(書かれる値は 0 だけ)
+    const expectStartFromTop = async (label) => {
+      await waitForCell(page, '戊一', 8000)
+      await page.waitForTimeout(300)
+      const st6 = (await store()).progress?.find((p) => p.id === '773_14560')
+      if (st6?.currentIndex !== 0 || st6?.totalCount !== 4) failures.push(`${label}: 先頭で保存し直されていない: ${JSON.stringify(st6)}`)
+      const writes6 = await page.evaluate(() => window.__progressWrites['773_14560'])
+      if (JSON.stringify(writes6) !== '[0]') failures.push(`${label}: 開いた直後の保存の経過が [0] でない: ${JSON.stringify(writes6)}`)
+    }
+
+    // 6a) 区切り数が変わった保存位置: 番号が今の範囲内(2/4)でも、totalCount が違うので使わない
+    await step('区切り数が変わった保存位置は使わない', async () => {
+      await setupRefetchMock()
+      await seedNovelProgress(2, 60)
+      await expectStartFromTop('区切り数が変わった保存位置')
+    })
+
+    // 6b) 範囲外の保存位置: totalCount は今と一致(4)しても、番号 50 は範囲外なので使わない。
+    //     Podcast(手順 8)の丸めとは違い、小説は先頭から始める
+    await step('範囲外の保存位置は先頭から', async () => {
+      await seedNovelProgress(50, 4)
+      await expectStartFromTop('範囲外の保存位置')
+    })
+
+    // 6c) 使える保存位置(2/4)はそのまま再開し、開いただけでは上書きしない。
+    //     戻ってから再取得しても、今の区切りを保つ
+    await step('有効な保存位置の再開と再取得', async () => {
+      await seedNovelProgress(2, 4)
+      await waitForCell(page, '戊三', 8000)
       await page.waitForTimeout(300)
       let st6 = (await store()).progress?.find((p) => p.id === '773_14560')
-      if (st6?.currentIndex !== 3) failures.push(`範囲外の保存位置が丸めて保存し直されていない: ${JSON.stringify(st6)}`)
-      // 保存の経過: 50 のまま・0 への上書きを挟まず、丸めた 3 が書かれる(ここまでに書かれた値が 3 だけ)
+      if (st6?.currentIndex !== 2 || st6?.totalCount !== 4) failures.push(`有効な保存位置から再開できていない: ${JSON.stringify(st6)}`)
       const writes6 = await page.evaluate(() => window.__progressWrites['773_14560'])
-      if (JSON.stringify(writes6) !== '[3]') failures.push(`開いた直後の保存の経過が [3] でない: ${JSON.stringify(writes6)}`)
-      // 2 つ前へ戻って、再取得
+      if (writes6 && writes6.length > 0) failures.push(`開いただけで保存位置が上書きされた: ${JSON.stringify(writes6)}`)
+      // 1 つ前へ戻って、再取得
       for (let i = 0; i < 8 && !(await center()).includes('戊二'); i++) {
         await page.keyboard.press('2')
         await page.waitForTimeout(400)

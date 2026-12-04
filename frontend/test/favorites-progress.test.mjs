@@ -239,3 +239,24 @@ describe('範囲外の保存位置', () => {
     assert.deepEqual(prog.decideProgressSave(resumed, resumed, false, usable), { save: true, moved: false })
   })
 })
+
+describe('小説の保存位置は区切り数が変わったら使えない', () => {
+  test('保存時の totalCount と今の区切り数が違うと、範囲内でも使えない', () => {
+    // 旧い 3 区切り時代の保存位置 2 は、新しい 214 区切りでは別の場所を指す
+    assert.equal(prog.hasUsableNovelProgress({ currentIndex: 2, totalCount: 3 }, 214), false)
+    assert.equal(prog.hasUsableNovelProgress({ currentIndex: 0, totalCount: 3 }, 214), false)
+  })
+  test('totalCount が一致すれば、従来どおり範囲内だけが使える', () => {
+    assert.equal(prog.hasUsableNovelProgress({ currentIndex: 2, totalCount: 214 }, 214), true)
+    assert.equal(prog.hasUsableNovelProgress({ currentIndex: 214, totalCount: 214 }, 214), false)
+    assert.equal(prog.hasUsableNovelProgress({ currentIndex: -1, totalCount: 214 }, 214), false)
+    assert.equal(prog.hasUsableNovelProgress(null, 214), false)
+  })
+  test('他の種類向けの hasUsableProgress は totalCount を見ない (従来どおり)', () => {
+    assert.equal(prog.hasUsableProgress({ currentIndex: 2, totalCount: 3 }, 214), true)
+  })
+  test('区切り数が違う保存は使えないので、先頭 (保存なし扱い) から記録し直す', () => {
+    const usable = prog.hasUsableNovelProgress({ currentIndex: 2, totalCount: 3 }, 214)
+    assert.deepEqual(prog.decideProgressSave(0, 0, false, usable), { save: true, moved: false })
+  })
+})
