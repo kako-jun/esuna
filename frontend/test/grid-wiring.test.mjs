@@ -322,4 +322,160 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
       assert.ok(count >= 3, `${name}: centerCell の全ての返り値に guideLabel が必要 (実際: ${count})`);
     }
   });
+
+  test('GW-8b [#130 レビュー N-2]: guideLabel の値は静的と証明できる文字列だけ', () => {
+    // guideLabel は画面案内文に埋まり、案内文は固定文として事前合成される。動的な題名を
+    // 埋め込めると前提が崩れるため、GW-8 (存在の固定) に加えて値の形そのものも固定する。
+    // 許可するのは (1) 文字列リテラル、(2) 埋め込みが静的と証明できる識別子だけのテンプレート式。
+    // 「静的と証明できる」のは、モジュール直下の const リテラルと、const リテラル配列
+    // (import 先の const 配列を含む) への .map のコールバックで分割代入された要素プロパティだけ。
+    // 実例は速度プリセットの `${rate}倍速` (rate は SPEED_PRESETS の要素のリテラル値)。
+    const isLiteral = (n) =>
+      ts.isStringLiteral(n) ||
+      ts.isNumericLiteral(n) ||
+      ts.isNoSubstitutionTemplateLiteral(n) ||
+      (ts.isPrefixUnaryExpression(n) && ts.isNumericLiteral(n.operand));
+    const unwrap = (n) =>
+      ts.isAsExpression(n) || ts.isSatisfiesExpression(n) ? unwrap(n.expression) : n;
+
+    // ファイル直下の const 束縛から、静的と証明できる名前を集める
+    // (consts: リテラルで束縛された名前、arrays: 配列名 → 全要素にリテラル値で存在するプロパティ名)
+    const collectStatics = (sf) => {
+      const consts = new Set();
+      const arrays = new Map();
+      for (const stmt of sf.statements) {
+        if (!ts.isVariableStatement(stmt)) continue;
+        if ((stmt.declarationList.flags & ts.NodeFlags.Const) === 0) continue;
+        for (const decl of stmt.declarationList.declarations) {
+          if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+          const init = unwrap(decl.initializer);
+          if (isLiteral(init)) consts.add(decl.name.text);
+          if (ts.isArrayLiteralExpression(init) && init.elements.length > 0) {
+            if (init.elements.every((e) => isLiteral(unwrap(e)))) {
+              arrays.set(decl.name.text, new Set());
+            } else if (init.elements.every((e) => ts.isObjectLiteralExpression(unwrap(e)))) {
+              let props = null;
+              for (const el of init.elements) {
+                const here = new Set();
+                for (const p of unwrap(el).properties) {
+                  if (ts.isPropertyAssignment(p) && isLiteral(unwrap(p.initializer))) {
+                    here.add((ts.isIdentifier(p.name) || ts.isStringLiteral(p.name)) ? p.name.text : '');
+                  }
+                }
+                props = props === null ? here : new Set([...props].filter((x) => here.has(x)));
+              }
+              arrays.set(decl.name.text, props ?? new Set());
+            }
+          }
+        }
+      }
+      return { consts, arrays };
+    };
+
+    // 相対 import 先のモジュールの静的束縛を読む (読めなければ静的とは証明できない)
+    const moduleStatics = (importerPath, spec) => {
+      const base = path.resolve(path.dirname(importerPath), spec);
+      for (const cand of [`${base}.ts`, `${base}.tsx`, path.join(base, 'index.ts'), path.join(base, 'index.tsx')]) {
+        if (!fs.existsSync(cand)) continue;
+        const msf = ts.createSourceFile(
+          cand,
+          fs.readFileSync(cand, 'utf8'),
+          ts.ScriptTarget.Latest,
+          true,
+          cand.endsWith('x') ? ts.ScriptKind.TSX : ts.ScriptKind.TS,
+        );
+        return collectStatics(msf);
+      }
+      return { consts: new Set(), arrays: new Map() };
+    };
+
+    let checked = 0;
+    for (const f of files) {
+      const filePath = path.join(SRC.pathname, f.name);
+      const sf = ts.createSourceFile(f.name, f.source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+      const own = collectStatics(sf);
+      // import した名前が、import 先の静的な const / const 配列かどうか
+      const imported = new Map();
+      const visitImports = (node) => {
+        if (
+          ts.isImportDeclaration(node) &&
+          ts.isStringLiteral(node.moduleSpecifier) &&
+          node.moduleSpecifier.text.startsWith('.') &&
+          node.importClause?.namedBindings &&
+          ts.isNamedImports(node.importClause.namedBindings)
+        ) {
+          const mod = moduleStatics(filePath, node.moduleSpecifier.text);
+          for (const el of node.importClause.namedBindings.elements) {
+            const orig = (el.propertyName ?? el.name).text;
+            if (mod.consts.has(orig)) imported.set(el.name.text, { kind: 'const' });
+            if (mod.arrays.has(orig)) imported.set(el.name.text, { kind: 'array', props: mod.arrays.get(orig) });
+          }
+        }
+        ts.forEachChild(node, visitImports);
+      };
+      visitImports(sf);
+
+      const arrayProps = (name) =>
+        own.arrays.get(name) ?? (imported.get(name)?.kind === 'array' ? imported.get(name).props : undefined);
+      // テンプレート式の埋め込み識別子が静的と証明できるか
+      const isStaticIdent = (ident) => {
+        const name = ident.text;
+        if (own.consts.has(name) || imported.get(name)?.kind === 'const') return true;
+        // 束縛している関数のパラメータが、静的な const 配列への .map の分割代入か
+        let n = ident.parent;
+        while (n && n !== sf) {
+          if (ts.isArrowFunction(n) || ts.isFunctionExpression(n)) {
+            for (const param of n.parameters) {
+              if (!param.name || !ts.isObjectBindingPattern(param.name)) continue;
+              const el = param.name.elements.find((e) => ts.isIdentifier(e.name) && e.name.text === name);
+              if (!el) continue;
+              const propName = (el.propertyName ?? el.name).text;
+              const call = n.parent;
+              if (
+                call &&
+                ts.isCallExpression(call) &&
+                call.arguments[0] === n &&
+                ts.isPropertyAccessExpression(call.expression) &&
+                call.expression.name.text === 'map' &&
+                ts.isIdentifier(call.expression.expression)
+              ) {
+                const props = arrayProps(call.expression.expression.text);
+                if (props && props.has(propName)) return true;
+              }
+              return false; // この関数で束縛されているが、静的な配列要素ではない
+            }
+          }
+          n = n.parent;
+        }
+        return false;
+      };
+
+      const visit = (node) => {
+        if (ts.isPropertyAssignment(node) && ts.isIdentifier(node.name) && node.name.text === 'guideLabel') {
+          checked++;
+          const init = node.initializer;
+          if (ts.isStringLiteral(init) || ts.isNoSubstitutionTemplateLiteral(init)) {
+            // 文字列リテラルはそのまま静的
+          } else if (ts.isIdentifier(init)) {
+            assert.ok(
+              own.consts.has(init.text) || imported.get(init.text)?.kind === 'const',
+              `${f.name}: guideLabel が静的でない識別子 (${init.text}) を指している`,
+            );
+          } else if (ts.isTemplateExpression(init)) {
+            for (const span of init.templateSpans) {
+              assert.ok(
+                ts.isIdentifier(span.expression) && isStaticIdent(span.expression),
+                `${f.name}: guideLabel の埋め込み \${${span.expression.getText(sf)}} は静的と証明できない`,
+              );
+            }
+          } else {
+            assert.fail(`${f.name}: guideLabel の値が静的な文字列でない (${init.getText(sf)})`);
+          }
+        }
+        ts.forEachChild(node, visit);
+      };
+      visit(sf);
+    }
+    assert.ok(checked >= 30, `guideLabel の検査対象が 30 件以上あるはず (実際: ${checked})`);
+  });
 });
