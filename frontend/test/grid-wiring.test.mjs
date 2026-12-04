@@ -478,4 +478,41 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     }
     assert.ok(checked >= 30, `guideLabel の検査対象が 30 件以上あるはず (実際: ${checked})`);
   });
+
+  test('GW-8c [#130 レビュー N-1 続き]: centerCell の guideLabel は状態ごとに中央に出るものと一致する', () => {
+    // 取得中・失敗の中央に出るのは記事・エピソード・区切りそのものではなく、開いている
+    // フィード・番組・作品の名前なので、通常時の名指しを流用すると案内が実態とずれる。
+    // 状態ごとの対応をここで固定する (RadioPlayer は全状態で局名が出るため対象外)。
+    const centreBody = (name) => {
+      const src = byName(name).source;
+      const start = src.indexOf('const centerCell');
+      assert.ok(start !== -1, `${name}: centerCell が無い`);
+      return src.slice(start, src.indexOf('const actions', start));
+    };
+    // 状態のラベル (取得中… / 取得失敗) の直後にある guideLabel を取り出す
+    const labelForState = (body, marker) => {
+      const at = body.indexOf(marker);
+      assert.ok(at !== -1, `状態ラベル ${marker} が無い`);
+      const m = body.slice(at).match(/guideLabel: '([^']+)'/);
+      assert.ok(m, `${marker} の返り値に guideLabel が無い`);
+      return m[1];
+    };
+    // 通常時の返り値は centerCell の最後の guideLabel
+    const loadedLabel = (body) => {
+      const all = [...body.matchAll(/guideLabel: '([^']+)'/g)].map((m) => m[1]);
+      assert.ok(all.length >= 3, `guideLabel が 3 つ以上あるはず (実際: ${all.length})`);
+      return all[all.length - 1];
+    };
+    const expected = [
+      ['components/NovelReader.tsx', 'いまの作品の題名', 'いまの区切りの題名'],
+      ['components/PodcastPlayer.tsx', 'いまの番組の題名', 'いまのエピソードの題名'],
+      ['components/RSSArticleReader.tsx', 'いまのフィードの名前', 'いまの記事の題名'],
+    ];
+    for (const [name, pending, loaded] of expected) {
+      const body = centreBody(name);
+      assert.equal(labelForState(body, '取得中'), pending, `${name}: 取得中の guideLabel`);
+      assert.equal(labelForState(body, '取得失敗'), pending, `${name}: 取得失敗の guideLabel`);
+      assert.equal(loadedLabel(body), loaded, `${name}: 通常時の guideLabel`);
+    }
+  });
 });
