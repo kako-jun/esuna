@@ -5,6 +5,11 @@ import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
+import {
+  hatenaCommentInfo,
+  hatenaCommentStartQueue,
+  hatenaCommentTexts,
+} from '../lib/hatena-reader'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
@@ -45,7 +50,8 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
       if (comments.length === 0) {
         props.speech.speak('コメントがありません')
       } else {
-        props.speech.speak(`${comments.length}件のコメントを読み込みました`)
+        // 開いたら、読み込みの案内に続けて最初のコメントを 1 本の鎖で読み始める (#131)
+        props.speech.speakQueue(hatenaCommentStartQueue(comments))
       }
     } catch (err) {
       console.error('Failed to load comments:', err)
@@ -60,10 +66,17 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   const speakComment = () => {
     const currentComment = store.getCurrentComment()
     if (!currentComment) return
-    props.speech.speak(`${currentComment.user_name}さん`, { interrupt: true })
-    setTimeout(() => {
-      props.speech.speak(currentComment.text)
-    }, 1000)
+    // 名前と本文を 1 本の鎖にする。固定時間で割り込むと名前の末尾が切れるため (#131)
+    props.speech.speakQueue(hatenaCommentTexts(currentComment))
+  }
+
+  // 5 番「コメントの案内」。本文は読まず、何番目かと名前と書き出しだけを伝える (#131)
+  const speakCommentInfo = () => {
+    const currentComment = store.getCurrentComment()
+    if (!currentComment) return
+    props.speech.speak(
+      hatenaCommentInfo(currentComment, store.state.currentCommentIndex, store.state.hatenaComments.length),
+    )
   }
 
   useAutoNavigation({
@@ -101,7 +114,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=主対象 6=コメントを再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=コメントの案内 6=コメントを再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -139,7 +152,9 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
           : store.getCurrentComment()
             ? `${store.getCurrentComment()!.user_name}\n${previewText(store.getCurrentComment()!.text, 58)}`
             : 'コメントなし',
-        action: speakComment,
+        // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131)
+        spokenLabel: 'コメントの案内',
+        action: speakCommentInfo,
       },
       { ...wrappedLabel('コメント|を|再取得'), action: reload },
       sleepTimer.action(),
@@ -157,9 +172,18 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         speech={props.speech}
         onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
-          props.speech.speak('はてなブックマーク コメント一覧')
-          if (store.state.hatenaComments.length > 0)
-            props.speech.speak(`${store.state.hatenaComments.length}件のコメントがあります`)
+          const comments = store.state.hatenaComments
+          const currentComment = store.getCurrentComment()
+          if (comments.length > 0 && currentComment) {
+            // 読み込み済みのまま入り直したときも、案内に続けて今のコメントを読み始める (#131)
+            props.speech.speakQueue([
+              'はてなブックマーク コメント一覧',
+              `${comments.length}件のコメントがあります`,
+              ...hatenaCommentTexts(currentComment),
+            ])
+          } else {
+            props.speech.speak('はてなブックマーク コメント一覧')
+          }
         }}
       />
     </div>
