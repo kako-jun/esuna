@@ -307,8 +307,10 @@ export class BuiltinPlayer {
       promise.then(
         () => {
           segment.synthMs = Date.now() - started
-          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)
-          this.recentRates.push(segment.synthMs / Math.max(1, [...synthText].length))
+          // 文字あたりの合成時間を、直近 3 文ぶん覚える(先読みの開始時刻の見積もりに使う)。
+          // 見積もり側(estimateSynthMs)は原文 segment.text の長さを掛けるので、記録側も
+          // 置換後の synthText ではなく原文の長さで割って基準をそろえる(#81 レビュー)
+          this.recentRates.push(segment.synthMs / Math.max(1, [...segment.text].length))
           if (this.recentRates.length > RECENT_RATES) this.recentRates.shift()
         },
         () => {},

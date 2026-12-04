@@ -109,11 +109,50 @@ describe('英単語の読み割り当て: 境界と混在', () => {
     assert.equal(applyEnglishReadings('ＲＳＳを読む'), 'ＲＳＳを読む');
   });
 
+  // 空白の無い日本語文では、トークンの境界は非 ASCII 文字にも置く。
+  // 文のどこかにある '/' や URL が、無関係な語の置換を止めないこと(#81 レビュー S-1)
+  test('見出しのスラッシュは区切りとして扱い、両側の語を置換する', () => {
+    assert.equal(applyEnglishReadings('Podcast/Gameの紹介'), 'ポッドキャスト/ゲームの紹介');
+  });
+
+  test('日本語の後ろにあるスラッシュは、手前の語の置換を止めない', () => {
+    assert.equal(applyEnglishReadings('Gameと動画/音楽の話'), 'ゲームと動画/音楽の話');
+  });
+
+  test('空白なしで日本語にくっついた URL は保護し、別の語は置換する', () => {
+    assert.equal(
+      applyEnglishReadings('詳しくはhttps://example.comを見て、Podcastも聞く'),
+      '詳しくはhttps://example.comを見て、ポッドキャストも聞く',
+    );
+    assert.equal(applyEnglishReadings('https://github.comを開く'), 'https://github.comを開く');
+    assert.equal(applyEnglishReadings('example.com/appを開く'), 'example.com/appを開く');
+  });
+
+  test('日付のスラッシュと別のトークンにある語は置換する', () => {
+    // 12/25 は の で区切られた別トークン。Game 自身の ASCII トークンは Game だけ
+    assert.equal(applyEnglishReadings('12/25のGame特集'), '12/25のゲーム特集');
+  });
+
   test('混在した文', () => {
     assert.equal(
       applyEnglishReadings('RSS で Podcast を聞き、GitHub で App を Download する'),
       'RSS で ポッドキャスト を聞き、ギットハブ で アプリ を ダウンロード する',
     );
+  });
+});
+
+describe('英単語の読み割り当て: 既知の制限(意図的に現状どおり)', () => {
+  test('複数形・派生形は書き換えない(ラン全体の一致だけを置換する)', () => {
+    assert.equal(applyEnglishReadings('AppsとpodcastsとPodcasting'), 'AppsとpodcastsとPodcasting');
+  });
+
+  test('ドットでつながるランは両側とも書き換えない', () => {
+    assert.equal(applyEnglishReadings('Download.Next'), 'Download.Next');
+  });
+
+  test('未検証の変種 WIFI・ＷＩＦＩ は現状どおり(実測は WiFi / Wi-Fi / wifi だけ)', () => {
+    assert.equal(applyEnglishReadings('WIFI'), 'WIFI');
+    assert.equal(applyEnglishReadings('ＷＩＦＩ'), 'ＷＩＦＩ');
   });
 });
 

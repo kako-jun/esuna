@@ -16,6 +16,14 @@
 //   (載せなくても正しく読まれる。実測の一覧は #81 調査を参照)。
 // - ブラウザ標準の声には適用しない(ブラウザ側が自前で読む)。表示する文面も変えない。
 //   適用箇所は player.ts の合成直前のみで、合成に失敗して標準の声へ渡す文は原文のまま。
+//
+// 既知の制限(意図的にこのままにしているもの。#81 レビューで記録):
+// - 置換は英字ラン全体が辞書キーと一致したときだけ。複数形・派生形(Apps、podcasts、
+//   Podcasting など)は書き換えない。実測していない形の読みを発明しないための意図的な制限。
+// - '.' でつながるラン(Download.Next など)は、ドメイン名らしい長いトークンの一部として
+//   両側とも書き換えない。
+// - 大文字だけの WIFI と全角の ＷＩＦＩ は未検証の変種。調査で実測したのは WiFi / Wi-Fi /
+//   wifi だけなので、この 2 形については挙動を変えていない(現状はどちらも置換されない)。
 
 /**
  * 実測で綴り読みになった一般語 → カタカナ読み。
@@ -85,22 +93,49 @@ function toHalfWidth(run: string): string {
 
 const isWhitespace = (ch: string | undefined): boolean =>
   ch === undefined || ch === ' ' || ch === '\t' || ch === '\n' || ch === '\r' || ch === '　'
+// トークンを構成する文字: 空白でない ASCII 文字だけ。日本語(かな・漢字・和文句読点)と
+// 全角文字はすべて非 ASCII なので、ここでトークンの境界になる。
+const isTokenChar = (ch: string | undefined): boolean =>
+  ch !== undefined && ch.charCodeAt(0) < 0x80 && !isWhitespace(ch)
 const isDigit = (ch: string | undefined): boolean =>
   ch !== undefined && /[0-9０-９]/.test(ch)
 const isLetter = (ch: string | undefined): boolean =>
   ch !== undefined && /[A-Za-zＡ-Ｚａ-ｚ]/.test(ch)
 
 /**
- * ランが属する空白区切りのトークンが URL・メールアドレスらしい形なら true。
+ * ランが属するトークンが URL・メールアドレスらしい形なら true。
  * その中の英字ランはアドレスの一部なので置換しない(例: https://github.com の github)。
+ *
+ * トークンの境界(精密な定義): ランの前後へ、空白でも非 ASCII でもない文字(ASCII 文字)が
+ * 続くあいだ広げた区間。日本語の文は空白がほぼ無いので、空白だけを境界にすると文全体が
+ * 1 トークンになり、文のどこかにある '/' や '@' が無関係な語の置換まで止めてしまう。
+ * 日本語・和文句読点・全角文字を境界に加えることで、保護はランのすぐ周りの ASCII の
+ * 並びにだけ効く(例: https://github.comを開く の github は、自分のトークンに '://' が
+ * 含まれるので保護される。Podcast/Gameの紹介 の Podcast は、後ろの '/' の先の Game や
+ * 日本語に引きずられない)。
+ *
+ * URL・メールらしい形の判定:
+ * - '@' を含む(メールアドレス)、または '://' を含む(スキーム付き URL)
+ * - 'www.' で始まる
+ * - '/' を含み、最初の '/' より前に '.'(または ':')を含む(ドメイン/パスの形。
+ *   例: example.com/app、www.example.com/app)
+ * '/' だけでは判定しない。見出しなどで語を区切る '/' (Podcast/Game のような形)は
+ * URL ではないので、その両側の語は通常どおり置換の対象になる。
  */
 function isInUrlOrEmailToken(text: string, start: number, end: number): boolean {
   let s = start
-  while (s > 0 && !isWhitespace(text[s - 1])) s--
+  while (s > 0 && isTokenChar(text[s - 1])) s--
   let e = end
-  while (e < text.length && !isWhitespace(text[e])) e++
+  while (e < text.length && isTokenChar(text[e])) e++
   const token = text.slice(s, e)
-  return token.includes('@') || token.includes('://') || token.includes('/') || token.toLowerCase().startsWith('www.')
+  if (token.includes('@') || token.includes('://')) return true
+  if (token.toLowerCase().startsWith('www.')) return true
+  const slash = token.indexOf('/')
+  if (slash >= 0) {
+    const host = token.slice(0, slash)
+    if (host.includes('.') || host.includes(':')) return true
+  }
+  return false
 }
 
 /**
