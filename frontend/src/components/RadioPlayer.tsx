@@ -304,7 +304,8 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         },
       },
       centerCell(),
-      { label: isPlaying() ? '一時停止' : '再生', action: togglePlay },
+      // ラベルは再生状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
+      { label: isPlaying() ? '一時停止' : '再生', dynamic: true, action: togglePlay },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('ラジオ再生画面', props.speech, () => actionList),

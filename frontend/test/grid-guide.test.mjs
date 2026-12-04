@@ -39,12 +39,35 @@ describe('画面案内', () => {
   });
 });
 
-describe('中央の長い案内の全文読み', () => {
-  test('fullInGuide を付けた中央のマスは、長くても画面案内で全文を読む', () => {
+describe('中央と dynamic なマスの案内は値を埋めない(#130 レビュー M1 残件)', () => {
+  test('中央のマスは、短くても・fullInGuide 相当でも常に抽象化する(次の値などの動的な値が案内に入らない)', () => {
     const actions = [0, 1, 2, 3].map(() => action({ label: '' }));
     const long = '音量を押すと小になります。音量をもう一度押すと標準になります';
     actions.push(action({ ...wrappedLabel('音量を|押すと小', long), fullInGuide: true }));
-    assert.equal(buildGridGuide('テスト', actions), `テストです。5 は ${long}。右下は画面案内です。`);
+    assert.equal(buildGridGuide('テスト', actions), 'テストです。5 はコンテンツです。右下は画面案内です。');
+    // 短い中央ラベル(メニューの行き先等)も、値が変わりうる前提で抽象化する
+    const short = [0, 1, 2, 3].map(() => action({ label: '' }));
+    short.push(action({ label: 'タイマーなし' }));
+    assert.equal(buildGridGuide('テスト', short), 'テストです。5 はコンテンツです。右下は画面案内です。');
+  });
+
+  test('dynamic なマスは、値そのものではなく位置だけを固定文で伝える', () => {
+    const guide = buildGridGuide('テスト', [
+      action({ label: '戻る' }),
+      action({ label: '速度設定、いまは1.5倍', dynamic: true }),
+      action({ label: '' }),
+      action({ label: '' }),
+      action({ label: '' }),
+      action({ label: '' }),
+      action({ label: 'おやすみ 30分', dynamic: true }),
+      action({ label: '一時停止', dynamic: true }),
+    ]);
+    assert.equal(
+      guide,
+      'テストです。1 は 戻る。2 は状態で変わります。7 は状態で変わります。8 は状態で変わります。右下は画面案内です。',
+    );
+    assert.ok(!guide.includes('1.5倍'), 'いまの値は案内に入らない');
+    assert.ok(!guide.includes('おやすみ 30分'), '状態で変わる値は案内に入らない');
   });
 });
 
@@ -58,8 +81,10 @@ describe('画面案内の補足', () => {
   });
 });
 
+const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
+
 describe('固定文の登録(#130 レビュー M1)', () => {
-  test('中央の生ラベルと dynamic なラベルは登録せず、固定ラベルと画面案内文を登録する', () => {
+  test('中央の生ラベルと dynamic なラベルは登録せず、固定ラベルと画面案内文を登録する', async () => {
     const registered = [];
     const speech = {
       registerFixedScreen: (id, texts) => registered.push({ id, texts }),
@@ -77,6 +102,7 @@ describe('固定文の登録(#130 レビュー M1)', () => {
       action({ label: '一時停止', dynamic: true }),
     ];
     createGuideAction('テスト画面', speech, () => actions);
+    await tick(); // 登録はマイクロタスクへ逃がしてある(MUST-A)
     assert.equal(registered.length, 1);
     const { texts } = registered[0];
     assert.ok(texts.includes('戻る'));
@@ -86,6 +112,8 @@ describe('固定文の登録(#130 レビュー M1)', () => {
     assert.ok(!texts.includes('一時停止'), 'dynamic なラベルは登録しない');
     const guide = texts[texts.length - 1];
     assert.ok(guide.includes('5 はコンテンツです。'), '画面案内文は中央を抽象化して登録する');
+    assert.ok(!guide.includes('おやすみ 30分'), '画面案内文にも dynamic な値は入らない');
+    assert.ok(!guide.includes(centreTitle), '画面案内文にも中央の生ラベルは入らない');
   });
 
   test('登録に失敗しても画面案内のマスは作れる', () => {
@@ -97,5 +125,46 @@ describe('固定文の登録(#130 レビュー M1)', () => {
     };
     const guide = createGuideAction('テスト画面', speech, () => [action({ label: '戻る' })]);
     assert.equal(spokenText(guide), '画面案内');
+  });
+});
+
+describe('登録の遅延(#130 レビュー MUST-A)', () => {
+  test('配列リテラルの初期化の最中から呼ぶ実パターンでも、登録が発火する(TDZ の回帰)', async () => {
+    const registered = [];
+    const speech = {
+      registerFixedScreen: (id, texts) => registered.push({ id, texts }),
+      speak: () => {},
+    };
+    // 実画面と同じ呼び方: actionList の初期化の最中に、その actionList を参照する
+    // getActions を渡す。同期で getActions() を呼ぶと TDZ の ReferenceError になる
+    const actionList = [
+      action({ label: '戻る' }),
+      createGuideAction('テスト画面', speech, () => actionList),
+    ];
+    assert.equal(actionList.length, 2, 'リテラルの初期化自体は壊れない');
+    assert.equal(registered.length, 0, '生成の同期処理ではまだ登録しない(初期化の途中だから)');
+    await tick();
+    assert.equal(registered.length, 1, '初期化の完了後に登録される');
+    assert.equal(registered[0].id, 'テスト画面');
+    assert.ok(registered[0].texts.includes('戻る'));
+  });
+
+  test('案内を押したときにも登録される(マイクロタスクより先に押された場合)', async () => {
+    const registered = [];
+    const spoken = [];
+    const speech = {
+      registerFixedScreen: (id, texts) => registered.push({ id, texts }),
+      speak: (text, opts) => spoken.push({ text, opts }),
+    };
+    const actionList = [
+      action({ label: '戻る' }),
+      createGuideAction('テスト画面', speech, () => actionList),
+    ];
+    actionList[1].action();
+    assert.equal(registered.length, 1, '案内の実行時に未登録なら登録する');
+    assert.equal(spoken.length, 1);
+    assert.equal(spoken[0].opts.fixed, true);
+    await tick();
+    assert.equal(registered.length, 1, '登録は 1 回だけ(マイクロタスク側は重ねない)');
   });
 });

@@ -104,6 +104,11 @@ export class SynthCache {
     // 最終利用時刻の更新(LRU 用)は待ち合わせない(#130 レビュー S2)。更新の書き込みを
     // 待ってから返すと、ヒットでも遅くなって再生側の「待ち案内を出さない」が崩れる。
     // 更新は裏で進め、失敗は捨てる(時刻が古いまま残っても、消える順番が少しずれるだけ)
+    // 競合の注記(#130 レビュー NIT): この裏書き込みは、そのあいだに evictIfNeeded が
+    // 同じエントリを消したり、別の put が同じキーを書き直したりした場合、古い本体で
+    // 復活・上書きしうる。ただしキーが同じなら文と合成パラメータも同じで、食い違うのは
+    // 最終利用時刻だけ(本体は同一キー=同一内容)。実害は LRU の順番が少しずれる程度に
+    // 限られるため、直列化のコストを払わずこの形で受ける
     try {
       void cache
         .put(
@@ -155,11 +160,13 @@ export class SynthCache {
    */
   private async entryBytes(hit: Response | undefined): Promise<number> {
     if (!hit) return 0
-    // ヘッダが無いことは Number(null) = 0 と区別する(0 バイトと数えない)
-    const size = hit.headers.get(SIZE_HEADER)
-    if (size !== null && Number.isFinite(Number(size))) return Number(size)
-    const length = hit.headers.get('content-length')
-    if (length !== null && Number.isFinite(Number(length))) return Number(length)
+    // ヘッダが無いことは Number(null) = 0 と区別する(0 バイトと数えない)。
+    // 空文字・空白だけのヘッダも「無い」として扱う: Number('') は 0 で有限値に
+    // なってしまい、実サイズへのフォールバックが効かなくなる(#130 レビュー NIT)
+    const size = hit.headers.get(SIZE_HEADER)?.trim()
+    if (size && Number.isFinite(Number(size))) return Number(size)
+    const length = hit.headers.get('content-length')?.trim()
+    if (length && Number.isFinite(Number(length))) return Number(length)
     const body = await hit.arrayBuffer()
     return body.byteLength
   }

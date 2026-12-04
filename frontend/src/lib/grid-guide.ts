@@ -28,15 +28,17 @@ export function buildGridGuide(pageName: string, actions: GridAction[], note?: s
       continue;
     }
 
-    const name = spokenText(action).trim();
-
-    if (index === 4 && name.length > 20 && !action.fullInGuide) {
-      // 中央セルはページごとに動的な本文・タイトル・プレビュー等を載せていることが多く、
-      // 案内で全文を読むと長すぎる。長いラベルのときだけ抽象化する。
-      // メニュー画面の短い行き先ラベルはそのまま読む。
+    if (index === 4) {
+      // 中央セルはページごとに動的な本文・タイトル・プレビュー・次の値などを載せる。
+      // 案内文は固定文として登録・事前合成されるので、ラベルの長さによらず
+      // 常に抽象化する: 動的な値を 1 つでも含むと、案内文全体が固定文でなくなり、
+      // 値のバリエーションごとにレジストリへ貯まってしまう(#130 レビュー M1 残件)
       parts.push('5 はコンテンツです。');
+    } else if (action.dynamic) {
+      // 状態で変わるラベル(dynamic)も、値そのものは案内に入れない。位置だけを固定文で伝える
+      parts.push(`${index + 1} は状態で変わります。`);
     } else {
-      parts.push(`${index + 1} は ${name}。`);
+      parts.push(`${index + 1} は ${spokenText(action).trim()}。`);
     }
   }
 
@@ -52,22 +54,40 @@ export function createGuideAction(
   note?: string,
 ): GridAction {
   // 画面が表示された時点で、その画面の固定文(ラベル群)と画面案内文を登録する(#130)。
-  // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。取得に失敗しても案内自体は壊さない。
+  // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。
   // 中央(5)の生ラベルは登録しない: コンテンツのタイトル等の動的文で、画面案内(buildGridGuide)でも
   // 「5 はコンテンツです。」に抽象化される。案内文そのものは事前合成の対象として登録する。
   // dynamic のマス(状態で変わるラベル)も登録しない(#130 レビュー M1)
-  try {
+  //
+  // 登録はその場では行わず、マイクロタスクへ逃がす(#130 レビュー再指摘 MUST-A)。
+  // 呼び出し側はほぼ全て `const actionList = [..., createGuideAction(..., () => actionList)]` と
+  // 配列リテラルの初期化の最中に呼ぶため、その場で getActions() を呼ぶと actionList が
+  // TDZ(初期化前)で ReferenceError になり、登録が一切発火しなかった。初期化の完了後に
+  // 逃がせば実呼び出しパターンでも登録できる。案内が先に押された場合に備え、案内の
+  // 実行時にも(未登録なら)登録する。登録はこの案内マスにつき 1 回だけ。
+  let registered = false;
+  const register = () => {
+    if (registered) return;
+    registered = true;
+    // getActions() の失敗は握り潰さない: 材料が取れないのは呼び出し側の不具合で、
+    // 静かに飲み込むと「登録されない」まま気づけない(TDZ の件がまさにそれ)。
+    // 飲み込むのは registerFixedScreen 自体の失敗だけ: 登録は事前合成のための観測で、
+    // 失敗しても画面の動作には影響させない
     const actions = getActions();
     const labels = actions.flatMap((a, index) =>
       index === 4 || !a || a.dynamic || !a.label.trim() ? [] : [spokenText(a).trim()],
     );
-    speech.registerFixedScreen(pageName, [...labels, buildGridGuide(pageName, actions, note)]);
-  } catch {
-    // 登録は事前合成のための観測で、失敗しても画面の動作には影響させない
-  }
+    try {
+      speech.registerFixedScreen(pageName, [...labels, buildGridGuide(pageName, actions, note)]);
+    } catch {
+      // 登録に失敗しても画面案内は壊さない
+    }
+  };
+  queueMicrotask(register);
   return {
     ...wrappedLabel('画面\n案内'),
     action: () => {
+      register();
       // 画面案内は、その画面のラベル群から決まる固定文(#130)
       speech.speak(buildGridGuide(pageName, getActions(), note), { fixed: true });
     },

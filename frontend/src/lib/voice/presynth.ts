@@ -178,7 +178,14 @@ export class PresynthScheduler {
     const audio = await shareInFlight(this.deps.inFlight, key, () =>
       this.deps.synthesize(segment, lengthScale),
     )
-    await this.deps.cachePut(segment, audio, lengthScale).catch(() => {})
+    // 保存に失敗したら確認済みにしない(#130 レビュー再指摘 SHOULD)。合成できたのに
+    // 保存できなかった文を「確認済み」にすると、このセッションのあいだ再挑戦されず、
+    // 事前合成の効果が黙って落ちる。未確認のまま残せば、次の計画の組み直しで再挑戦される
+    let stored = true
+    await this.deps.cachePut(segment, audio, lengthScale).catch(() => {
+      stored = false
+    })
+    if (!stored) return
     this.checkedKeys.add(key)
     // 確認済みの記録が際限なく増えないようにする(固定文の総数に対して十分大きい上限)
     if (this.checkedKeys.size > 4096) this.checkedKeys.clear()

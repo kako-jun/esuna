@@ -37,6 +37,8 @@ export default function TimerManager(props: TimerManagerProps) {
   };
   const timerPauseResumeAction = (): GridAction => ({
     label: allTimersPaused() ? '再開' : '一時停止',
+    // ラベルはタイマー組の停止状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
+    dynamic: true,
     action: toggleAllTimers,
   });
   const [timers, setTimers] = createSignal<Timer[]>([]);

@@ -240,6 +240,21 @@ describe('容量計算の頑健さ(N2)', () => {
     assert.ok(await cache.get(parts({ text: '新しい文。' })));
   });
 
+  test('x-esuna-size が空文字のエントリは 0 バイトと数えず、本体サイズで数える(NIT)', async () => {
+    const caches = makeCaches();
+    const cache = new SynthCache({ caches, sha256, maxBytes: 500, now: () => 1 });
+    const inner = await caches.open(SYNTH_CACHE_NAME);
+    const url = await cache.urlFor(parts({ text: '空サイズ。' }));
+    await inner.put(
+      url,
+      new Response(new Float32Array(100).buffer, {
+        headers: { 'x-esuna-sample-rate': '22050', 'x-esuna-last-used': '1', 'x-esuna-size': '' },
+      }),
+    );
+    // Number('') === 0 を額面どおり受けると 0 バイトになり、容量にも削除にも効かなくなる
+    assert.equal(await cache.totalBytes(), 400, '空のサイズヘッダは「無い」として実サイズで数える');
+  });
+
   test('1 件で上限を超える音声は保存しない(書いて自分で消すことはしない)', async () => {
     const caches = makeCaches();
     const cache = new SynthCache({ caches, sha256, maxBytes: 100 });

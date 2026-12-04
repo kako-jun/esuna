@@ -330,7 +330,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         },
       },
       centerCell(),
-      { label: isPlaying() ? '一時停止' : '再生', action: playAudio },
+      // ラベルは再生状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
+      { label: isPlaying() ? '一時停止' : '再生', dynamic: true, action: playAudio },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),

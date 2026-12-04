@@ -277,7 +277,8 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           : 'メモなし',
         action: playMemo,
       },
-      { label: isRecording() ? '録音停止' : '録音開始', action: isRecording() ? stopRecording : startRecording },
+      // ラベルは録音状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
+      { label: isRecording() ? '録音停止' : '録音開始', dynamic: true, action: isRecording() ? stopRecording : startRecording },
       { ...wrappedLabel('この|メモを\n削除'), action: deleteCurrent },
       pauseResume.action(),
       createGuideAction('音声メモ一覧', props.speech, () => actionList),

@@ -251,6 +251,39 @@ describe('PresynthScheduler', () => {
     scheduler.stop();
   });
 
+  test('保存(cachePut)に失敗した文は確認済みにせず、次の計画で再挑戦する(SHOULD)', async () => {
+    const h = makeScheduler();
+    h.deps.plan = () => ['文です。'];
+    let putAttempts = 0;
+    h.deps.cachePut = async (segment, audio, lengthScale) => {
+      putAttempts++;
+      if (putAttempts === 1) throw new Error('保存に失敗');
+      h.cachePuts.push({ segment, lengthScale });
+      h.cached.set(segment, audio);
+    };
+    const scheduler = new PresynthScheduler(h.deps);
+    // 1 回目: 合成はできるが保存に失敗する(stepOnce は processOne の完了まで待つので、
+    // 合成の Promise は進めながら解決する)
+    const first = scheduler.stepOnce();
+    await waitUntil(() => h.synthCalls.length === 1);
+    h.synthCalls[0].resolve();
+    assert.equal(await first, true);
+    assert.equal(putAttempts, 1);
+    assert.equal(h.cached.size, 0, '保存できていない');
+    // 計画を組み直すと、確認済みになっていないので同じ文が再び対象になる
+    scheduler.kick();
+    const second = scheduler.stepOnce();
+    await waitUntil(() => h.synthCalls.length === 2);
+    h.synthCalls[1].resolve();
+    assert.equal(await second, true, '保存に失敗した文は再挑戦される');
+    assert.equal(putAttempts, 2);
+    assert.equal(h.cached.size, 1, '2 回目は保存できる');
+    // 保存まで成功したら確認済みになり、もう対象にはならない
+    scheduler.kick();
+    assert.equal(await scheduler.stepOnce(), false);
+    scheduler.stop();
+  });
+
   test('合成に失敗した文があっても、残りは続ける', async () => {
     const h = makeScheduler();
     h.deps.plan = () => ['失敗する。', '成功する。'];
@@ -286,6 +319,7 @@ describe('動的ラベルの除外(M1)', () => {
       { label: '一時停止', dynamic: true, action: () => {} },
     ];
     createGuideAction('テスト画面', speech, () => actions);
+    await tick(); // 登録はマイクロタスクへ逃がしてある(MUST-A)
     const registered = registry.textsOf('テスト画面');
     assert.ok(!registered.includes(centreTitle), '中央の生ラベルは登録されない');
     assert.ok(!registered.includes('おやすみ 30分'), 'dynamic なラベルは登録されない');
@@ -313,6 +347,9 @@ describe('動的ラベルの除外(M1)', () => {
     // dynamic なラベルそのものは対象外(画面案内文の一部として読まれる分は、案内文が対象なので別)
     assert.ok(!touched.includes('おやすみ 30分'), 'dynamic なラベルは単独では確認も保存もされない');
     assert.ok(!touched.includes('一時停止'), 'dynamic なラベルは単独では確認も保存もされない');
+    // 画面案内文のセグメントにも dynamic な値・中央の生ラベルは含まれない(M1 残件)
+    assert.ok(!touched.some((s) => s.includes('おやすみ')), '案内文経由でも dynamic な値は入らない');
+    assert.ok(!touched.some((s) => s.includes('一時停止')), '案内文経由でも dynamic な値は入らない');
     assert.ok(h.cached.has('テスト画面です。'), '画面案内文は事前合成の対象のまま');
   });
 });

@@ -198,6 +198,8 @@ export default function App() {
   // 8 番は全メニュー共通の一時停止/再開(読み上げのみ。#104 段階 2a)
   const pauseCell = (): GridAction => ({
     label: speechPaused() ? '再開' : '一時停止',
+    // ラベルは一時停止の状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
+    dynamic: true,
     action: () => {
       const manager = speechManager()
       if (manager) performPauseToggle(manager, speechPaused() || manager.isPaused())
@@ -410,7 +412,9 @@ export default function App() {
     const speed = speedCell(speechRate())
     const vol = volumeCell(volume)
     const note = nextValuesCell(volume)
-    const cell = (c: { label: string; spoken: string }) => ({ ...wrappedLabel(c.label, c.spoken) })
+    // 速さ・音量・次の値のマスはどれも「いまの値」を含む状態依存の文なので、dynamic を
+    // 付けて固定文として観測・登録しない(#130 レビュー M1 残件)。cell() 経由で一括で付ける
+    const cell = (c: { label: string; spoken: string }) => ({ ...wrappedLabel(c.label, c.spoken), dynamic: true })
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -442,7 +446,7 @@ export default function App() {
       // 保存したピッチの値は消さず、ブラウザ標準の声ではそのまま使う。詰めない
       { label: '', action: () => {} },
       // 中央のマスに、押すと変わる次の値(音量)を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。押すと声で読む
-      { ...cell(note), fullInGuide: true, action: () => speechManager()?.speak(note.spoken) },
+      { ...cell(note), action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       pauseCell(),
@@ -463,6 +467,9 @@ export default function App() {
       ...SPEED_PRESETS.map(({ rate, label }) => ({
         ...wrappedLabel(speedPresetCell(rate, speechRate()).label, speedPresetCell(rate, speechRate()).spoken),
         badge: speedPresetCell(rate, speechRate()).badge,
+        // 選ばれているプリセットは読み上げ名に「いま選ばれています」が付く状態依存の文なので、
+        // 固定文として事前合成しない(#130 レビュー M1 残件)
+        dynamic: true,
         action: () => {
           updateSetting('speech', { rate })
           setSpeechRate(rate)
