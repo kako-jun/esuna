@@ -447,8 +447,13 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   const sleepTimer = createSleepTimerAction(props.speech);
   // おやすみタイマーの時間が来たら、おまかせの再生とカウントも止める(#104 段階 2b)
   onCleanup(registerGlobalStop(() => {
+    // 世代を進めて、取得中のアイテムがあとから届いても再生・読み上げを始め直さないようにする。
+    // 世代を進めないと、止めた直後に取得が完了したアイテムが speakQueue で喋り始めてしまう
+    startGeneration++;
     releaseAudio();
     pendingAudioStart = null;
+    continueSpeechItem = null;
+    loadingItem = false;
     setIsPlaying(false);
     setAutoplayPaused(false);
   }));
