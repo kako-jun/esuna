@@ -5,6 +5,8 @@ import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
+import { registerGlobalStop } from '../lib/sleep-timer';
 
 interface AutoplayPlayerProps {
   speech: SpeechManager;
@@ -107,6 +109,9 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
   });
+  const sleepTimer = createSleepTimerAction(props.speech);
+  // おやすみタイマーの時間が来たら、おまかせの再生とカウントも止める(#104 段階 2b)
+  onCleanup(registerGlobalStop(() => { setIsPlaying(false); setAutoplayPaused(false); }));
 
   return (
     <Show when={currentItem()} fallback={
@@ -124,7 +129,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
           // 6 番も 8 番と同じ本当の一時停止/再開を使う (以前は speech.stop() で発話を捨てていた。
           // 状態も案内も 8 番と共有する。#104 レビュー Q-3)
           { label: isPlaying() ? '一時停止' : '再生', action: () => pauseResume.toggle() },
-          { label: `残り：${fmtTime(timeRemaining())}`, action: () => { props.speech.speak(`残り時間：${fmtTime(timeRemaining())}`); } },
+          sleepTimer.action(),
           pauseResume.action(),
           createGuideAction('おまかせモード', props.speech, () => actionList),
         ];

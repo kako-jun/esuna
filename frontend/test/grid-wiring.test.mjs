@@ -75,10 +75,19 @@ describe('GridSystem の配線 (静的検査)', () => {
         assert.ok(f.source.includes('performPauseToggle'), 'App.tsx: 8 番は performPauseToggle で配線する');
         continue;
       }
+      if (f.name === 'components/TimerManager.tsx') {
+        // タイマー画面の 8 番は段階 2b の例外: 全タイマーの残り時間を止める/再開する専用部品
+        assert.ok(
+          f.source.includes('timerPauseResumeAction') && f.source.includes('toggleAllTimers'),
+          'TimerManager.tsx: 8 番は全タイマー一時停止/再開の例外部品で配線する',
+        );
+        continue;
+      }
       assert.ok(
         f.source.includes('createPauseResumeAction'),
         `${f.name}: 8 番に createPauseResumeAction が使われていない`,
       );
     }
   });
+
 });

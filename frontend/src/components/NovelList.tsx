@@ -6,6 +6,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites'
 
 interface NovelListProps {
@@ -16,6 +17,7 @@ interface NovelListProps {
 
 export default function NovelList(props: NovelListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
   const [currentIndex, setCurrentIndex] = createSignal(0)
   // 追加・解除のたびに、ラベルを今の状態へ合わせる
@@ -118,14 +120,7 @@ export default function NovelList(props: NovelListProps) {
           props.speech.speak(toggleSpeech(result, novel.title), { interrupt: true })
         },
       },
-      {
-        ...wrappedLabel('何番目の\n作品'),
-        action: () => {
-          props.speech.speak(
-            `全${POPULAR_NOVELS.length}作品中、${currentIndex() + 1}番目の作品です`,
-          )
-        },
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('青空文庫作品一覧', props.speech, () => actionList),
     ]

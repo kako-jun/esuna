@@ -7,6 +7,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { centerTitle } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface HatenaEntryReaderProps {
   speech: SpeechManager
@@ -17,6 +18,7 @@ interface HatenaEntryReaderProps {
 
 export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
 
@@ -128,13 +130,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           }
         },
       },
-      {
-        ...wrappedLabel('何番目の\n記事'),
-        action: () =>
-          props.speech.speak(
-            `${store.state.hatenaEntries.length}件中、${store.state.currentEntryIndex + 1}件目です`,
-          ),
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction(pageName, props.speech, () => actionList),
     ]

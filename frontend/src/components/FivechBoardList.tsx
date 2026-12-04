@@ -88,7 +88,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
         } else { props.speech.speak('板を選択してください'); }
       },
     },
-    { ...wrappedLabel('何番目の\n板'), action: () => props.speech.speak(`全${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
+    { label: '', action: () => {} },
     pauseResume.action(),
     createGuideAction('5ちゃんねる板名一覧', props.speech, () => actionList),
   ];

@@ -6,6 +6,7 @@ import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES, centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 import { findFavorite, toggleFavorite, toggleSpeech } from '../lib/favorites';
 
 interface PodcastListProps {
@@ -16,6 +17,7 @@ interface PodcastListProps {
 
 export default function PodcastList(props: PodcastListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore();
   const [currentIndex, setCurrentIndex] = createSignal(0);
   // 追加・解除のたびに、ラベルを今の状態へ合わせる
@@ -87,7 +89,7 @@ export default function PodcastList(props: PodcastListProps) {
           props.speech.speak(toggleSpeech(result, podcast.title), { interrupt: true });
         },
       },
-      { ...wrappedLabel('何番目の\n番組'), action: () => { props.speech.speak(`全${POPULAR_PODCASTS.length}番組中、${currentIndex() + 1}番目の番組です`); } },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('Podcast番組一覧', props.speech, () => actionList),
     ];

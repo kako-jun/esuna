@@ -5,6 +5,7 @@ import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface RSSFeedListProps {
   speech: SpeechManager
@@ -14,6 +15,7 @@ interface RSSFeedListProps {
 
 export default function RSSFeedList(props: RSSFeedListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const rssReader = new RSSReader()
   const defaultFeeds = rssReader.getDefaultFeeds()
@@ -83,14 +85,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
         },
       },
       { label: '', action: () => {} },
-      {
-        ...wrappedLabel('何番目の\nフィード'),
-        action: () => {
-          props.speech.speak(
-            `全${defaultFeeds.length}フィード中、${currentIndex() + 1}番目のフィードです`,
-          )
-        },
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('RSSニュースフィード一覧', props.speech, () => actionList),
     ]

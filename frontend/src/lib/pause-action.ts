@@ -1,6 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js'
 import type { GridAction } from '../components/GridSystem'
 import type { SpeechManager } from './speech'
+import { getSleepTimer } from './sleep-timer.ts'
 
 /**
  * 8 番「一時停止 / 再開」の共通部品(#104 段階 2a)。
@@ -8,7 +9,9 @@ import type { SpeechManager } from './speech'
  * 再生画面(Podcast・ラジオ・音声メモ・おまかせ)では、その画面の再生も一緒に止める/動かすための
  * フックを渡す。5 番・6 番(再生 / 一時停止)と 8 番は同じ一時停止の状態を共有するので、
  * そちらで止めた/動かしたときも extraPaused でラベルの向きがそろうようにする。
- * タイマー画面の 8 番で全タイマーを止める例外は段階 2b で、ここでは扱わない。
+ * タイマー画面の 8 番で全タイマーを止める例外は段階 2b で TimerManager 側に実装した(ここでは扱わない)。
+ * おやすみタイマーのカウントは、一時停止に成功したら止め、再開したら残り時間から再開する
+ * (lib/sleep-timer.ts の setPaused。grid-layout.md「8 の意味」のおやすみタイマーの行)
  */
 export interface PauseResumeOptions {
   /** その画面の音声などが、いま動いているか */
@@ -42,8 +45,20 @@ export function performPauseToggle(
   if (isPaused) {
     const resumedSpeech = speech.isPaused() ? speech.resume() : false
     const resumedExtra = options.extraPaused?.() ?? false
+    // おやすみタイマーの連動: 再開したらカウントも残り時間から再開する(#104 段階 2b)。
+    // 再開するものが何も無いときは、止まったままにする
+    if (!resumedExtra && resumedSpeech) getSleepTimer().setPaused(false)
     if (resumedExtra) {
       const result = options.resumeExtra?.()
+      // 画面の再生の再開が成功してはじめて、カウントも再開する(失敗したら止めたまま)
+      if (result && typeof (result as Promise<unknown>).then === 'function') {
+        void (result as Promise<void | boolean>).then(
+          (ok) => { if (ok !== false) getSleepTimer().setPaused(false) },
+          () => { /* 再開に失敗したのでカウントは止めたまま */ },
+        )
+      } else if (result !== false) {
+        getSleepTimer().setPaused(false)
+      }
       // 再開の案内は、実際に再開したものがあるときだけ言う。読み上げが再開されたときは
       // その音自体が伝わるので、画面の再生だけが再開されたときだけ案内する。
       // 何も再開していないのに案内だけが出るのは誤り(DT3-7 の疑いを修正。#104)。
@@ -70,6 +85,8 @@ export function performPauseToggle(
   // pauseExtra が失敗を返したら、一時停止の成功として扱わない (成功の案内を出さない。S-6)
   const extraFailed = extraActive ? options.pauseExtra?.() === false : false
   const pausedSpeech = speech.pause()
+  // おやすみタイマーの連動: 何かを一時停止できたら、カウントも止める(#104 段階 2b)
+  if (pausedSpeech || (extraActive && !extraFailed)) getSleepTimer().setPaused(true)
   if (!pausedSpeech && !extraFailed && options.pauseMessage) speech.speak(options.pauseMessage)
 }
 

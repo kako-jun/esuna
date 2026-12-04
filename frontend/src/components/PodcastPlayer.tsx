@@ -12,6 +12,8 @@ import {
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action'
+import { createSleepTimerAction } from '../lib/sleep-action'
+import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer'
 import {
   PROGRESS_GUIDE_NOTE,
   clampResumeIndex,
@@ -190,6 +192,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       audioRef.pause()
       setIsPlaying(false)
       setAudioPaused(true)
+      // おやすみタイマーのカウントも止める(8 番の連動と同じ。#104 段階 2b)
+      getSleepTimer().setPaused(true)
       props.speech.speak('再生を一時停止しました')
       return
     }
@@ -197,6 +201,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       await audioRef.play()
       setIsPlaying(true)
       setAudioPaused(false)
+      getSleepTimer().setPaused(false)
       props.speech.speak('再生を開始します')
     } catch (err) {
       console.error('Play error:', err)
@@ -241,6 +246,14 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     pauseMessage: '一時停止しました',
     resumeMessage: '再開しました',
   })
+  const sleepTimer = createSleepTimerAction(props.speech)
+  // おやすみタイマーの時間が来たら、この画面の再生も止める(#104 段階 2b。lib/sleep-timer.ts)
+  onCleanup(
+    registerGlobalStop(() => {
+      releaseAudio()
+      setIsPlaying(false)
+    }),
+  )
 
   const centerCell = (): GridAction => {
     if (loading()) {
@@ -268,7 +281,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
 
   const actions = () => {
     const actionList: GridAction[] = [
-      // 規約: 1=戻る 2=前 3=次 4=番組名と再生状態 5=主対象 6=再生 7=何番目の回 8=一時停止/再開 9=画面案内
+      // 規約: 1=戻る 2=前 3=次 4=番組名と再生状態 5=主対象 6=再生 7=おやすみタイマー 8=一時停止/再開 9=画面案内
       {
         label: '戻る',
         action: () => {
@@ -318,14 +331,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       },
       centerCell(),
       { label: isPlaying() ? '一時停止' : '再生', action: playAudio },
-      {
-        ...wrappedLabel('何番目の\n回'),
-        action: () => {
-          props.speech.speak(
-            `全${store.state.podcastEpisodes.length}エピソード中、${store.state.currentEpisodeIndex + 1}番目のエピソードです`,
-          )
-        },
-      },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]

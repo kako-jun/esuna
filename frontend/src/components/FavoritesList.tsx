@@ -5,6 +5,7 @@ import GridSystem, { GridAction } from './GridSystem';
 import { centerTitle, getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 import { createPauseResumeAction } from '../lib/pause-action';
+import { createSleepTimerAction } from '../lib/sleep-action';
 
 interface FavoritesListProps {
   speech: SpeechManager;
@@ -14,6 +15,7 @@ interface FavoritesListProps {
 
 export default function FavoritesList(props: FavoritesListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
+  const sleepTimer = createSleepTimerAction(props.speech);
   const [favorites, setFavorites] = createSignal<Favorite[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
@@ -69,7 +71,7 @@ export default function FavoritesList(props: FavoritesListProps) {
           else if (updated.length === 0) { setCurrentIndex(0); setTimeout(() => { props.speech.speak('お気に入りがすべて削除されました'); }, 1500); }
         },
       },
-      { ...wrappedLabel('何番目の\n項目'), action: () => { if (favorites().length === 0) { props.speech.speak('お気に入りはまだ登録されていません'); } else { props.speech.speak(`全${favorites().length}件中、${currentIndex() + 1}番目のお気に入りです`); } } },
+      sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('お気に入り一覧', props.speech, () => actionList),
     ];

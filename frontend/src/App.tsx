@@ -33,6 +33,7 @@ import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
 import { performPauseToggle } from './lib/pause-action'
+import { getSleepTimer, stopAllPlayback } from './lib/sleep-timer'
 import { closeAnnouncement } from './lib/idle-close'
 import {
   PITCH_FIXED_NOTICE,
@@ -108,6 +109,13 @@ export default function App() {
   onMount(() => {
     const manager = new SpeechManager()
     const unsubscribePaused = manager.subscribePaused(setSpeechPaused)
+    // おやすみタイマー(#104 段階 2b): 状態は画面の外(App)で持ち、画面を移っても数え続ける。
+    // 時間が来たら、登録されている再生を全部止め、読み上げも止めてから「おやすみなさい」と言う
+    getSleepTimer().onExpire = () => {
+      stopAllPlayback()
+      manager.stop()
+      manager.speak('おやすみなさい')
+    }
 
     const settings = loadSettings()
     if (settings.speech.voice) {
@@ -180,6 +188,9 @@ export default function App() {
   })
 
   const navigateTo = (page: Page) => {
+    // 画面を離れると一時停止の状態は捨てられる(2a の規則)ので、おやすみタイマーの
+    // カウントの一時停止も解く(残り時間から数え続ける。#104 段階 2b)
+    getSleepTimer().setPaused(false)
     setCurrentPage(page)
     store.setPage(page as any)
   }
