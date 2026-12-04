@@ -2,7 +2,7 @@
  * タイマー・アラーム管理
  */
 
-import { getSubKey, setSubKey, removeSubKey } from './storage-root'
+import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export interface Timer {
   id: string

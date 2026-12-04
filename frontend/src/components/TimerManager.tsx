@@ -1,6 +1,7 @@
 import { createSignal, onMount, onCleanup } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { getAllTimers, createTimer, startTimer, pauseTimer, deleteTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
+import { isTimerGroupPaused, removeFromTimerGroup, toggleAllTimers as toggleTimerGroup } from '../lib/timer-group';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
 
@@ -23,27 +24,16 @@ const PRESET_TIMERS = [
 export default function TimerManager(props: TimerManagerProps) {
   // タイマー画面の 8 番の例外(#104 段階 2b): 読み上げには触らず、動いている全タイマーの
   // 残り時間だけを止める/再開する。全タイマーを止めるのはこの画面の 8 番だけ(決定)。
-  // ほかの画面の 8 番(createPauseResumeAction)は利用者のタイマーに触らない
-  const [allTimersPaused, setAllTimersPaused] = createSignal(false);
-  let pausedTimerIds = new Set<string>();
+  // ほかの画面の 8 番(createPauseResumeAction)は利用者のタイマーに触らない。
+  // 止めた組の状態は lib/timer-group.ts のモジュール側に置く: 画面を離れて戻っても
+  // 組を覚えていて、ラベルと再開の対象が実態とずれない (#104 レビュー S-1)
+  const [allTimersPaused, setAllTimersPaused] = createSignal(isTimerGroupPaused());
   const toggleAllTimers = () => {
-    if (allTimersPaused()) {
-      const ids = pausedTimerIds;
-      pausedTimerIds = new Set<string>();
-      const existing = new Set(getAllTimers().map((t) => t.id));
-      ids.forEach((id) => { if (existing.has(id)) { startTimer(id); } });
-      setTimers(getAllTimers());
-      setAllTimersPaused(false);
-      props.speech.speak('再開しました');
-      return;
-    }
-    const active = getAllTimers().filter((t) => t.isActive);
-    if (active.length === 0) { props.speech.speak('止めるものがありません'); return; }
-    pausedTimerIds = new Set(active.map((t) => t.id));
-    active.forEach((t) => pauseTimer(t.id));
+    const result = toggleTimerGroup();
+    if (result === 'none') { props.speech.speak('止めるものがありません'); return; }
     setTimers(getAllTimers());
-    setAllTimersPaused(true);
-    props.speech.speak('一時停止しました');
+    setAllTimersPaused(isTimerGroupPaused());
+    props.speech.speak(result === 'paused' ? '一時停止しました' : '再開しました');
   };
   const timerPauseResumeAction = (): GridAction => ({
     label: allTimersPaused() ? '再開' : '一時停止',
@@ -113,8 +103,8 @@ export default function TimerManager(props: TimerManagerProps) {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('タイマーがありません'); return; }
           // 個別に動かした/止めたタイマーは、8 番で止めた組から外す(8 番の再開で勝手に動かさない)
-          pausedTimerIds.delete(timer.id);
-          if (pausedTimerIds.size === 0) { setAllTimersPaused(false); }
+          removeFromTimerGroup(timer.id);
+          setAllTimersPaused(isTimerGroupPaused());
           if (timer.isActive) { pauseTimer(timer.id); props.speech.speak('タイマーを一時停止しました'); }
           else { startTimer(timer.id); props.speech.speak('タイマーを開始しました'); }
           loadTimers();
@@ -125,8 +115,8 @@ export default function TimerManager(props: TimerManagerProps) {
         action: () => {
           const timer = timers()[currentIndex()];
           if (!timer) { props.speech.speak('削除するタイマーがありません'); return; }
-          pausedTimerIds.delete(timer.id);
-          if (pausedTimerIds.size === 0) { setAllTimersPaused(false); }
+          removeFromTimerGroup(timer.id);
+          setAllTimersPaused(isTimerGroupPaused());
           deleteTimer(timer.id);
           props.speech.speak('タイマーを削除しました');
           const updated = getAllTimers();
