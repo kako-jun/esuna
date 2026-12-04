@@ -19,6 +19,15 @@ describe('e2e suite の一元管理', () => {
     const names = Object.keys(scripts).filter((k) => k.startsWith('e2e:')).map((k) => k.slice(4));
     assert.deepEqual(names.sort(), [...SUITES].sort());
   });
+  test('E-1 [P0-spec]: pause-is-8 の検査は「再開」ラベルも受け入れる', async () => {
+    const { RULES } = await import('../e2e/layout-rules.mjs');
+    const rule = RULES.find((r) => r.id === 'pause-is-8');
+    assert.ok(rule, 'pause-is-8 規則が無い');
+    const screen = { type: 'SUB', cells: Array.from({ length: 9 }, () => ['']) };
+    const texts = (label) => ['', '', '', '', '', '', '', label, ''];
+    assert.deepEqual(rule.check(screen, texts('一時停止')), []);
+    assert.deepEqual(rule.check(screen, texts('再開')), [], '一時停止中に出る「再開」も 8 番として正しい');
+  });
   test('CI の e2e matrix.suite が SUITES と一致する', () => {
     const ci = read('../../.github/workflows/ci.yml');
     const m = ci.match(/suite:\s*\[([^\]]*)\]/);

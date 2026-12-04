@@ -4,6 +4,7 @@ import { getFavorites, removeFavorite, Favorite, FavoriteType } from '../lib/fav
 import GridSystem, { GridAction } from './GridSystem';
 import { centerTitle, getFormalProgressTypeName } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface FavoritesListProps {
   speech: SpeechManager;
@@ -12,6 +13,7 @@ interface FavoritesListProps {
 }
 
 export default function FavoritesList(props: FavoritesListProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [favorites, setFavorites] = createSignal<Favorite[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
@@ -68,12 +70,12 @@ export default function FavoritesList(props: FavoritesListProps) {
         },
       },
       { ...wrappedLabel('何番目の\n項目'), action: () => { if (favorites().length === 0) { props.speech.speak('お気に入りはまだ登録されていません'); } else { props.speech.speak(`全${favorites().length}件中、${currentIndex() + 1}番目のお気に入りです`); } } },
-      { label: '停止', action: () => { props.speech.stop(); } },
+      pauseResume.action(),
       createGuideAction('お気に入り一覧', props.speech, () => actionList),
     ];
 
     return actionList;
   };
 
-  return <GridSystem actions={actions()} speech={props.speech} />;
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} />;
 }

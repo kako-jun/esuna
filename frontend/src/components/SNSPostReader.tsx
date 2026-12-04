@@ -6,6 +6,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES, previewText } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface SNSPostReaderProps {
   speech: SpeechManager
@@ -13,6 +14,7 @@ interface SNSPostReaderProps {
 }
 
 export default function SNSPostReader(props: SNSPostReaderProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
   const [platform, setPlatform] = createSignal<'mastodon' | 'bluesky'>('mastodon')
@@ -128,7 +130,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
             `${store.state.snsPosts.length}件中、${store.state.currentSNSPostIndex + 1}件目です`,
           ),
       },
-      { label: '停止', action: () => props.speech.stop() },
+      pauseResume.action(),
       createGuideAction('SNS投稿一覧', props.speech, () => actionList),
     ]
 
@@ -140,6 +142,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
       <GridSystem
         actions={actions()}
         speech={props.speech}
+        onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
           props.speech.speak(`${FORMAL_SERVICE_NAMES.sns} の画面です。X には未対応です。`)
           if (store.state.snsPosts.length > 0)

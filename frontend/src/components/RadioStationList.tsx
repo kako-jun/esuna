@@ -4,6 +4,7 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface RadioStationListProps {
   speech: SpeechManager
@@ -12,6 +13,7 @@ interface RadioStationListProps {
 }
 
 export default function RadioStationList(props: RadioStationListProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const allStations = getAllStations()
 
@@ -47,7 +49,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=空き 7=何番目の局 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=空き 7=何番目の局 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -117,17 +119,12 @@ export default function RadioStationList(props: RadioStationListProps) {
           props.speech.speak(`全${allStations.length}局中、${currentIndex() + 1}番目のラジオ局です`)
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('ラジオ局一覧', props.speech, () => actionList),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} />
 }

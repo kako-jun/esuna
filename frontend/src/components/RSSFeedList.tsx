@@ -4,6 +4,7 @@ import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface RSSFeedListProps {
   speech: SpeechManager
@@ -12,6 +13,7 @@ interface RSSFeedListProps {
 }
 
 export default function RSSFeedList(props: RSSFeedListProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const rssReader = new RSSReader()
   const defaultFeeds = rssReader.getDefaultFeeds()
@@ -89,17 +91,12 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           )
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('RSSニュースフィード一覧', props.speech, () => actionList),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} />
 }

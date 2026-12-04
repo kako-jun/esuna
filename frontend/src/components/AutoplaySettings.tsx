@@ -4,6 +4,7 @@ import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface AutoplaySettingsProps {
   speech: SpeechManager;
@@ -12,6 +13,7 @@ interface AutoplaySettingsProps {
 }
 
 export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [settings, setSettings] = createSignal<AutoplaySettings>(loadAutoplaySettings());
   const [mode, setMode] = createSignal<'services' | 'start'>('services');
 
@@ -45,7 +47,7 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
     props.speech.speak(`各コンテンツの再生時間を${duration}分に設定しました`);
   };
 
-  // 8=停止・9=画面案内 を固定するため、タイマー画面と同じ2画面構成にする。
+  // 8=一時停止/再開・9=画面案内 を固定するため、タイマー画面と同じ2画面構成にする。
   // services: サービス選択 / start: 再生時間と開始
   const serviceActions = () => {
     const actionList: GridAction[] = [
@@ -62,7 +64,7 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
           props.speech.speak(`再生時間と開始の画面です。各コンテンツの再生時間は${settings().playDuration}分です`);
         },
       },
-      { label: '停止', action: () => props.speech.stop() },
+      pauseResume.action(),
       createGuideAction('おまかせ設定（サービス選択）', props.speech, () => actionList),
     ];
     return actionList;
@@ -97,11 +99,18 @@ export default function AutoplaySettingsComponent(props: AutoplaySettingsProps) 
       },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
-      { label: '停止', action: () => props.speech.stop() },
+      pauseResume.action(),
       createGuideAction('おまかせ設定（再生時間と開始）', props.speech, () => actionList),
     ];
     return actionList;
   };
 
-  return <GridSystem actions={mode() === 'services' ? serviceActions() : startActions()} speech={props.speech} />;
+  return <GridSystem actions={mode() === 'services' ? serviceActions() : startActions()} speech={props.speech} onBack={() => {
+    if (mode() === 'start') {
+      setMode('services');
+      props.speech.speak('サービス選択の画面に戻りました');
+    } else {
+      props.onBack();
+    }
+  }} />;
 }

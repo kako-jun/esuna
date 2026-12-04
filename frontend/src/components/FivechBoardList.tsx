@@ -6,6 +6,7 @@ import { useAutoNavigation } from '../lib/useAutoNavigation';
 import GridSystem, { GridAction } from './GridSystem';
 import { centerTitle } from '../lib/service-copy';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface FivechBoardListProps {
   speech: SpeechManager;
@@ -14,6 +15,7 @@ interface FivechBoardListProps {
 }
 
 export default function FivechBoardList(props: FivechBoardListProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const store = useAppStore();
   const [loading, setLoading] = createSignal(false);
 
@@ -87,7 +89,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
       },
     },
     { ...wrappedLabel('何番目の\n板'), action: () => props.speech.speak(`全${store.state.fivechBoards.length}個中、${store.state.currentBoardIndex + 1}個目です`) },
-    { label: '停止', action: () => props.speech.stop() },
+    pauseResume.action(),
     createGuideAction('5ちゃんねる板名一覧', props.speech, () => actionList),
   ];
 
@@ -96,7 +98,7 @@ export default function FivechBoardList(props: FivechBoardListProps) {
 
   return (
     <div class="h-screen w-screen">
-      <GridSystem actions={actions()} speech={props.speech} onInit={() => {
+      <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} onInit={() => {
         props.speech.speak('5ちゃんねるの板名一覧です。現在この機能は未対応で、板名の確認までしかできません');
         if (store.state.fivechBoards.length > 0) props.speech.speak(`${store.state.fivechBoards.length}個の板名があります`);
       }} />

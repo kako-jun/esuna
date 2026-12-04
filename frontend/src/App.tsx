@@ -32,6 +32,7 @@ import type { RadioStation } from './lib/radio'
 import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
+import { performPauseToggle } from './lib/pause-action'
 import { closeAnnouncement } from './lib/idle-close'
 import {
   PITCH_FIXED_NOTICE,
@@ -83,6 +84,8 @@ type Page =
 
 export default function App() {
   const [speechManager, setSpeechManager] = createSignal<SpeechManager | null>(null)
+  // 8 番の一時停止/再開の共有状態(ラベルの向き。SpeechManager の購読で保つ)
+  const [speechPaused, setSpeechPaused] = createSignal(false)
   const [speechVolume, setSpeechVolume] = createSignal(1.0)
   const [speechPitch, setSpeechPitch] = createSignal(1.0)
   const [speechRate, setSpeechRate] = createSignal(1.0)
@@ -104,6 +107,7 @@ export default function App() {
 
   onMount(() => {
     const manager = new SpeechManager()
+    const unsubscribePaused = manager.subscribePaused(setSpeechPaused)
 
     const settings = loadSettings()
     if (settings.speech.voice) {
@@ -170,6 +174,7 @@ export default function App() {
     }, 1000)
 
     onCleanup(() => {
+      unsubscribePaused()
       manager.stop()
     })
   })
@@ -179,7 +184,16 @@ export default function App() {
     store.setPage(page as any)
   }
 
-  // 規約: メインメニューでも 8=停止・9=画面案内 を固定する（docs/grid-layout.md）。
+  // 8 番は全メニュー共通の一時停止/再開(読み上げのみ。#104 段階 2a)
+  const pauseCell = (): GridAction => ({
+    label: speechPaused() ? '再開' : '一時停止',
+    action: () => {
+      const manager = speechManager()
+      if (manager) performPauseToggle(manager, speechPaused() || manager.isPaused())
+    },
+  })
+
+  // 規約: メインメニューでも 8=一時停止/再開・9=画面案内 を固定する（docs/grid-layout.md）。
   // 行き先は7つまで。5ちゃんねるは未対応（板名の確認のみ）のためホームには置かず、
   // お気に入り経由でのみ板一覧を開けるようにしている。
   const mainMenuActions = (): GridAction[] => {
@@ -244,12 +258,7 @@ export default function App() {
           speechManager()?.speak('設定ページに移動しました')
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('メインメニュー', speechManager()!, () => actionList),
     ]
     return actionList
@@ -306,12 +315,7 @@ export default function App() {
           speechManager()?.speak('ヘルプページに移動しました')
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('保存と補助のメニュー', speechManager()!, () => actionList),
     ]
     return actionList
@@ -345,19 +349,14 @@ export default function App() {
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('音声番組メニュー', speechManager()!, () => actionList),
     ]
     return actionList
   }
 
   // 音量は「標準⇔小」のトグル、ピッチは「低→標準→高」のサイクル(ダウンロードした声が有効な間は標準に固定で、
-  // 設定にならない)にまとめて、8=停止・9=画面案内 の固定セルを確保する。
+  // 設定にならない)にまとめて、8=一時停止/再開・9=画面案内 の固定セルを確保する。
   const settingsActions = () => {
     const actionList: GridAction[] = [
       {
@@ -421,12 +420,7 @@ export default function App() {
           )
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('設定', speechManager()!, () => actionList),
     ]
     return actionList
@@ -489,12 +483,7 @@ export default function App() {
       { ...cell(note), fullInGuide: true, action: () => speechManager()?.speak(note.spoken) },
       { label: '', action: () => {} },
       { label: '', action: () => {} },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('音声の設定', speechManager()!, () => actionList),
     ]
     return actionList
@@ -520,12 +509,7 @@ export default function App() {
         },
       })),
       { label: '', action: () => {} },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('読み上げ速度設定', speechManager()!, () => actionList),
     ]
     return actionList
@@ -554,12 +538,7 @@ export default function App() {
       },
       empty,
       empty,
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('介助者メニューの確認', speechManager()!, () => actionList),
     ]
     return actionList
@@ -584,7 +563,7 @@ export default function App() {
         label: '操作方法',
         action: () => {
           speechManager()?.speak(
-            '操作方法を説明します。画面は9つのエリアに分かれています。どの画面でも、1番は戻る、8番は停止、9番は画面案内です。',
+            '操作方法を説明します。画面は9つのエリアに分かれています。どの画面でも、1番は戻る、8番は一時停止と再開、9番は画面案内です。',
           )
         },
       },
@@ -608,7 +587,7 @@ export default function App() {
         ...wrappedLabel('キーボード|操作の説明'),
         action: () => {
           speechManager()?.speak(
-            'キーボード操作を説明します。1から9キー（テンキーも使えます）：そのエリアをタップしたのと同じ動きで、1回目は読み上げ、同じキーをもう一度押すと実行。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：読み上げを停止。ゲームパッドの十字キーとAボタン、Bボタンも、矢印、Enter、Escapeと同じように使えます。',
+            'キーボード操作を説明します。1から9キー（テンキーも使えます）：そのエリアをタップしたのと同じ動きで、1回目は読み上げ、同じキーをもう一度押すと実行。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：戻る（1番と同じ）。読み上げを止める・再開するのは8番です。ゲームパッドの十字キーとAボタン、Bボタンも、矢印、Enter、Escapeと同じように使えます。',
           )
         },
       },
@@ -616,7 +595,7 @@ export default function App() {
         ...wrappedLabel('音声\n機能の\n説明'),
         action: () => {
           speechManager()?.speak(
-            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。ダウンロードした声を使っているときは、ピッチは標準に固定されます。停止ボタンでいつでも読み上げを停止できます。',
+            '音声機能を説明します。すべての操作は音声でガイダンスされます。設定の音声の設定から、読み上げ速度、音量、ピッチを調整できます。ダウンロードした声を使っているときは、ピッチは標準に固定されます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。',
           )
         },
       },
@@ -628,12 +607,7 @@ export default function App() {
           )
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          speechManager()?.stop()
-        },
-      },
+      pauseCell(),
       createGuideAction('ヘルプ', speechManager()!, () => actionList),
     ]
     return actionList
@@ -944,12 +918,12 @@ export default function App() {
         </Match>
         <Match when={currentPage() === 'tools'}>
           <main>
-            <GridSystem actions={toolsMenuActions()} speech={speechManager()!} />
+            <GridSystem actions={toolsMenuActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak('メインメニューに戻りました') }} />
           </main>
         </Match>
         <Match when={currentPage() === 'audio'}>
           <main>
-            <GridSystem actions={audioMenuActions()} speech={speechManager()!} />
+            <GridSystem actions={audioMenuActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak('メインメニューに戻りました') }} />
           </main>
         </Match>
         <Match when={currentPage() === 'radio-stations'}>
@@ -1032,6 +1006,7 @@ export default function App() {
             <GridSystem
               actions={settingsActions()}
               speech={speechManager()!}
+              onBack={() => { navigateTo('main'); speechManager()?.speak('メインメニューに戻りました') }}
               onInit={() => {
                 // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
                 if (document.hidden) return
@@ -1047,6 +1022,7 @@ export default function App() {
             <GridSystem
               actions={audioSettingsActions()}
               speech={speechManager()!}
+              onBack={() => { navigateTo('settings'); speechManager()?.speak('設定に戻りました') }}
               onInit={() =>
                 speechManager()?.speak(
                   `音声の設定です。${builtinEnabled() ? '速度設定と音量を変更できます' : '速度設定、音量、ピッチを変更できます'}。${audioSettingsSummary(speechRate(), speechVolume(), speechPitch(), builtinEnabled())}`,
@@ -1057,7 +1033,7 @@ export default function App() {
         </Match>
         <Match when={currentPage() === 'caregiver-confirm'}>
           <main>
-            <GridSystem actions={caregiverConfirmActions()} speech={speechManager()!} />
+            <GridSystem actions={caregiverConfirmActions()} speech={speechManager()!} onBack={() => { navigateTo('settings'); speechManager()?.speak('設定に戻りました') }} />
           </main>
         </Match>
         <Match when={currentPage() === 'caregiver-menu'}>
@@ -1068,6 +1044,7 @@ export default function App() {
             <GridSystem
               actions={speechSettingsActions()}
               speech={speechManager()!}
+              onBack={() => { navigateTo('settings-audio'); speechManager()?.speak('音声の設定に戻りました') }}
               onInit={() =>
                 speechManager()?.speak(
                   `読み上げ速度設定です。いまは${rateName(speechRate())}です。0.5倍から2.0倍の5段階から選択してください`,
@@ -1078,7 +1055,7 @@ export default function App() {
         </Match>
         <Match when={currentPage() === 'help'}>
           <main>
-            <GridSystem actions={helpActions()} speech={speechManager()!} />
+            <GridSystem actions={helpActions()} speech={speechManager()!} onBack={() => { navigateTo('tools'); speechManager()?.speak('保存と補助のメニューに戻りました') }} />
           </main>
         </Match>
       </Switch>

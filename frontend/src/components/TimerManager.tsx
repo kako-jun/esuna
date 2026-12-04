@@ -3,6 +3,7 @@ import { SpeechManager } from '../lib/speech';
 import { getAllTimers, createTimer, startTimer, pauseTimer, deleteTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
 import GridSystem, { GridAction } from './GridSystem';
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide';
+import { createPauseResumeAction } from '../lib/pause-action';
 
 interface TimerManagerProps {
   speech: SpeechManager;
@@ -21,6 +22,7 @@ const PRESET_TIMERS = [
 ];
 
 export default function TimerManager(props: TimerManagerProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const [timers, setTimers] = createSignal<Timer[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
   const [presetIndex, setPresetIndex] = createSignal(0);
@@ -101,7 +103,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { ...wrappedLabel('タイマー|を|作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
-      { label: '停止', action: () => { props.speech.stop(); } },
+      pauseResume.action(),
       createGuideAction('タイマー一覧', props.speech, () => actionList),
     ];
 
@@ -127,12 +129,21 @@ export default function TimerManager(props: TimerManagerProps) {
       },
       { label: '', action: () => {} },
       { ...wrappedLabel('何番目の\nプリ|セット'), action: () => { props.speech.speak(`全${PRESET_TIMERS.length}プリセット中、${presetIndex() + 1}番目です`); } },
-      { label: '停止', action: () => { props.speech.stop(); } },
+      pauseResume.action(),
       createGuideAction('タイマープリセット一覧', props.speech, () => actionList),
     ];
 
     return actionList;
   };
 
-  return <GridSystem actions={mode() === 'list' ? listActions() : presetActions()} speech={props.speech} />;
+  return <GridSystem actions={mode() === 'list' ? listActions() : presetActions()} speech={props.speech} onBack={() => {
+    if (mode() === 'preset') {
+      setMode('list');
+      props.speech.speak('タイマー一覧モードに切り替えました');
+      if (timers().length > 0) { setTimeout(speakTimer, 1000); }
+    } else {
+      props.speech.stop();
+      props.onBack();
+    }
+  }} />;
 }

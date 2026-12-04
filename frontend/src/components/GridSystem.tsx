@@ -14,6 +14,7 @@ import { applyCellFit, cellDisplayText, cellLayout } from '../lib/cell-display';
 import { fitCenterCell } from '../lib/phrase-fit';
 import {
   commandFromKey,
+  ignoresKeyRepeat,
   anyGamepadConnected,
   createGamepadPoller,
   watchGamepads,
@@ -41,6 +42,8 @@ interface GridSystemProps {
   actions: GridAction[];
   speech: SpeechManager;
   onInit?: () => void;
+  /** Escape・ゲームパッドの B ボタンの「戻る」(1 番と同じ。#104 段階 2a)。渡さない画面(メインメニュー)では何も起きない */
+  onBack?: () => void;
 }
 
 let gridIdCounter = 0;
@@ -148,8 +151,9 @@ export default function GridSystem(props: GridSystemProps) {
         if (sel !== null && props.actions[sel]) executeItem(props.actions[sel], sel);
         break;
       }
-      case 'stop':
-        props.speech.stop();
+      case 'back':
+        // Escape・B ボタンは「戻る」(1 番と同じ)。戻る先が無い画面では onBack が無く、何も起きない
+        props.onBack?.();
         break;
       case 'tap': {
         // 数字キーは、そのパネルのタップと同じ（1回目=読み上げ、2回目=実行）
@@ -173,8 +177,10 @@ export default function GridSystem(props: GridSystemProps) {
     if (!command) return;
     if (command.type === 'activate' && isActivatableTarget(target)) return;
     event.preventDefault();
-    // 押しっぱなしの繰り返しで実行しない（移動と停止は繰り返してよい）
-    if (event.repeat && (command.type === 'activate' || command.type === 'tap')) return;
+    // 押しっぱなしの繰り返しで実行しない（移動は繰り返してよい）。
+    // 戻るも繰り返さない: Escape を押し続けると、戻った先の画面でもう一度「戻る」が
+    // 発火して意図せず何画面も戻ってしまうため、判定は grid-input の ignoresKeyRepeat に置く
+    if (event.repeat && ignoresKeyRepeat(command)) return;
     runCommand(command);
   };
 
@@ -282,7 +288,7 @@ export default function GridSystem(props: GridSystemProps) {
       class={`grid-container ${usesDragVibration(isVibrationAvailable(), scale()) ? 'grid-container--drag-vibration' : ''}`}
       tabIndex={0}
       role="grid"
-      aria-label="操作パネル（タップで項目を確認、もう一度同じ場所をタップで実行。1〜9キー（テンキー可）はそのパネルのタップ、矢印キー・十字キーで移動、Enter・Aボタンで実行、Escape・Bボタンで停止）"
+      aria-label="操作パネル（タップで項目を確認、もう一度同じ場所をタップで実行。1〜9キー（テンキー可）はそのパネルのタップ、矢印キー・十字キーで移動、Enter・Aボタンで実行、Escape・Bボタンで戻る）"
       aria-activedescendant={selectedIndex() !== null ? `${gridId}-cell-${selectedIndex()}` : undefined}
     >
       <For each={Array.from({ length: 9 }, (_, i) => i)}>

@@ -13,6 +13,7 @@ import {
   retryFailureSpeech,
 } from '../lib/service-copy'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
+import { createPauseResumeAction } from '../lib/pause-action';
 import {
   PROGRESS_GUIDE_NOTE,
   clampResumeIndex,
@@ -29,6 +30,7 @@ interface NovelReaderProps {
 }
 
 export default function NovelReader(props: NovelReaderProps) {
+  const pauseResume = createPauseResumeAction(props.speech);
   const store = useAppStore()
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
@@ -178,7 +180,9 @@ export default function NovelReader(props: NovelReaderProps) {
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
     const sectionTitle = centerTitle(section.title, idx, `区切り ${idx + 1}`)
-    props.speech.speak(`${sectionTitle}。${section.content}`, { interrupt: true })
+    // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
+    // 一時停止が効かない機種の予備の再開で区切りの頭から読み直しになるため (#104 段階 2a レビュー Q-1)
+    props.speech.speakQueue([`${sectionTitle}。${section.content}`])
   }
 
   useAutoNavigation({
@@ -232,7 +236,7 @@ export default function NovelReader(props: NovelReaderProps) {
   }
 
   const actions = () => {
-    // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=主対象 6=本文を再取得 7=作品名と今の区切り 8=停止 9=画面案内
+    // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=主対象 6=本文を再取得 7=作品名と今の区切り 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
@@ -280,17 +284,12 @@ export default function NovelReader(props: NovelReaderProps) {
           }
         },
       },
-      {
-        label: '停止',
-        action: () => {
-          props.speech.stop()
-        },
-      },
+      pauseResume.action(),
       createGuideAction('青空文庫本文表示', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); store.setNovelContent(null); props.onBack(); }} />
 }
