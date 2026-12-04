@@ -19,7 +19,8 @@
 // - pitch-fixed-notice: 保存ピッチが低のまま、起動時の復元ではピッチ固定の案内が鳴らず、復元失敗のあと「もう一度ダウンロードする」を押したときだけ 1 回鳴る(App の配線。ピッチの保存値への案内で、本人の画面にはピッチのマスは無い #113)
 // - voice-button-align: 音声タブの操作ボタンが親の左右中央、「端末内のデータを削除」が親の右端(320px・32px でも)
 // - caregiver-setup-options: 「使用準備」タブへ移した設定(#113)。振動の切り替えで保存値・ラベル・aria-pressed・状態表示が変わる/
-//   自動で次へが保存され再読み込み後も残る/テーマ auto は OS の明暗(light・dark とも emulateMedia)でボタン表示が決まる
+//   自動で次へが保存され再読み込み後も残る/テーマ auto は OS の明暗(light・dark とも emulateMedia)でボタン表示が決まる/
+//   auto + OS light では表示ボタンを押すと保存値が明示の dark になり data-theme・theme-color・ラベルが追随し、もう一度で light に戻る
 // - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
 //   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
 
@@ -1375,6 +1376,8 @@ async function checkLayoutRulesSmoke(chromium) {
  * T-02 自動で次へ: 切り替えが保存され、再読み込みして開き直しても残る (保存値までの確認。
  * 本人の画面で実際に自動遷移させる確認は行わない)。
  * T-03/T-04 テーマ: 保存値 auto のとき、OS の明暗 (emulateMedia) でボタンの表示が 明るい/暗い に決まる
+ * T-05 テーマの切り替え (auto + OS light): 表示ボタンを押すと保存値が明示の dark になり、
+ * data-theme・theme-color・ボタンのラベル/aria-pressed が追随する。もう一度押すと light に戻る
  */
 async function checkCaregiverSetupOptions(chromium) {
   const failures = []
@@ -1432,6 +1435,27 @@ async function checkCaregiverSetupOptions(chromium) {
         const text = (await themeButton.textContent()) ?? ''
         if (!text.includes(`表示：${label}`)) fails.push(`${tag}: テーマのボタンが「表示：${label}」でない: ${text}`)
         if ((await themeButton.getAttribute('aria-pressed')) !== pressed) fails.push(`${tag}: テーマの aria-pressed が ${pressed} でない`)
+
+        // T-05 (auto + OS light のときだけ): 押すと保存値が明示の反対 (dark) になり、画面の反映も追随する
+        if (scheme === 'light') {
+          const storedTheme = () =>
+            page.evaluate(() => JSON.parse(localStorage.getItem('esuna') || '{}').settings?.ui?.theme)
+          const themeColor = () =>
+            page.evaluate(() => document.querySelector('meta[name="theme-color"]')?.getAttribute('content'))
+          const dataTheme = () => page.evaluate(() => document.documentElement.dataset.theme)
+          await themeButton.click()
+          if ((await storedTheme()) !== 'dark') fails.push(`T-05: 押しても保存値が dark にならない: ${await storedTheme()}`)
+          if ((await dataTheme()) !== 'dark') fails.push(`T-05: 押した後の data-theme が dark でない: ${await dataTheme()}`)
+          if ((await themeColor()) !== '#05070c') fails.push(`T-05: 押した後の theme-color が dark 用でない: ${await themeColor()}`)
+          if (!(((await themeButton.textContent()) ?? '').includes('表示：暗い'))) fails.push(`T-05: 押した後のボタンが「表示：暗い」でない: ${await themeButton.textContent()}`)
+          if ((await themeButton.getAttribute('aria-pressed')) !== 'false') fails.push('T-05: 押した後の aria-pressed が false でない')
+          await themeButton.click()
+          if ((await storedTheme()) !== 'light') fails.push(`T-05: もう一度押しても保存値が light に戻らない: ${await storedTheme()}`)
+          if ((await dataTheme()) !== 'light') fails.push(`T-05: もう一度押した後の data-theme が light でない: ${await dataTheme()}`)
+          if ((await themeColor()) !== '#d7deee') fails.push(`T-05: もう一度押した後の theme-color が light 用でない: ${await themeColor()}`)
+          if (!(((await themeButton.textContent()) ?? '').includes('表示：明るい'))) fails.push(`T-05: もう一度押した後のボタンが「表示：明るい」でない: ${await themeButton.textContent()}`)
+          if ((await themeButton.getAttribute('aria-pressed')) !== 'true') fails.push('T-05: もう一度押した後の aria-pressed が true でない')
+        }
       })),
     )
   }
