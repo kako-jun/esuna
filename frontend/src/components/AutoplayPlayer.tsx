@@ -56,6 +56,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   let audioActive = false; // 音声（Podcast・ラジオ）が鳴っている間は、読み上げの静けさで終わりと判定しない
   let audioFailed = false;
   let pendingAudioStart: (() => Promise<void>) | null = null; // 紹介の読み上げが終わってから音声を始める
+  let endedWhilePaused = false; // 一時停止中に Podcast の音声が終わった印。再開したときに「終わったもの」として次へ進む
   let continueSpeechItem: (() => boolean) | null = null; // 読み上げアイテムの続き（小説の次の区切りなど）。続きがあれば true
 
   const releaseAudio = () => {
@@ -79,6 +80,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     releaseAudio();
     pendingAudioStart = null;
     continueSpeechItem = null;
+    endedWhilePaused = false;
     audioFailed = false;
     props.speech.stop();
   };
@@ -135,6 +137,12 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
       audio.addEventListener('ended', () => {
         if (gen !== startGeneration) return;
         audioActive = false;
+        // 一時停止中に終わっても次へ進まない（タイマー側も一時停止中は進まないのでそろえる）。
+        // 終わったことは覚えておき、再開したときに次へ進む
+        if (pauseResume.isPaused()) {
+          endedWhilePaused = true;
+          return;
+        }
         advanceToNext();
       });
       audio.addEventListener('error', () => {
@@ -429,6 +437,14 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
       setAutoplayPaused(true);
     },
     resumeExtra: async () => {
+      // 一時停止中に音声が終わっていたら、再開ではなく「終わったもの」として次へ進む
+      if (endedWhilePaused) {
+        endedWhilePaused = false;
+        setIsPlaying(true);
+        setAutoplayPaused(false);
+        advanceToNext();
+        return;
+      }
       if (audioRef && (currentItem()?.type === 'podcast' || currentItem()?.type === 'radio')) {
         try {
           await audioRef.play();
