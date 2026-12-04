@@ -1,7 +1,7 @@
 import { createSignal, onCleanup } from 'solid-js'
 import type { GridAction } from '../components/GridSystem'
 import type { SpeechManager } from './speech'
-import { getSleepTimer } from './sleep-timer.ts'
+import { getSleepTimer, type SleepTimer } from './sleep-timer.ts'
 
 /**
  * 8 番「一時停止 / 再開」の共通部品(#104 段階 2a)。
@@ -91,6 +91,27 @@ export function performPauseToggle(
   // おやすみタイマーの連動: 何かを一時停止できたら、カウントも止める(#104 段階 2b)
   if (pausedSpeech || (extraActive && !extraFailed)) getSleepTimer().setPaused(true)
   if (!pausedSpeech && !extraFailed && options.pauseMessage) speech.speak(options.pauseMessage)
+}
+
+/**
+ * おやすみタイマーの凍結を、読み上げの一時停止状態が捨てられたときに解く配線(#104 段階 2b レビュー M-1)。
+ * performPauseToggle の再開だけが凍結解除の入り口だと、割り込みの speak() / speakQueue()、
+ * stop()、一時停止が効かない機種での鎖の自然終了 (finishStandardChain) が一時停止状態を
+ * 捨てたときに、読み上げは再び流れるのにカウントだけ凍結したまま残る (解除は画面遷移しか無かった)。
+ * SpeechManager.clearPauseState は全経路で setPaused(false) を通し、購読者へ false を通知する
+ * (変化が無いときは通知しない) ので、その通知を受けて凍結を解けば全経路を 1 本で覆える。
+ * performPauseToggle の再開でも同じ通知が来るが、SleepTimer.setPaused(false) は冪等なので二重解除は無害。
+ * 逆に一時停止したとき (true の通知) は凍結しない: 凍結は performPauseToggle / 再生画面の
+ * 一時停止成功時だけが行う (画面の再生だけを止めた場合も含めるため)。
+ * 戻り値で解除する。App が起動時に 1 回配線する
+ */
+export function subscribeSleepTimerUnfreeze(
+  speech: SpeechManager,
+  sleep: SleepTimer = getSleepTimer(),
+): () => void {
+  return speech.subscribePaused((paused) => {
+    if (!paused) sleep.setPaused(false)
+  })
 }
 
 export function createPauseResumeAction(speech: SpeechManager, options: PauseResumeOptions = {}) {

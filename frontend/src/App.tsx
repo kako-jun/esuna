@@ -32,7 +32,7 @@ import type { RadioStation } from './lib/radio'
 import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
-import { performPauseToggle } from './lib/pause-action'
+import { performPauseToggle, subscribeSleepTimerUnfreeze } from './lib/pause-action'
 import { getSleepTimer, stopAllPlayback } from './lib/sleep-timer'
 import { closeAnnouncement } from './lib/idle-close'
 import {
@@ -109,6 +109,8 @@ export default function App() {
   onMount(() => {
     const manager = new SpeechManager()
     const unsubscribePaused = manager.subscribePaused(setSpeechPaused)
+    // 割り込みの読み上げなどで一時停止状態が捨てられたら、おやすみタイマーの凍結も解く (#104 レビュー M-1)
+    const unsubscribeSleepUnfreeze = subscribeSleepTimerUnfreeze(manager)
     // おやすみタイマー(#104 段階 2b): 状態は画面の外(App)で持ち、画面を移っても数え続ける。
     // 時間が来たら、登録されている再生を全部止め、読み上げも止めてから「おやすみなさい」と言う
     getSleepTimer().onExpire = () => {
@@ -183,6 +185,7 @@ export default function App() {
 
     onCleanup(() => {
       unsubscribePaused()
+      unsubscribeSleepUnfreeze()
       manager.stop()
     })
   })

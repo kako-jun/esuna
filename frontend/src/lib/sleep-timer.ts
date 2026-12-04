@@ -121,7 +121,9 @@ export class SleepTimer {
    * 再生の一時停止・再開との連動(grid-layout.md「8 の意味」のおやすみタイマーの行)。
    * 再生が止まっている間はカウントも止め、再開すると残り時間から数え直す(要確認のまま実装)。
    * 呼び出しは 8 番・再生側のマスの共通部品(lib/pause-action.ts と各再生画面)と、
-   * 画面遷移で一時停止の状態が捨てられるとき(App の navigateTo)だけが行う
+   * 画面遷移で一時停止の状態が捨てられるとき(App の navigateTo)だけが行う。
+   * 凍結の解除側はもう 1 本ある: 読み上げの一時停止状態が割り込みなどで捨てられたときは、
+   * SpeechManager の購読経由でも解く(lib/pause-action.ts の subscribeSleepTimerUnfreeze。レビュー M-1)
    */
   setPaused(paused: boolean) {
     if (this.minutes === 0) return

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 // 8 番「一時停止 / 再開」の共通部品 (#104 段階 2a) の単体テスト。SpeechManager は stub。
-const { performPauseToggle, createPauseResumeAction } = await import('../src/lib/pause-action.ts');
+const { performPauseToggle, createPauseResumeAction, subscribeSleepTimerUnfreeze } = await import('../src/lib/pause-action.ts');
 const { getSleepTimer } = await import('../src/lib/sleep-timer.ts');
 
 function stubSpeech({ speaking = false, paused = false, pauseResult, resumeResult } = {}) {
@@ -302,6 +302,77 @@ describe('おやすみタイマーとの連動 (PA-S)', () => {
       performPauseToggle(speech, false, {});
       assert.equal(speech.calls.pause, 1);
       assert.equal(sleep.isPaused(), true, '読み上げを止めたらカウントも止める');
+    } finally { resetSleep(); }
+  });
+});
+
+describe('subscribeSleepTimerUnfreeze (PA-U / レビュー M-1)', () => {
+  const sleep = getSleepTimer();
+  function resetSleep() {
+    sleep.setPaused(false);
+    while (sleep.getMinutes() !== 0) sleep.cycle();
+    sleep.setPaused(false);
+    assert.equal(sleep.isPaused(), false);
+  }
+  function setupFrozen() {
+    resetSleep();
+    sleep.cycle(); // 15分
+    sleep.setPaused(true);
+    assert.equal(sleep.isPaused(), true);
+  }
+  // SpeechManager の契約をまねる stub: 一時停止状態が変わったときだけ購読者へ通知し、
+  // 割り込み speak は一時停止状態を捨てる (clearPauseState → setPaused(false))
+  function notifySpeech() {
+    const listeners = new Set();
+    const s = {
+      pausedFlag: false,
+      spoken: [],
+      subscribePaused(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+      isPaused: () => s.pausedFlag,
+      setPaused(v) {
+        if (s.pausedFlag === v) return;
+        s.pausedFlag = v;
+        for (const fn of listeners) fn(v);
+      },
+      speak(text) { s.spoken.push(text); s.setPaused(false); },
+    };
+    return s;
+  }
+
+  test('PA-U1: 一時停止中に割り込み speak で状態が捨てられたら、凍結が解ける', () => {
+    setupFrozen();
+    try {
+      const speech = notifySpeech();
+      const off = subscribeSleepTimerUnfreeze(speech, sleep);
+      speech.setPaused(true);
+      assert.equal(sleep.isPaused(), true, '一時停止の通知 (true) では凍結は解けない・変わらない');
+      speech.speak('割り込みの案内です');
+      assert.equal(speech.pausedFlag, false);
+      assert.equal(sleep.isPaused(), false, '一時停止状態が捨てられたらカウントも再開する');
+      off();
+    } finally { resetSleep(); }
+  });
+
+  test('PA-U2: 一時停止の通知 (true) だけでは凍結は解けない', () => {
+    setupFrozen();
+    try {
+      const speech = notifySpeech();
+      const off = subscribeSleepTimerUnfreeze(speech, sleep);
+      speech.setPaused(true);
+      assert.equal(sleep.isPaused(), true);
+      off();
+    } finally { resetSleep(); }
+  });
+
+  test('PA-U3: 解除後は通知が来ても凍結は解けない', () => {
+    setupFrozen();
+    try {
+      const speech = notifySpeech();
+      const off = subscribeSleepTimerUnfreeze(speech, sleep);
+      off();
+      speech.setPaused(true);
+      speech.speak('割り込みの案内です');
+      assert.equal(sleep.isPaused(), true, '配線を解除したら連動しない');
     } finally { resetSleep(); }
   });
 });
