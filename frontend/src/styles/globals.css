@@ -561,7 +561,12 @@ body {
   background: var(--ff-selected-bg);
 }
 
+/* 見出しの箱はリンク見出し(.app-links a)とそろえる(48px・縦中央)。
+   そろえないと見出し→値の距離が見出し→説明文より詰まって見える(#128) */
 .app-about-facts dt {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
   font-weight: 700;
 }
 
@@ -570,17 +575,18 @@ body {
   margin-inline-start: 1.5rem;
 }
 
-/* 見出しより一段インデントした説明文。12px 未満にしない。
-   利用回数・バージョンの値も「見出し+短い説明」なので、同じ色(--ff-text-dim)にする */
+/* 見出しより一段インデントした本文。説明文も、利用回数・バージョンの値も
+   「見出し+本文」なので、色・文字サイズを同じにする(12px 未満にしない)。
+   #121 では色だけを共通化したため、値だけ文字サイズが大きいまま残った(#128) */
 .app-desc,
 .app-usage-count,
 .app-version {
   color: var(--ff-text-dim);
+  font-size: max(12px, 0.875rem);
 }
 
 .app-desc {
   margin-inline-start: 1.5rem;
-  font-size: max(12px, 0.875rem);
   word-break: normal;
   word-break: auto-phrase;
   line-break: strict;

@@ -6,7 +6,7 @@
 // - settings-and-help: メインから設定へ入って戻れる / 保存/補助 からヘルプへ入って戻れる
 // - caregiver-tabs: 設定→介助者メニュー→確認画面→開く。タブは6つ(使用準備/音声/おまかせ/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
-// - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ色(computed style。ライト・ダーク・auto・320px/特大)。見出しとは別色
+// - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ見た目(色・文字サイズ・太さ・行の高さ)と見出し→本文の距離(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
 // - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
@@ -212,7 +212,9 @@ async function checkCaregiverTabs(chromium) {
   })
 }
 
-/** このアプリタブの利用回数・バージョンの値は、リンク項目の説明文(.app-desc)と同じ色(実ブラウザの computed style) */
+/** このアプリタブの利用回数・バージョンの値は、リンク項目の説明文(.app-desc)と同じ見た目
+ * (色・文字サイズ・太さ・行の高さ)と、同じ見出し→本文の距離(実ブラウザの computed style と bounding box)。
+ * #121 は色だけ、#128 で残りもそろえた。E2E_VERBOSE=1 で計測値がそのまま出る */
 async function checkAboutFactsColor(chromium) {
   const cases = [
     { theme: 'light', scheme: 'dark', width: 1024, fontSize: '16px', dim: 'rgb(40, 53, 94)' },
@@ -238,26 +240,46 @@ async function checkAboutFactsColor(chromium) {
         await openCaregiverMenu(page)
         await page.getByRole('tab', { name: 'このアプリ' }).click()
         const m = await page.evaluate(() => {
-          const color = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).color)
-          const size = (sel) => [...document.querySelectorAll(sel)].map((e) => getComputedStyle(e).fontSize)
+          const style = (sel) =>
+            [...document.querySelectorAll(sel)].map((e) => {
+              const cs = getComputedStyle(e)
+              return { color: cs.color, fontSize: cs.fontSize, fontWeight: cs.fontWeight, lineHeight: cs.lineHeight }
+            })
+          // 見出し→本文の距離: 見出しの箱の高さと、見出しの下端から本文の上端までの間隔
+          const pair = (head, body) => {
+            const h = head.getBoundingClientRect()
+            const b = body.getBoundingClientRect()
+            return { headHeight: h.height, gap: b.top - h.bottom, bodyLeft: b.left, headLeft: h.left }
+          }
           return {
-            desc: color('.app-desc'),
-            usage: color('.app-usage-count'),
-            version: color('.app-version'),
-            head: color('.app-about-facts dt'),
-            // 文字サイズは検査しない(値は説明文より大きい 16px のまま据え置き。#120)。確認用に出力するだけ
-            descSize: size('.app-desc'),
-            valueSize: size('.app-usage-count, .app-version'),
+            desc: style('.app-desc'),
+            usage: style('.app-usage-count'),
+            version: style('.app-version'),
+            head: style('.app-about-facts dt'),
+            linkPairs: [...document.querySelectorAll('.app-links > li')].map((li) => pair(li.querySelector('a'), li.querySelector('.app-desc'))),
+            factPairs: [...document.querySelectorAll('.app-about-facts > div')].map((div) => pair(div.querySelector('dt'), div.querySelector('dd'))),
           }
         })
         if (m.desc.length !== 3 || m.usage.length !== 1 || m.version.length !== 1) {
           fails.push(`${tag}: 要素の数が違う: ${JSON.stringify(m)}`)
           return
         }
-        if (!m.desc.every((x) => x === c.dim)) fails.push(`${tag}: 説明文の色が想定(${c.dim})と違う: ${m.desc}`)
-        if (m.usage[0] !== m.desc[0]) fails.push(`${tag}: 利用回数の値の色(${m.usage[0]})が説明文(${m.desc[0]})と違う`)
-        if (m.version[0] !== m.desc[0]) fails.push(`${tag}: バージョンの値の色(${m.version[0]})が説明文(${m.desc[0]})と違う`)
-        if (m.head.some((x) => x === m.desc[0])) fails.push(`${tag}: 見出しの色が説明文と同じになっている`)
+        if (!m.desc.every((x) => x.color === c.dim)) fails.push(`${tag}: 説明文の色が想定(${c.dim})と違う: ${m.desc.map((d) => d.color)}`)
+        for (const [name, v] of [['利用回数', m.usage[0]], ['バージョン', m.version[0]]]) {
+          for (const prop of ['color', 'fontSize', 'fontWeight', 'lineHeight']) {
+            if (v[prop] !== m.desc[0][prop]) fails.push(`${tag}: ${name}の値の${prop}(${v[prop]})が説明文(${m.desc[0][prop]})と違う`)
+          }
+        }
+        if (m.head.some((x) => x.color === m.desc[0].color)) fails.push(`${tag}: 見出しの色が説明文と同じになっている`)
+        // 見出し→本文の距離(見出しの箱の高さ・下端からの間隔・インデント)がリンク項目と事実項目で同じ
+        for (const fp of m.factPairs) {
+          const lp = m.linkPairs[0]
+          if (Math.abs(fp.headHeight - lp.headHeight) > 1) fails.push(`${tag}: 見出しの箱の高さが違う(値 ${fp.headHeight}px / リンク ${lp.headHeight}px)`)
+          if (Math.abs(fp.gap - lp.gap) > 1) fails.push(`${tag}: 見出し→本文の間隔が違う(値 ${fp.gap}px / リンク ${lp.gap}px)`)
+          if (Math.abs(fp.bodyLeft - fp.headLeft - (lp.bodyLeft - lp.headLeft)) > 1) {
+            fails.push(`${tag}: 本文のインデントが違う(値 ${fp.bodyLeft - fp.headLeft}px / リンク ${lp.bodyLeft - lp.headLeft}px)`)
+          }
+        }
         if (process.env.E2E_VERBOSE) console.log(tag, JSON.stringify(m))
       })),
     )
