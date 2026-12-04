@@ -3,10 +3,14 @@ import { describe, test } from 'node:test';
 import fs from 'node:fs';
 
 const {
+  HATENA_COMMENTS_LOADING_NOTICE,
   hatenaCommentInfo,
+  hatenaCommentInfoSpeech,
   hatenaCommentInitQueue,
+  hatenaCommentReadQueue,
   hatenaCommentStartQueue,
   hatenaCommentTexts,
+  hatenaCommentsBelongToEntry,
   hatenaEntryInfo,
   hatenaEntryStartQueue,
   hatenaEntryTexts,
@@ -86,9 +90,51 @@ describe('はてなコメント (#131)', () => {
 
   test('コンポーネントでは名前と本文を固定時間で分けず、5 番は案内になっている', () => {
     assert.ok(commentSource.includes('props.speech.speakQueue(hatenaCommentStartQueue(comments))'), '自動開始のキューが無い');
-    assert.ok(commentSource.includes('props.speech.speakQueue(hatenaCommentTexts(currentComment))'), '名前と本文が 1 本の鎖でない');
+    assert.ok(commentSource.includes('hatenaCommentReadQueue('), '4 番が名前と本文の 1 本の鎖を使っていない');
     assert.ok(!commentSource.includes('}, 1000)'), '固定 1 秒タイマーが残っている');
     assert.ok(commentSource.includes('action: speakCommentInfo'), '5 番がコメントの案内でない');
     assert.ok(commentSource.includes("spokenLabel: 'コメントの案内'"), '5 番の読み上げ名が無い');
+  });
+
+  test('出典確認: URL が一致するときだけ今のエントリーのものとみなす', () => {
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', 'https://example.com/a/comments'), true);
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', 'https://example.com/b/comments'), false);
+    assert.equal(hatenaCommentsBelongToEntry(null, 'https://example.com/a/comments'), false);
+    assert.equal(hatenaCommentsBelongToEntry('https://example.com/a/comments', undefined), false);
+  });
+
+  test('読む (4 番): 出典が合えば名前と本文、合わなければ取得中の案内だけで前の本文は読まない', () => {
+    assert.deepEqual(
+      hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/a/comments'),
+      ['user1さん', comment.text],
+    );
+    const stale = hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.deepEqual(stale, [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.ok(!stale.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
+    assert.ok(!stale.join('').includes(comment.user_name), '前のエントリーの名前が混入している');
+    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(hatenaCommentReadQueue(null, 'https://example.com/a/comments', 'https://example.com/a/comments'), []);
+  });
+
+  test('案内 (5 番): 出典が合えば案内、合わなければ取得中の案内だけで前の名前・書き出しは読まない', () => {
+    assert.equal(
+      hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/a/comments'),
+      hatenaCommentInfo(comment, 2, 7),
+    );
+    const stale = hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/b/comments');
+    assert.equal(stale, HATENA_COMMENTS_LOADING_NOTICE);
+    assert.ok(!stale.includes(comment.user_name), '前のエントリーの名前が混入している');
+    assert.ok(!stale.includes('これはコメントの本文です'), '前のエントリーの書き出しが混入している');
+    assert.equal(hatenaCommentInfoSpeech(null, 0, 0, 'https://example.com/a/comments', 'https://example.com/a/comments'), null);
+  });
+
+  test('コンポーネントの手動パス (4 番・5 番・自動送り) は出典ガードを通る', () => {
+    assert.ok(commentSource.includes('hatenaCommentInfoSpeech('), '5 番が出典ガード付きの案内を使っていない');
+    // 自動送り (onNext) と前後移動は speakComment 経由なので、同じガードで守られる
+    assert.ok(commentSource.includes('setTimeout(speakComment, 100)'), '移動後の読み上げが speakComment 経由でない');
+    assert.ok(
+      (commentSource.match(/store\.state\.hatenaCommentsSourceUrl/g) ?? []).length >= 3,
+      'onInit・4 番・5 番のすべてが出典 URL を渡していない',
+    );
   });
 });

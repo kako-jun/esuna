@@ -6,10 +6,10 @@ import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import { previewText } from '../lib/service-copy'
 import {
-  hatenaCommentInfo,
+  hatenaCommentInfoSpeech,
   hatenaCommentInitQueue,
+  hatenaCommentReadQueue,
   hatenaCommentStartQueue,
-  hatenaCommentTexts,
 } from '../lib/hatena-reader'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
@@ -65,19 +65,31 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   }
 
   const speakComment = () => {
-    const currentComment = store.getCurrentComment()
-    if (!currentComment) return
-    // 名前と本文を 1 本の鎖にする。固定時間で割り込むと名前の末尾が切れるため (#131)
-    props.speech.speakQueue(hatenaCommentTexts(currentComment))
+    // 名前と本文を 1 本の鎖にする。固定時間で割り込むと名前の末尾が切れるため (#131)。
+    // ただしキャッシュが出典確認を通らない間（エントリー切替直後の取得中）は、
+    // 前のエントリーのコメントを読まず取得中の案内だけを読む (onInit と同じ規律)
+    const entry = store.getCurrentEntry()
+    props.speech.speakQueue(
+      hatenaCommentReadQueue(
+        store.getCurrentComment(),
+        store.state.hatenaCommentsSourceUrl,
+        entry?.comments_url,
+      ),
+    )
   }
 
-  // 5 番「コメントの案内」。本文は読まず、何番目かと名前と書き出しだけを伝える (#131)
+  // 5 番「コメントの案内」。本文は読まず、何番目かと名前と書き出しだけを伝える (#131)。
+  // 4 番と同じく、出典確認を通らない間は前のエントリーの案内を読まない
   const speakCommentInfo = () => {
-    const currentComment = store.getCurrentComment()
-    if (!currentComment) return
-    props.speech.speak(
-      hatenaCommentInfo(currentComment, store.state.currentCommentIndex, store.state.hatenaComments.length),
+    const entry = store.getCurrentEntry()
+    const text = hatenaCommentInfoSpeech(
+      store.getCurrentComment(),
+      store.state.currentCommentIndex,
+      store.state.hatenaComments.length,
+      store.state.hatenaCommentsSourceUrl,
+      entry?.comments_url,
     )
+    if (text) props.speech.speak(text)
   }
 
   useAutoNavigation({

@@ -60,6 +60,58 @@ export function hatenaCommentStartQueue(comments: HatenaCommentLike[]): string[]
   return [`${comments.length}件のコメントを読み込みました`, ...hatenaCommentTexts(comments[0])]
 }
 
+/** コメントが今のエントリーのものでない（取得中）ときに読む安全な案内 */
+export const HATENA_COMMENTS_LOADING_NOTICE = 'コメントを取得中です'
+
+/**
+ * キャッシュされたコメントが、今開いているエントリーのものかどうか。
+ * エントリーを切り替えた直後の取得中は、前のエントリーのキャッシュが残っているため、
+ * 本文・案内を読む前に必ずこの出典確認を通す（onInit の自動開始と同じ規律）
+ */
+export function hatenaCommentsBelongToEntry(
+  sourceUrl: string | null,
+  entryCommentsUrl: string | null | undefined,
+): boolean {
+  return !!entryCommentsUrl && sourceUrl === entryCommentsUrl
+}
+
+/**
+ * コメントを読む（4 番・前後移動・自動送り）ためのキューを、出典を確認して組み立てる。
+ * キャッシュが今のエントリーのものでないときは、前のエントリーのコメントを読まず、
+ * 取得中の案内だけを返す。出典が合っていてコメントが無いときは空（何も読まない）
+ */
+export function hatenaCommentReadQueue(
+  comment: HatenaCommentLike | null,
+  sourceUrl: string | null,
+  entryCommentsUrl: string | null | undefined,
+): string[] {
+  if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) {
+    return [HATENA_COMMENTS_LOADING_NOTICE]
+  }
+  if (!comment) return []
+  return hatenaCommentTexts(comment)
+}
+
+/**
+ * コメントの案内（5 番）の文面を、出典を確認して組み立てる。
+ * キャッシュが今のエントリーのものでないときは、前のエントリーのコメントの
+ * 名前や書き出しを読まず、取得中の案内だけを返す。出典が合っていてコメントが
+ * 無いときは null（何も読まない）
+ */
+export function hatenaCommentInfoSpeech(
+  comment: HatenaCommentLike | null,
+  index: number,
+  total: number,
+  sourceUrl: string | null,
+  entryCommentsUrl: string | null | undefined,
+): string | null {
+  if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) {
+    return HATENA_COMMENTS_LOADING_NOTICE
+  }
+  if (!comment) return null
+  return hatenaCommentInfo(comment, index, total)
+}
+
 /**
  * コメント一覧へ入り直したとき（onInit）の自動開始のキュー。
  * キャッシュされたコメントが、今開いているエントリーのものでないときは、
@@ -73,7 +125,7 @@ export function hatenaCommentInitQueue(
   entryCommentsUrl: string | null | undefined,
 ): string[] {
   const pageName = 'はてなブックマーク コメント一覧'
-  if (!entryCommentsUrl || sourceUrl !== entryCommentsUrl) return [pageName]
+  if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) return [pageName]
   if (comments.length > 0 && currentComment) {
     return [pageName, `${comments.length}件のコメントがあります`, ...hatenaCommentTexts(currentComment)]
   }
