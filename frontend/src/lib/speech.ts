@@ -133,6 +133,10 @@ export class SpeechManager {
     if (!chain || this.queueSessionId !== chain.session) return
     if (index >= chain.sentences.length) {
       this.standardChain = null
+      // 一時停止が効かない機種 (browserPauseFailed) では、一時停止の印が付いたまま
+      // 再生が最後まで進むことがある。そのままでは 8 番が「再開」のままになるので、
+      // 鎖が自然に終わったら一時停止の状態も捨てる (#104 レビュー N-4)
+      if (this.browserPauseFailed) this.clearPauseState()
       return
     }
     chain.index = index
@@ -141,6 +145,13 @@ export class SpeechManager {
     utterance.onend = () => {
       if (this.standardChain !== chain || this.queueSessionId !== chain.session) return // stale chain after cancel()
       // 同じ鎖のまま読み直された(予備の再開など)場合、旧い utterance の onend は最新でないので進めない
+      if (chain.utteranceSeq !== seq) return
+      this.speakStandardChainFrom(index + 1)
+    }
+    utterance.onerror = (event) => {
+      console.error('Speech synthesis error:', event.error)
+      // 1 文のエラーで残りの文まで捨てない。onend と同じ世代ガードで次へ進める (#104 レビュー S-4)
+      if (this.standardChain !== chain || this.queueSessionId !== chain.session) return
       if (chain.utteranceSeq !== seq) return
       this.speakStandardChainFrom(index + 1)
     }

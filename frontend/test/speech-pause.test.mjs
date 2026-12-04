@@ -42,7 +42,8 @@ function makeEnv({ builtinState = { kind: 'off' }, pauseMode = 'effective' } = {
     setHandlers(h) { this.handlers = h; },
     play(texts, o, interrupt) { this.played.push({ texts, o, interrupt }); this.active = true; },
     stop() { this.stopCalls++; this.active = false; this.pausedFlag = false; },
-    pause() { this.pauseCalls++; this.pausedFlag = true; },
+    // 実物 (voice/player.ts) の pause() は、再生中でないときは何もしない。その形に合わせる
+    pause() { if (!this.active) return; this.pauseCalls++; this.pausedFlag = true; },
     resume() { this.resumeCalls++; this.pausedFlag = false; },
     isActive: () => player.active,
     isPaused: () => player.pausedFlag,
@@ -270,6 +271,49 @@ describe('SpeechManager stop / toggle / subscribe / 割り込み', () => {
     assert.equal(env.manager.isPaused(), false);
     assert.deepEqual(env.pausedEvents, [true, false]);
     assert.equal(env.utterances.at(-1).text, '別の文です。');
+  });
+});
+
+describe('SpeechManager 鎖のエラーと自然終了 (S-4 / N-4)', () => {
+  test('SP-21: 鎖の途中で utterance がエラーになっても次の文を読む', () => {
+    const env = makeEnv();
+    const first = startChain(env);
+    assert.equal(first.text, '一。');
+    first.onerror?.({ error: 'synthesis-failed' });
+    assert.equal(env.utterances.at(-1).text, '二。', 'エラーで鎖が止まらず次の文へ進む');
+    // 旧い utterance の遅れてきた onerror は二重に進めない (onend と同じ世代ガード)
+    const n = env.utterances.length;
+    first.onerror?.({ error: 'synthesis-failed' });
+    assert.equal(env.utterances.length, n);
+  });
+
+  test('SP-22: 最後の文のエラーで鎖がきれいに終わる', () => {
+    const env = makeEnv();
+    startChain(env);
+    endCurrent(env);
+    endCurrent(env); // 三。 (最後) を読んでいる
+    const last = env.utterances.at(-1);
+    assert.equal(last.text, '三。');
+    const n = env.utterances.length;
+    last.onerror?.({ error: 'synthesis-failed' });
+    assert.equal(env.utterances.length, n, '余分な文は読まない');
+    // 鎖が終わっているので、新しい読み上げは新しい鎖として始まる
+    env.manager.speakQueue(['新しい文です。']);
+    assert.equal(env.utterances.at(-1).text, '新しい文です。');
+  });
+
+  test('SP-23: 一時停止が効かない機種で再生が最後まで進んだら、一時停止の印が消える', () => {
+    const env = makeEnv();
+    startChain(env);
+    env.synth.pause = function () { this.pauseCalls++; /* 止まらず paused にもならない */ };
+    assert.equal(env.manager.pause(), true);
+    assert.equal(env.manager.isPaused(), true);
+    // 止まらないまま最後まで読み切る
+    endCurrent(env);
+    endCurrent(env);
+    endCurrent(env);
+    assert.equal(env.manager.isPaused(), false, '再開するものが無いのに「再開」表示のままにしない');
+    assert.deepEqual(env.pausedEvents, [true, false]);
   });
 });
 
