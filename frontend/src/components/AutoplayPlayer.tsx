@@ -62,6 +62,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   let deferredDelivery: (() => void) | null = null; // 取得が終わったときに一時停止していたら、届けずに保持して再開時に届ける
   let itemsStartedThisRound = 0; // この周で再生が始まった件数。エンドレスで 0 件の周を繰り返さないため（Q-1）
   let endedWhilePaused = false; // 一時停止中に Podcast の音声が終わった印。再開したときに「終わったもの」として次へ進む
+  let audioStartInterruptedByPause = false; // 開始処理の途中で一時停止され play() が中断された印。再開時に再生が始まったら開始件数に数える
   let continueSpeechItem: (() => boolean) | null = null; // 読み上げアイテムの続き（小説の次の区切りなど）。続きがあれば true
 
   const releaseAudio = () => {
@@ -86,12 +87,23 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     pendingAudioStart = null;
     audioStartToken++;
     audioStarting = false;
+    audioStartInterruptedByPause = false;
     deferredDelivery = null;
     continueSpeechItem = null;
     endedWhilePaused = false;
     audioFailed = false;
     props.speech.stop();
   };
+
+  // play() の拒否が、利用者自身の一時停止による中断かどうか。
+  // 開始処理の途中で一時停止すると pauseExtra の pause() で play() が AbortError で
+  // 拒否される。これは自動再生制限などの失敗ではないので、失敗の案内も失敗の印も出さない。
+  // 音声要素は audioRef に残してあり、再開時は resumeExtra が同じ要素を play() し直す
+  // （pendingAudioStart は消費済みだが、再開の再生はそちらではなく audioRef 経由で行う）。
+  // 一時停止の印は、拒否が届く前に再開されていた場合に備えて AbortError でも判定する
+  const isPauseCausedPlayAbort = (err: unknown) =>
+    pauseResume.isPaused() ||
+    (typeof err === 'object' && err !== null && (err as { name?: unknown }).name === 'AbortError');
 
   // 取得が終わったアイテムの届け方。一時停止中に取得が終わったら、その場では喋らず
   // （案内も出さず）保持し、再開したときに届ける。終わった音声を再開時に進める
@@ -199,8 +211,14 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         audioActive = true;
         itemsStartedThisRound++;
       } catch (err) {
-        console.error('Autoplay podcast play error:', err);
         if (gen !== startGeneration) return;
+        // 一時停止による中断は失敗ではない。案内も失敗の印も出さず、再開時に
+        // resumeExtra が audioRef を再生し直すのを待つ（開始件数はそのときに数える）
+        if (isPauseCausedPlayAbort(err)) {
+          audioStartInterruptedByPause = true;
+          return;
+        }
+        console.error('Autoplay podcast play error:', err);
         audioFailed = true;
         props.speech.speak(
           '音声の再生に失敗しました。ブラウザの自動再生制限の可能性があります。次のコンテンツへ進みます',
@@ -251,6 +269,12 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         audioActive = true;
         itemsStartedThisRound++;
       } catch (err) {
+        if (gen !== startGeneration) return;
+        // 一時停止による中断は失敗ではない（Podcast 側と同じ扱い）
+        if (isPauseCausedPlayAbort(err)) {
+          audioStartInterruptedByPause = true;
+          return;
+        }
         console.error('Autoplay radio play error:', err);
         fail();
       }
@@ -539,6 +563,11 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         try {
           await audioRef.play();
           audioActive = true;
+          // 開始処理が一時停止で中断されていた場合、開始はここで初めて成立するので数える
+          if (audioStartInterruptedByPause) {
+            audioStartInterruptedByPause = false;
+            itemsStartedThisRound++;
+          }
         } catch {
           props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
           return false;
@@ -560,6 +589,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     pendingAudioStart = null;
     audioStartToken++;
     audioStarting = false;
+    audioStartInterruptedByPause = false;
     deferredDelivery = null;
     continueSpeechItem = null;
     loadingItem = false;
