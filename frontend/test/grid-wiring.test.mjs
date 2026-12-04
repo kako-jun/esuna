@@ -292,6 +292,9 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(center.includes('action: playAudio'), '中央セルの実行が再生 / 一時停止でない');
     assert.ok(center.includes('再生中') && center.includes('一時停止中'), '中央のラベルに再生状態が無い');
     assert.ok(!src.includes('もう一度6番'), '再生失敗の案内に 6 番が残っている');
+    // 要約→全文は lib の状態機械で持ち、前/次の移動で reset する (レビュー S-3)
+    assert.ok(src.includes('createEpisodeInfoReadState'), 'PodcastPlayer: 要約→全文の状態機械を使っていない');
+    assert.ok(src.includes('infoReadState.reset()'), 'PodcastPlayer: 回の移動で要約→全文の状態を戻していない');
   });
 
   test('GW-7b: ラジオ再生は 5=再生 / 一時停止 (中央)、6=空き。失敗の案内は 5 番', () => {
@@ -312,6 +315,7 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(texts[5].includes('再取得') && texts[5].includes('loadPosts()'), `6 番が投稿を再取得でない: ${texts[5]}`);
     const src = byName('components/SNSPostReader.tsx').source;
     assert.ok(!src.includes('に切り替えました') && !src.includes('setPlatform'), 'SNS 切替の特例が残っている');
+    assert.ok(!src.includes("'Bluesky'") && !src.includes('createSignal<'), 'SNS: Mastodon 固定なのに届かない Bluesky の分岐が残っている (レビュー N-1)');
     assert.ok(src.includes('6番でもう一度試せます'), '取得失敗の案内が 6 番になっていない');
   });
 
@@ -333,22 +337,49 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
   });
 
   test('GW-7f: RSS フィード一覧・ラジオ局一覧の 6 番はお気に入りの追加 / 解除', () => {
+    // 6 番のマスそのもの (AST で数えた index 5) が toggleFavorite を呼ぶことを固定する。
+    // ファイル全体のどこかにある、では位置の固定にならない (#104 段階 3 レビュー N-2)
     const rss = actionsTexts('components/RSSFeedList.tsx');
-    assert.ok(rss[5].includes('toggleFavorite') || byName('components/RSSFeedList.tsx').source.includes("type: 'rss-feed'"), 'RSS の 6 番にお気に入りが無い');
-    assert.ok(rss[5].includes('お気に|入りに') || rss[5].includes('お気に|入りから'), `RSS の 6 番のラベルがお気に入りでない: ${rss[5]}`);
+    assert.ok(rss[5].includes('toggleFavorite'), `RSS の 6 番がお気に入りの追加 / 解除でない: ${rss[5]}`);
+    assert.ok(rss[5].includes("type: 'rss-feed'"), `RSS の 6 番のお気に入りの種類が rss-feed でない: ${rss[5]}`);
+    assert.ok(rss[5].includes('お気に|入りに') && rss[5].includes('お気に|入りから'), `RSS の 6 番のラベルが追加 / 解除の両向きでない: ${rss[5]}`);
     const radio = actionsTexts('components/RadioStationList.tsx');
-    assert.ok(radio[5].includes('お気に|入りに') || radio[5].includes('お気に|入りから'), `ラジオの 6 番のラベルがお気に入りでない: ${radio[5]}`);
-    assert.ok(byName('components/RadioStationList.tsx').source.includes("type: 'radio'"), 'ラジオのお気に入りの種類が無い');
+    assert.ok(radio[5].includes('toggleFavorite'), `ラジオの 6 番がお気に入りの追加 / 解除でない: ${radio[5]}`);
+    assert.ok(radio[5].includes("type: 'radio'"), `ラジオの 6 番のお気に入りの種類が radio でない: ${radio[5]}`);
+    assert.ok(radio[5].includes('お気に|入りに') && radio[5].includes('お気に|入りから'), `ラジオの 6 番のラベルが追加 / 解除の両向きでない: ${radio[5]}`);
     // お気に入りから開く側: ラジオは再生画面へ、RSS は選択中フィードを復元して記事画面へ
     const app = byName('App.tsx').source;
     assert.ok(app.includes("case 'radio':"), 'App: お気に入りからラジオを開く分岐が無い');
     assert.ok(app.includes("sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))"), 'App: お気に入りから RSS を開くときにフィードを復元していない');
+    // RSS は URL が無いお気に入りでは記事画面へ進まず、フィード一覧へ落とす (レビュー S-4)
+    const rssCase = app.slice(app.indexOf("case 'rss-feed':"), app.indexOf("case 'radio':"));
+    assert.ok(rssCase.includes('favorite.data?.url'), 'App: RSS お気に入りで URL の有無を見ていない');
+    assert.ok(rssCase.includes("navigateTo('rss-articles')"), 'App: RSS お気に入りから記事画面へ進む分岐が無い');
+    assert.ok(rssCase.includes("navigateTo('rss-feeds')"), 'App: RSS お気に入りの URL が無いときの受け先がフィード一覧でない');
     const backup = fs.readFileSync(new URL('../src/lib/data-backup.ts', import.meta.url), 'utf8');
     assert.ok(backup.includes("'radio'"), 'data-backup: お気に入りの種類に radio が無い');
   });
 
   test('GW-7g: おまかせは段階 3 でも 5=一時停止 / 再生、6=空き (変更なし)', () => {
+    // おまかせには 9 マスの配列が 2 つある (プレイリストが空のときの予備画面と通常画面)。
+    // 通常画面 (2 番が「前のコンテンツ」) の index 4 / 5 を固定する。
+    // ラベル文字列がファイルのどこかにある、では位置の固定にならない (#104 段階 3 レビュー N-2)
     const src = byName('components/AutoplayPlayer.tsx').source;
-    assert.ok(src.includes("label: finished() ? '再生' : isPlaying() ? '一時停止' : '再生'"), 'おまかせの 5 番が一時停止 / 再生でない');
+    const sf = ts.createSourceFile('AutoplayPlayer.tsx', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    const arrays = [];
+    const visit = (node) => {
+      if (ts.isArrayLiteralExpression(node)) {
+        const texts = node.elements.map((e) => e.getText(sf));
+        if (texts.length === 9 && texts.includes('sleepTimer.action()')) arrays.push(texts);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    assert.equal(arrays.length, 2, `おまかせの 9 マスの配列は 2 つのはず (${arrays.length})`);
+    const main = arrays.find((texts) => texts[1].includes('前のコンテンツ'));
+    assert.ok(main, 'おまかせの通常画面の配列が無い');
+    assert.ok(main[4].includes("label: finished() ? '再生' : isPlaying() ? '一時停止' : '再生'"), `おまかせの 5 番が一時停止 / 再生でない: ${main[4]}`);
+    assert.ok(main[4].includes('pauseResume.toggle()'), `おまかせの 5 番が 8 番と一時停止の状態を共有していない: ${main[4]}`);
+    assert.ok(isEmptyCell(main[5]), `おまかせの 6 番が空きでない: ${main[5]}`);
   });
 });
