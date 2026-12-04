@@ -18,7 +18,6 @@ import VoiceMemoRecorder from './components/VoiceMemoRecorder'
 import TimerManager from './components/TimerManager'
 import RadioStationList from './components/RadioStationList'
 import RadioPlayer from './components/RadioPlayer'
-import AutoplaySettings from './components/AutoplaySettings'
 import AutoplayPlayer from './components/AutoplayPlayer'
 import CaregiverMenu from './components/CaregiverMenu'
 import { SpeechManager } from './lib/speech'
@@ -29,7 +28,6 @@ import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weath
 import type { Favorite } from './lib/favorites'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
-import type { AutoplayItem } from './lib/autoplay'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
 import { createGuideAction, wrappedLabel } from './lib/grid-guide'
 import { performPauseToggle, subscribeSleepTimerUnfreeze } from './lib/pause-action'
@@ -80,7 +78,6 @@ type Page =
   | 'timer'
   | 'radio-stations'
   | 'radio-player'
-  | 'autoplay-settings'
   | 'autoplay-player'
 
 export default function App() {
@@ -302,10 +299,12 @@ export default function App() {
         },
       },
       {
+        // おまかせの設定（サービス・時間・エンドレス）は介助者メニューへ移した（#111）。
+        // 本人の画面では設定なしで直接始める
         label: 'おまかせ',
         action: () => {
-          navigateTo('autoplay-settings')
-          speechManager()?.speak('おまかせモード設定に移動しました')
+          navigateTo('autoplay-player')
+          speechManager()?.speak('おまかせを開始します')
         },
       },
       {
@@ -969,48 +968,13 @@ export default function App() {
             </main>
           </Show>
         </Match>
-        <Match when={currentPage() === 'autoplay-settings'}>
-          <main>
-            <AutoplaySettings
-              speech={speechManager()!}
-              onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak('保存と補助のメニューに戻りました')
-              }}
-              onStartAutoplay={() => {
-                navigateTo('autoplay-player')
-              }}
-            />
-          </main>
-        </Match>
         <Match when={currentPage() === 'autoplay-player'}>
           <main>
             <AutoplayPlayer
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('autoplay-settings')
-                speechManager()!.speak('おまかせ設定に戻りました')
-              }}
-              onNavigateToContent={(item: AutoplayItem) => {
-                switch (item.type) {
-                  case 'novel':
-                    navigateTo('novel-list')
-                    break
-                  case 'podcast':
-                    navigateTo('podcast-list')
-                    break
-                  case 'radio':
-                    setSelectedRadioStation(item.data)
-                    navigateTo('radio-player')
-                    break
-                  case 'rss-news':
-                    navigateTo('rss-feeds')
-                    break
-                  case 'hatena':
-                    navigateTo('news')
-                    store.setContentType('hatena-hot')
-                    break
-                }
+                navigateTo('tools')
+                speechManager()!.speak('保存と補助のメニューに戻りました')
               }}
             />
           </main>
