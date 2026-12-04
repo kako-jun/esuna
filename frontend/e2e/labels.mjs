@@ -16,27 +16,31 @@ export const LABELS = {
   guide: '画面案内',
   // メインメニューの行き先
   main: {
-    hatena: 'はてなブックマーク',
-    sns: 'Mastodon',
-    rss: 'RSSニュース',
+    news: 'ニュース',
+    sns: 'SNS',
     novel: '青空文庫',
     audio: 'Podcast/ラジオ',
-    tools: '保存/補助',
-    settings: '設定',
+    continue: '前回の続きから',
+    tools: 'お気に入りと道具',
+    settings: '設定・ヘルプ',
   },
+  // ニュース(どのサイト？)の行き先 (#104 段階 4)
+  news: { hatenaHot: 'はてなブックマーク人気', hatenaLatest: 'はてなブックマーク新着', rss: 'RSSニュース', weather: '今日の天気を読む' },
+  // SNS(どのサイト？)の行き先 (#104 段階 4)
+  snsHub: { mastodon: 'Mastodon', bluesky: 'Bluesky' },
   // 音声番組(Podcast/ラジオ)の行き先
   audio: { podcast: 'Podcast', radio: 'ラジオ' },
   // 保存/補助(道具)メニューの行き先
   tools: {
-    continue: '続きから',
+    time: '今の時刻を読む',
     favorites: 'お気に入り',
-    autoplay: 'おまかせ',
+    autoplay: 'おまかせを始める',
     timer: 'タイマー',
-    memo: 'メモ',
-    help: 'ヘルプ',
+    memo: '音声メモ',
+    continue: '前回の続きの一覧',
   },
   // 設定メニューの行き先
-  settings: { audio: '音声の設定', caregiver: '介助者メニュー', caregiverOpen: 'を開く' },
+  settings: { audio: '音声の設定', help: 'ヘルプ', caregiver: '介助者メニュー', caregiverOpen: 'を開く' },
   // ピッチは #113 で本人の画面から外したので、音声の設定のラベルには無い
   audioSettings: { speed: '速度設定', volume: '音量' },
   // 画面の中の操作
@@ -48,7 +52,7 @@ export const LABELS = {
   refetch: '本文を再取得',
   memoEmpty: 'メモなし',
   // 画面を見分ける文字(その画面にだけ出るもの)
-  helpMarker: '操作方法',
+  helpMarker: '最初の案内',
   novelListMarker: 'お気に入り',
 }
 
@@ -58,7 +62,7 @@ export const LABELS = {
 // 別の画面でも全部満たされたら落ちる)。ソースにはラベルが改行・「|」で分割されて書かれ grep で確かめられないため。
 // 現行のラベル。段階 3・4 でラベルが変わるときはここも差し替える。
 export const SCREEN_MARKERS = {
-  main: ['=Podcast/ラジオ', '=保存/補助'],
+  main: ['=Podcast/ラジオ', '=お気に入りと道具'],
   'hatena-entry': ['記事の概要'],
   sns: ['投稿を再取得'],
   'rss-feeds': ['フィード名'],
@@ -68,13 +72,13 @@ export const SCREEN_MARKERS = {
   'podcast-ep': ['エピソードの説明'],
   'radio-list': ['局の紹介'],
   'radio-player': ['局と再生状態'],
-  tools: ['=おまかせ', '=タイマー', '=メモ'],
+  tools: ['=おまかせを始める', '=タイマー', '=音声メモ'],
   continue: ['進み具合'],
   favorites: ['項目の内容'],
   'timer-list': ['残り時間と状態'],
   'timer-preset': ['プリセット名'],
   memo: ['メモの長さと日時'],
-  help: ['=操作方法'],
+  help: ['=最初の案内'],
   'autoplay-player': ['今の内容と残り時間'],
   settings: ['=音声の設定', '=介助者メニュー'],
   'audio-settings': ['速度設定', '音量'],

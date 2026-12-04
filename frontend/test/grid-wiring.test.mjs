@@ -323,7 +323,9 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(texts[5].includes('再取得') && texts[5].includes('loadPosts()'), `6 番が投稿を再取得でない: ${texts[5]}`);
     const src = byName('components/SNSPostReader.tsx').source;
     assert.ok(!src.includes('に切り替えました') && !src.includes('setPlatform'), 'SNS 切替の特例が残っている');
-    assert.ok(!src.includes("'Bluesky'") && !src.includes('createSignal<'), 'SNS: Mastodon 固定なのに届かない Bluesky の分岐が残っている (レビュー N-1)');
+    // 段階 4: サイトは SNS ハブで選び、props.platform で受けて取得に使う (Bluesky が再び届く)
+    assert.ok(src.includes('fetchSNSPosts(props.platform'), 'SNS: ハブで選んだサイトで取得していない');
+    assert.ok(src.includes("props.platform === 'bluesky'"), 'SNS: Bluesky の分岐が無い');
     assert.ok(src.includes('6番でもう一度試せます'), '取得失敗の案内が 6 番になっていない');
   });
 
@@ -389,5 +391,132 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(main[4].includes("label: finished() ? '再生' : isPlaying() ? '一時停止' : '再生'"), `おまかせの 5 番が一時停止 / 再生でない: ${main[4]}`);
     assert.ok(main[4].includes('pauseResume.toggle()'), `おまかせの 5 番が 8 番と一時停止の状態を共有していない: ${main[4]}`);
     assert.ok(isEmptyCell(main[5]), `おまかせの 6 番が空きでない: ${main[5]}`);
+  });
+});
+
+describe('メイン再編 (静的検査・#104 段階 4)', () => {
+  const byName = (name) => {
+    const f = files.find((x) => x.name === name);
+    assert.ok(f, `${name} が無い`);
+    return f;
+  };
+  // App のメニュー生成関数の中の 9 マスの actionList (AST で数える。GW-4e と同じ流儀)
+  const appActions = (fnName) => {
+    const src = byName('App.tsx').source;
+    const sf = ts.createSourceFile('App.tsx', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+    let found = null;
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && node.name.getText(sf) === fnName && node.initializer) {
+        const inner = (n) => {
+          if (ts.isArrayLiteralExpression(n)) {
+            const texts = n.elements.map((e) => e.getText(sf));
+            if (texts.length === 9 && texts[8].includes('createGuideAction(')) found = texts;
+          }
+          ts.forEachChild(n, inner);
+        };
+        inner(node.initializer);
+      }
+      ts.forEachChild(node, visit);
+    };
+    visit(sf);
+    assert.ok(found, `App.tsx: ${fnName} の 9 マスの actionList が無い`);
+    return found;
+  };
+  const isEmptyCell = (text) => text.includes("label: ''") || text === 'empty';
+
+  test('GW-8a: メインは 1=ニュース 2=SNS 3=青空文庫 4=Podcast/ラジオ 5=前回の続きから 6=お気に入りと道具 7=設定・ヘルプ', () => {
+    const t = appActions('mainMenuActions');
+    assert.ok(t[0].includes('ニュース') && t[0].includes("navigateTo('news-hub')"), `1 番がニュースでない: ${t[0]}`);
+    assert.ok(t[1].includes('SNS') && t[1].includes("navigateTo('sns-hub')"), `2 番が SNS でない: ${t[1]}`);
+    assert.ok(t[2].includes('青空文庫') && t[2].includes("navigateTo('novel-list')"), `3 番が青空文庫でない: ${t[2]}`);
+    assert.ok(t[3].includes('Podcast') && t[3].includes("navigateTo('audio')"), `4 番が Podcast / ラジオでない: ${t[3]}`);
+    assert.ok(t[4].includes('前回の') && t[4].includes('続きから') && t[4].includes('resumeLatestProgress'), `5 番が前回の続きから (直近を再開) でない: ${t[4]}`);
+    assert.ok(t[5].includes('お気に入りと道具') && t[5].includes("navigateTo('tools')"), `6 番がお気に入りと道具でない: ${t[5]}`);
+    assert.ok(t[6].includes('設定') && t[6].includes('ヘルプ') && t[6].includes("navigateTo('settings')"), `7 番が設定・ヘルプでない: ${t[6]}`);
+    assert.ok(t[7].includes('pauseCell()'), '8 番が一時停止 / 再開でない');
+    assert.ok(t[8].includes("createGuideAction('メインメニュー'"), '9 番が画面案内でない');
+  });
+
+  test('GW-8b: ニュース (どのサイト？) は 2=はてな人気 3=はてな新着 4=RSS 5=今日の天気を読む、6・7=空き', () => {
+    const t = appActions('newsHubActions');
+    assert.ok(t[0].includes('戻る'), `1 番が戻るでない: ${t[0]}`);
+    assert.ok(t[1].includes('人気') && t[1].includes("setHatenaType('hot')") && t[1].includes("navigateTo('news')"), `2 番がはてな人気でない: ${t[1]}`);
+    assert.ok(t[2].includes('新着') && t[2].includes("setHatenaType('latest')"), `3 番がはてな新着でない: ${t[2]}`);
+    assert.ok(t[1].includes('setHatenaEntries([])') && t[2].includes('setHatenaEntries([])'), '種別が変わるときは一覧を空にして取り直す');
+    assert.ok(t[3].includes('RSS') && t[3].includes("navigateTo('rss-feeds')"), `4 番が RSS でない: ${t[3]}`);
+    assert.ok(t[4].includes('今日の') && t[4].includes('天気') && t[4].includes('getWeatherSentence'), `5 番が今日の天気を読むでない: ${t[4]}`);
+    assert.ok(isEmptyCell(t[5]) && isEmptyCell(t[6]), '6・7 番は空き');
+    assert.ok(t[7].includes('pauseCell()') && t[8].includes("createGuideAction('ニュース'"), '8・9 番の固定セルが違う');
+  });
+
+  test('GW-8c: SNS (どのサイト？) は 2=Mastodon 3=Bluesky、4〜7=空き。投稿画面へサイトを渡す', () => {
+    const t = appActions('snsHubActions');
+    assert.ok(t[0].includes('戻る'), `1 番が戻るでない: ${t[0]}`);
+    assert.ok(t[1].includes('Mastodon') && t[1].includes("openSNS('mastodon'"), `2 番が Mastodon でない: ${t[1]}`);
+    assert.ok(t[2].includes('Bluesky') && t[2].includes("openSNS('bluesky'"), `3 番が Bluesky でない: ${t[2]}`);
+    for (const i of [3, 4, 5, 6]) assert.ok(isEmptyCell(t[i]), `${i + 1} 番は空き`);
+    assert.ok(t[7].includes('pauseCell()') && t[8].includes("createGuideAction('SNS'"), '8・9 番の固定セルが違う');
+    const app = byName('App.tsx').source;
+    assert.ok(app.includes('platform={snsPlatform()}'), 'App: SNS 投稿画面へ選んだサイトを渡していない');
+    assert.ok(app.includes("currentPage() === 'sns-hub'"), 'App: SNS ハブの画面が無い');
+    assert.ok(app.includes("currentPage() === 'news-hub'"), 'App: ニュースの画面が無い');
+    // サイト切替時は投稿を空にして取り直す (取得完了まで前のサイトの投稿・件数・操作が残らないように)
+    const hubStart = app.indexOf('const snsHubActions');
+    const hubBlock = app.slice(hubStart, app.indexOf('const toolsMenuActions'));
+    assert.ok(hubBlock.includes('store.setSNSPosts([])'), 'App: SNS 切替時に投稿を空にしていない');
+    assert.ok(hubBlock.includes('snsPlatform() !== platform'), 'App: SNS の空化が「サイトが変わるとき」だけになっていない');
+    // 上の 2 つだけでは「空化を if の外へ出す」再構成 (同じサイトの再選択でも空になる退行) を検出できないため、
+    // 条件と空化が 1 文になっていること (空化が条件文の本体であること) まで固定する
+    assert.ok(hubBlock.includes('if (snsPlatform() !== platform) store.setSNSPosts([])'), 'App: SNS の空化が「サイトが変わるとき」の条件の中に入っていない');
+  });
+
+  test('GW-8d: お気に入りと道具は 2=今の時刻 3=お気に入り 4=おまかせ 5=タイマー 6=音声メモ 7=前回の続きの一覧', () => {
+    const t = appActions('toolsMenuActions');
+    assert.ok(t[0].includes('戻る'), `1 番が戻るでない: ${t[0]}`);
+    assert.ok(t[1].includes('今の') && t[1].includes('時刻') && t[1].includes('getCurrentTimeText()'), `2 番が今の時刻を読むでない: ${t[1]}`);
+    assert.ok(t[2].includes('お気に') && t[2].includes("navigateTo('favorites')"), `3 番がお気に入りでない: ${t[2]}`);
+    assert.ok(t[3].includes('おまかせ') && t[3].includes("navigateTo('autoplay-player')"), `4 番がおまかせを始めるでない: ${t[3]}`);
+    assert.ok(t[4].includes('タイマー') && t[4].includes("navigateTo('timer')"), `5 番がタイマーでない: ${t[4]}`);
+    assert.ok(t[5].includes('音声') && t[5].includes('メモ') && t[5].includes("navigateTo('voice-memo')"), `6 番が音声メモでない: ${t[5]}`);
+    assert.ok(t[6].includes('前回の') && t[6].includes('続きの') && t[6].includes("navigateTo('continue-reading')"), `7 番が前回の続きの一覧でない: ${t[6]}`);
+    assert.ok(t[7].includes('pauseCell()') && t[8].includes("createGuideAction('お気に入りと道具'"), '8・9 番の固定セルが違う');
+    assert.ok(!t.some((c) => c.includes("navigateTo('help')")), 'ヘルプはお気に入りと道具に無い (設定・ヘルプへ移った)');
+  });
+
+  test('GW-8e: 設定・ヘルプは 2=音声の設定 3=ヘルプ 4=介助者メニュー、5〜7=空き', () => {
+    const t = appActions('settingsActions');
+    assert.ok(t[0].includes('戻る'), `1 番が戻るでない: ${t[0]}`);
+    assert.ok(t[1].includes('音声の') && t[1].includes("navigateTo('settings-audio')"), `2 番が音声の設定でない: ${t[1]}`);
+    assert.ok(t[2].includes('ヘルプ') && t[2].includes("navigateTo('help')"), `3 番がヘルプでない: ${t[2]}`);
+    assert.ok(t[3].includes('介助者') && t[3].includes("navigateTo('caregiver-confirm')"), `4 番が介助者メニューでない: ${t[3]}`);
+    for (const i of [4, 5, 6]) assert.ok(isEmptyCell(t[i]), `${i + 1} 番は空き`);
+    assert.ok(t[7].includes('pauseCell()') && t[8].includes("createGuideAction('設定・ヘルプ'"), '8・9 番の固定セルが違う');
+  });
+
+  test('GW-8f: ヘルプは 2=最初の案内 (約束を含む) 3=機能説明 4=タッチ 5=キーボード 6=音声機能 7=自動ナビゲーション。戻る先は設定・ヘルプ', () => {
+    const t = appActions('helpActions');
+    assert.ok(t[0].includes('戻る') && t[0].includes("navigateTo('settings')"), `1 番の戻る先が設定・ヘルプでない: ${t[0]}`);
+    assert.ok(t[1].includes('最初の') && t[1].includes('案内') && t[1].includes('HELP_COMMON_PROMISE'), `2 番が最初の案内 (約束) でない: ${t[1]}`);
+    assert.ok(t[2].includes('機能説明'), `3 番が機能説明でない: ${t[2]}`);
+    assert.ok(t[3].includes('タッチ'), `4 番がタッチ操作の説明でない: ${t[3]}`);
+    assert.ok(t[4].includes('キーボード'), `5 番がキーボード操作の説明でない: ${t[4]}`);
+    assert.ok(t[5].includes('音声'), `6 番が音声機能の説明でない: ${t[5]}`);
+    assert.ok(t[6].includes('自動') && t[6].includes('自動ナビゲーションの説明'), `7 番が自動ナビゲーションの説明でない: ${t[6]}`);
+    const app = byName('App.tsx').source;
+    assert.ok(app.includes("createGuideAction('ヘルプ', speechManager()!, () => actionList, HELP_COMMON_PROMISE)"),
+      'ヘルプの画面案内が全画面共通の約束を読んでいない');
+    assert.ok(app.includes('1番は戻る') && app.includes('8番は一時停止と再開') && app.includes('9番は画面案内') && app.includes('7番はおやすみタイマー'),
+      'HELP_COMMON_PROMISE に 1・8・9・7 の約束がそろっていない');
+  });
+
+  test('GW-8g: メイン 5 の再開は一覧と同じ openProgress を使い、記録が無いときは NO_PROGRESS_MESSAGE を読む', () => {
+    const app = byName('App.tsx').source;
+    const start = app.indexOf('const resumeLatestProgress');
+    assert.ok(start !== -1, 'App: resumeLatestProgress が無い');
+    const block = app.slice(start, app.indexOf('const mainMenuActions'));
+    assert.ok(block.includes('pickLatestProgress(getAllProgress())'), '直近の 1 件を lastReadAt で選んでいない');
+    assert.ok(block.includes('speechManager()?.speak(NO_PROGRESS_MESSAGE)'), '記録が無いときの案内が無い');
+    assert.ok(block.includes('openProgress(latest)'), '直近の 1 件を openProgress で開いていない');
+    assert.ok(app.includes('onSelectProgress={openProgress}'), '前回の続きの一覧が openProgress を共有していない');
   });
 });
