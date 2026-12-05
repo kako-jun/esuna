@@ -32,7 +32,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     try {
       setIsLoading(true)
       setError(null)
-      const streamUrl = await getStreamUrl(props.station.id)
+      const { streamUrl, headers } = await getStreamUrl(props.station.id)
       if (!mounted) return
       const audio = new Audio()
       audio.volume = volume()
@@ -47,7 +47,17 @@ export default function RadioPlayer(props: RadioPlayerProps) {
 
       if (isHls && Hls.isSupported()) {
         // Chrome / Firefox / Edge: hls.js で再生（MSE ベース）
-        const hls = new Hls()
+        // radiko は全リクエストに認証トークンのヘッダーが必要なので、headers が
+        // ある場合は xhrSetup で付ける
+        const hls = headers
+          ? new Hls({
+              xhrSetup: (xhr) => {
+                for (const [name, value] of Object.entries(headers)) {
+                  xhr.setRequestHeader(name, value)
+                }
+              },
+            })
+          : new Hls()
         hlsRef = hls
         hls.loadSource(streamUrl)
         hls.attachMedia(audio)
@@ -146,12 +156,22 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     } catch (err) {
       console.error('Init error:', err)
       setIsLoading(false)
-      setError(
-        'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。',
-      )
-      props.speech.speak(
-        'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。',
-      )
+      // サーバ由来の理由（radiko のエリア外など）があれば、汎用文に潰さず
+      // その理由をエラー表示と読み上げに含める
+      const reason = err instanceof Error ? err.message : ''
+      if (reason) {
+        setError(`ラジオ局への接続に失敗しました。${reason}`)
+        props.speech.speak(
+          `ラジオ局への接続に失敗しました。${reason} 1番で戻って別の局を試してください。`,
+        )
+      } else {
+        setError(
+          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。',
+        )
+        props.speech.speak(
+          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。',
+        )
+      }
     }
   })
 
@@ -264,7 +284,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         guideLabel: '局の名前と再生状態',
         action: () =>
           props.speech.speak(
-            `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。「radiko」と書かれた局はまだ未対応です。`,
+            `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。`,
           ),
       }
     }

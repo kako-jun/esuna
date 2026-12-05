@@ -231,7 +231,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
 
   const startRadio = async (item: AutoplayItem, gen: number) => {
     const station = item.data as RadioStation;
-    const streamUrl = await getStreamUrl(station.id);
+    const { streamUrl, headers } = await getStreamUrl(station.id);
     if (gen !== startGeneration) return;
     deliverOrDefer(() => {
       props.speech.speakQueue([`${getContentTypeName(item.type)}、${station.name} を再生します`]);
@@ -253,7 +253,15 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
       };
       audio.addEventListener('error', fail);
       if (isHls && Hls.isSupported()) {
-        const hls = new Hls();
+        const hls = headers
+          ? new Hls({
+              xhrSetup: (xhr) => {
+                for (const [name, value] of Object.entries(headers)) {
+                  xhr.setRequestHeader(name, value);
+                }
+              },
+            })
+          : new Hls();
         hlsRef = hls;
         hls.loadSource(streamUrl);
         hls.attachMedia(audio);
