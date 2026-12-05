@@ -142,17 +142,31 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
     assert.ok(resumeBlock.includes('const generation = ++startGeneration'), '再開が世代を取っていない');
     assert.ok(resumeBlock.includes('isStaleStart(audio, generation)'), '再開が共有ヘルパーを使っていない');
     assert.ok(resumeBlock.includes('await audio.play()'), '再開が取り置いた要素を再生していない');
-    // 遅れた成功: 状態を付ける前に捨てる / 遅れた失敗: 案内を読む前に捨てる
+    // ガードは成功側と失敗側の 2 箇所ちょうど。片方でも消えたら落ちるように本数で固定する
+    // (indexOf の順序比較だけだと、消えたときに -1 < 実位置で空虚に通ってしまう)
+    const guardCount = resumeBlock.split('if (stale()) return false').length - 1;
+    assert.equal(guardCount, 2, `再開の stale ガードが 2 箇所でない (${guardCount})`);
+    // 遅れた成功: 状態を付ける前に捨てる / 遅れた失敗: 案内を読む前に捨てる。
+    // 位置が見つからない (-1) 場合に順序比較が空虚に通らないよう、先に存在を固定する
+    const firstGuard = resumeBlock.indexOf('if (stale()) return false');
+    const lastGuard = resumeBlock.lastIndexOf('if (stale()) return false');
+    const playingIndex = resumeBlock.indexOf('setIsPlaying(true)');
+    const speakIndex = resumeBlock.indexOf('props.speech.speak(');
+    assert.ok(firstGuard > -1, '再開の stale ガード (成功側) が無い');
+    assert.ok(lastGuard > -1, '再開の stale ガード (失敗側) が無い');
+    assert.ok(playingIndex > -1, '再開の成功側の状態付けが無い');
+    assert.ok(speakIndex > -1, '再開の失敗側の案内が無い');
     assert.ok(
-      resumeBlock.indexOf('if (stale()) return false') < resumeBlock.indexOf('setIsPlaying(true)'),
+      firstGuard < playingIndex,
       '遅れた成功が状態を付ける前に捨てられていない',
     );
     assert.ok(
-      resumeBlock.lastIndexOf('if (stale()) return false') < resumeBlock.indexOf('props.speech.speak('),
+      lastGuard < speakIndex,
       '遅れた失敗が案内を読む前に捨てられていない',
     );
     // stale のときの false は黙っていることが要: performPauseToggle は false を受けたら
-    // 「再開しました」も出さず凍結解除もしないので、移動先の画面で案内は出ない
+    // 「再開しました」も出さず、音声側の経路では凍結解除もしないので、移動先の画面で案内は出ない
+    // (読み上げ自体が再開したときの凍結解除は pause-action 側の別ルールで、ここでは扱わない)
     const pauseSource = fs.readFileSync(new URL('../src/lib/pause-action.ts', import.meta.url), 'utf8');
     assert.ok(pauseSource.includes('if (ok !== false) announce()'), 'performPauseToggle が false で再開案内を止めていない');
     assert.ok(pauseSource.includes('if (ok !== false) getSleepTimer().setPaused(false)'), 'performPauseToggle が false で凍結解除していない前提が崩れている');

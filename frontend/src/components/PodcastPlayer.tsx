@@ -403,9 +403,13 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       // 成功側で状態を付け直したり、失敗側で案内を読んだりしない。
       // ここで黙って false を返すのが、移動先の画面で案内を出さないための要:
       // performPauseToggle は resumeExtra が false を返したら「再開しました」の
-      // 案内もおやすみタイマーの凍結解除もしない (失敗の案内は resumeExtra 側の
-      // 責務という契約。pause-action.ts 参照) ので、stale のときに false を
-      // 黙って返せば、こちらの失敗案内もあちらの再開案内もどちらも出ない
+      // 案内を出さず、音声側の経路ではおやすみタイマーの凍結解除もしない
+      // (失敗の案内は resumeExtra 側の責務という契約。pause-action.ts 参照) ので、
+      // stale のときに false を黙って返せば、こちらの失敗案内もあちらの再開案内も
+      // どちらも出ない。なお読み上げ自体が一時停止していた場合は、読み上げが再開
+      // した時点で pause-action 側のルール (#104: 読み上げが再開したら音声の再開
+      // 成否によらず数え直す) により凍結は解除される。それはここの false では
+      // 止まらないし、止めるべきでもない
       const generation = ++startGeneration
       const stale = () => isStaleStart(audio, generation)
       // 成功が確定してから performPauseToggle が再開の案内を出す (失敗時はここで案内し、false を返す)
