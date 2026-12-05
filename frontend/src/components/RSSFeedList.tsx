@@ -1,5 +1,6 @@
 import { createSignal, onMount } from 'solid-js'
 import { RSSReader } from '../lib/rss'
+import { useAppStore } from '../lib/store'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
@@ -17,6 +18,7 @@ interface RSSFeedListProps {
 export default function RSSFeedList(props: RSSFeedListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
+  const store = useAppStore()
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const rssReader = new RSSReader()
@@ -84,6 +86,8 @@ export default function RSSFeedList(props: RSSFeedListProps) {
         guideLabel: 'いまのフィードの名前',
         action: () => {
           const feed = defaultFeeds[currentIndex()]
+          // 一覧から新しく選んだときは、前回の再開指定を持ち越さない (#142)
+          store.setResumeArticleLocator(null)
           if (typeof window !== 'undefined') {
             sessionStorage.setItem('selectedRSSFeed', JSON.stringify(feed))
           }

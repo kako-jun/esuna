@@ -79,6 +79,70 @@ export function clampResumeIndex(resume: number | null | undefined, count: numbe
   return Math.min(Math.max(Math.floor(resume), 0), Math.floor(count) - 1)
 }
 
+/** RSS の再開指定。保存した記事のリンクと番号の組 */
+export interface RSSResumeLocator {
+  index: number | null | undefined
+  link?: string | null
+}
+
+/**
+ * RSS の再開位置を決める。フィードは並び替え・差し替えが起きるので、保存した記事の
+ * リンクが今の記事一覧にあれば、その記事を優先する。リンクが無い・見つからないときは
+ * 保存した番号を範囲内に丸める。記事が 0 件・再開指定が無ければ null（再開しない）
+ */
+export function resolveRSSResumeIndex(
+  items: readonly { link: string }[],
+  locator: RSSResumeLocator | null | undefined,
+): number | null {
+  if (!locator || items.length === 0) return null
+  const link = typeof locator.link === 'string' ? locator.link.trim() : ''
+  if (link) {
+    // 記事側のリンクも前後の空白を除いて比べる（保存側だけ除くと、空白つきで配信される
+    // フィードで一致しなくなる。#142 レビュー N-4）
+    const byLink = items.findIndex(
+      (item) => (typeof item.link === 'string' ? item.link.trim() : '') === link,
+    )
+    if (byLink >= 0) return byLink
+  }
+  return clampResumeIndex(locator.index, items.length)
+}
+
+/**
+ * RSS 記事画面が開いたときの開始位置。再開指定があればその記事（resolveRSSResumeIndex）、
+ * 無ければ今いる記事を保つが、フィードが縮んで今の番号が範囲外になっていたら末尾へ丸める。
+ * 呼び出し側は、この startIndex を無条件に現在位置へ反映すること。反映しないと、案内だけが
+ * 丸めた位置を読み、実際の位置と食い違う（#142 レビュー M-1）
+ */
+export function computeRSSStartIndex(
+  items: readonly { link: string }[],
+  locator: RSSResumeLocator | null | undefined,
+  currentIndex: number,
+): { startIndex: number; resumed: number | null } {
+  const resumed = resolveRSSResumeIndex(items, locator)
+  if (resumed !== null) return { startIndex: resumed, resumed }
+  if (items.length === 0) return { startIndex: 0, resumed: null }
+  const current = Number.isFinite(currentIndex) ? Math.floor(currentIndex) : 0
+  return { startIndex: Math.min(Math.max(current, 0), items.length - 1), resumed: null }
+}
+
+/**
+ * RSS の再開指定を消すタイミング（#142 レビュー S-1 の判断と、その後の統一）。
+ * - success（取得に成功）: 消す。再開は果たされた
+ * - failure（取得に失敗）: 消さない。失敗の案内から 6 番「記事を再取得」で取り直したときに、
+ *   保存した記事へそのまま移れるようにするための意図的な保持。画面は開いたままなので、
+ *   その場で取り直せるのが保持の理由
+ * - no-feed（フィード未選択・選択中の保存値が壊れていて画面を開けなかった）: 消す。
+ *   画面は開かずに一覧へ戻るので、その場の取り直しはできない。開けなかった理由が
+ *   再開指定の向かう先そのもの（選択中フィード）の欠け・壊れでもあるので、残しても
+ *   次に開く別フィードへ古い指定を持ち越すだけになる
+ * docs/menu-tree.md の「前回の続きから」にも同じ判断を書いてある
+ */
+export function shouldClearRSSResumeLocator(
+  outcome: 'success' | 'failure' | 'no-feed',
+): boolean {
+  return outcome !== 'failure'
+}
+
 /**
  * 今ある保存位置が、再開に使える（件数の範囲内の）ものか。
  * 範囲外（例: 50 で 4 区切り）は使えない扱いにして、丸めた位置で保存し直す
