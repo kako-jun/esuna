@@ -1,14 +1,15 @@
-import { createEffect, createSignal, onMount } from 'solid-js'
+import { batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import { RSSReader, RSSItem } from '../lib/rss'
 import { useAppStore } from '../lib/store'
 import {
   PROGRESS_GUIDE_NOTE,
+  computeRSSStartIndex,
   decideProgressSave,
   getProgress,
   hasUsableProgress,
   progressNotice,
-  resolveRSSResumeIndex,
   saveProgress,
+  shouldClearRSSResumeLocator,
 } from '../lib/progress'
 import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
@@ -44,6 +45,44 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   let baseline = 0
   let moved = false
   let lastSaved = true
+
+  // 取得を始めたフィードが、取得が終わった今も選ばれていて、この画面がまだ開いているか。
+  // 画面を離れたあと・別のフィードを開いたあとに届いた古い結果が、新しい再開指定を消したり
+  // 新しい画面の上で案内を読み上げたりしないようにする (PodcastPlayer / NovelReader と同じ
+  // 流儀。#142 レビュー M-2)
+  let disposed = false
+  const timers = new Set<ReturnType<typeof setTimeout>>()
+  onCleanup(() => {
+    disposed = true
+    timers.forEach(clearTimeout)
+    timers.clear()
+  })
+  // 画面を離れたあとに、案内や本文の読み上げが動かないように、タイマーは離れたら止める
+  const later = (fn: () => void, ms: number) => {
+    const t = setTimeout(() => {
+      timers.delete(t)
+      if (!disposed) fn()
+    }, ms)
+    timers.add(t)
+  }
+  // 取得の世代。6 番の再取得が重なったとき、古い取得の結果を入れない
+  let loadSeq = 0
+  const stillCurrent = (seq: number, feedUrl: string) => {
+    if (disposed || seq !== loadSeq) return false
+    try {
+      const json =
+        typeof window !== 'undefined' ? sessionStorage.getItem('selectedRSSFeed') : null
+      if (!json) return false
+      const selected: unknown = JSON.parse(json)
+      return (
+        typeof selected === 'object' &&
+        selected !== null &&
+        (selected as { url?: unknown }).url === feedUrl
+      )
+    } catch {
+      return false
+    }
+  }
 
   // 記事を移動するたびに、今の位置を自動で記録する（Podcast と同じ流儀。#142）。
   // 再開に必要なフィードと記事のリンク・題名も一緒に持つ
@@ -84,6 +123,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   })
 
   const loadArticles = async () => {
+    const seq = ++loadSeq
     const feedJson =
       typeof window !== 'undefined' ? sessionStorage.getItem('selectedRSSFeed') : null
     if (!feedJson) {
@@ -91,40 +131,76 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       props.onBack()
       return
     }
-    const selectedFeed = JSON.parse(feedJson)
+    // 保存値が壊れていたら、フィード未選択と同じ扱いで一覧へ戻す。黙って落ちず、案内を
+    // 読み、再開指定も消す (#142 レビュー N-3)
+    let selectedFeed: { name: string; url: string }
+    try {
+      const parsed: unknown = JSON.parse(feedJson)
+      if (
+        typeof parsed !== 'object' ||
+        parsed === null ||
+        typeof (parsed as { name?: unknown }).name !== 'string' ||
+        typeof (parsed as { url?: unknown }).url !== 'string'
+      ) {
+        throw new Error('invalid selectedRSSFeed')
+      }
+      selectedFeed = parsed as { name: string; url: string }
+    } catch {
+      store.setResumeArticleLocator(null)
+      props.speech.speak('フィードが選択されていません。1番で戻ってください。')
+      props.onBack()
+      return
+    }
     setFeedName(selectedFeed.name)
     setFeed({ name: selectedFeed.name, url: selectedFeed.url })
     setLoading(true)
     setError(null)
     try {
       const rssFeed = await rssReader.fetchRSS(selectedFeed.url)
+      // 画面を離れた・別のフィードが選ばれた・新しい取得が始まったあとの結果は捨てる。
+      // 古い結果が新しい再開指定を消したり、新しい画面で案内したりしないため (#142 レビュー M-2)
+      if (!stillCurrent(seq, selectedFeed.url)) return
       // 続きから開いたときは、保存した記事へ移る。フィードは並び替わるのでリンク優先、
-      // 無ければ番号を範囲内に丸める (lib/progress.ts の resolveRSSResumeIndex)
-      const resumed = resolveRSSResumeIndex(rssFeed.items, {
-        index: store.state.resumeArticleIndex,
-        link: store.state.resumeArticleLink,
-      })
-      // 再取得 (6 番) では再開指定は無いので、今いる記事を基準にして位置を保つ
-      const startIndex =
-        resumed ?? (rssFeed.items.length > 0 ? Math.min(currentIndex(), rssFeed.items.length - 1) : 0)
-      baseline = startIndex
-      moved = false
-      setArticles(rssFeed.items)
-      if (resumed !== null) setCurrentIndex(resumed)
-      store.setResumeArticleLocator(null)
+      // 無ければ番号を範囲内に丸める。再取得 (6 番) では再開指定は無いので今いる記事を保つが、
+      // フィードが縮んでいたら末尾へ丸める (lib/progress.ts の computeRSSStartIndex)
+      const { startIndex, resumed } = computeRSSStartIndex(
+        rssFeed.items,
+        {
+          index: store.state.resumeArticleIndex,
+          link: store.state.resumeArticleLink,
+        },
+        currentIndex(),
+      )
       const start = rssFeed.items[startIndex]
+      // 基準・記事・位置・再開指定の消去はまとめて反映する。ばらばらに反映すると、記録の
+      // effect が途中の状態 (記事だけ新しく位置が 0) で動いて保存位置を上書きしかねない
+      // (PodcastPlayer / NovelReader と同じ batch の流儀。#142 レビュー S-4)。
+      // 位置は再開の有無によらず startIndex へ無条件に移す。移さないと、フィードが縮んだ
+      // 再取得で案内と実際の位置が食い違う (#142 レビュー M-1)
+      batch(() => {
+        baseline = startIndex
+        moved = false
+        setArticles(rssFeed.items)
+        setCurrentIndex(startIndex)
+        if (shouldClearRSSResumeLocator('success')) store.setResumeArticleLocator(null)
+      })
       // 記録 (createEffect) が済んでから案内する (PodcastPlayer の読み込み案内と同じ順序)
-      setTimeout(() => {
+      later(() => {
         const texts = [
           resumed !== null
             ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事から読み上げます。${progressNotice(lastSaved)}`
-            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます`,
+            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます。${progressNotice(lastSaved)}`,
         ]
         if (start) texts.push(`記事 ${startIndex + 1}。${spokenTitle(start.title)}${start.description}`)
         props.speech.speakQueue(texts)
       }, 500)
     } catch (err) {
       console.error('Failed to load RSS:', err)
+      // 古い取得の失敗で、新しい再開指定や新しい画面を邪魔しない (#142 レビュー M-2)
+      if (!stillCurrent(seq, selectedFeed.url)) return
+      // 取得に失敗したときは再開指定を消さない (意図的な保持。progress.ts の
+      // shouldClearRSSResumeLocator と docs/menu-tree.md の判断メモ参照。#142 レビュー S-1)
+      if (shouldClearRSSResumeLocator('failure')) store.setResumeArticleLocator(null)
       const msg = failureSpeech(
         `${selectedFeed.name}`,
         '外部サイトの都合で取得に失敗することがあります。',

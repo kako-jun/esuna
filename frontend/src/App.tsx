@@ -256,8 +256,11 @@ export default function App() {
             link: progress.data.articleLink ?? null,
           })
           navigateTo('rss-articles')
+          // ここでは記事の番号を言わない。RSS はリンク優先で再開位置が変わりうるので、
+          // 実際の番号は記事画面の読み込み案内が伝える。保存した番号を先に言うと、利用者が
+          // 2 つの違う番号を聞くことになる (#142 レビュー S-2)
           speechManager()?.speak(
-            `RSSニュース「${progress.title}」の続きから再生します。${progress.currentIndex + 1}番目の記事からです`,
+            `RSSニュース「${progress.title}」の続きから再生します`,
           )
         } else {
           navigateTo('rss-feeds')

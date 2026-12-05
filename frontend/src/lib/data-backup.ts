@@ -195,7 +195,38 @@ const RADIO_SERVICES = ['nhk', 'radiko', 'other'] as const
  * データとしては元の形のまま往復させる。ただし streamUrl が空文字のときだけは項目ごと
  * 落とす (takeUrlDroppingEmpty の説明を参照)
  */
-function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null> {
+/** RSS フィード {name, url}。名前と URL の両方が要る（片方だけでは開くとき名前が undefined になる） */
+function sanitizeRSSFeed(v: unknown): Checked<Record<string, unknown>> {
+  if (!isObject(v)) return FAIL
+  const out: Record<string, unknown> = {}
+  const ok =
+    need(out, v, 'name', (x) =>
+      typeof x === 'string' && x.trim().length > 0 ? str(x) : FAIL,
+    ) && need(out, v, 'url', httpUrl)
+  return ok ? out : FAIL
+}
+
+/**
+ * data の feed 項目。rss-article の続きから記録では feed が再開に必須なので、欠け・形式違いは
+ * data 全体を落とす (#142 レビュー S-5)。それ以外の記録・お気に入りでは feed は任意の項目なので、
+ * 壊れていたら feed だけを落として全体は通す (#142 レビュー N-2)
+ */
+function takeFeed(
+  out: Record<string, unknown>,
+  src: Record<string, unknown>,
+  feedRequired: boolean,
+): boolean {
+  if (src.feed === undefined) return !feedRequired
+  const feed = sanitizeRSSFeed(src.feed)
+  if (feed === FAIL) return !feedRequired
+  out.feed = feed
+  return true
+}
+
+function sanitizeContentData(
+  v: unknown,
+  feedRequired = false,
+): Checked<Record<string, unknown> | null> {
   if (v === null) return null
   if (!isObject(v)) return FAIL
   const out: Record<string, unknown> = {}
@@ -213,10 +244,11 @@ function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null
     take(out, v, 'requiresBackend', bool) &&
     take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
     take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50)) &&
-    // RSS の「前回の続き」は data に { feed: {name, url}, articleLink, articleTitle } を持つ (#142)
-    take(out, v, 'articleLink', str) &&
+    // RSS の「前回の続き」は data に { feed: {name, url}, articleLink, articleTitle } を持つ (#142)。
+    // articleLink は記事照合に使う URL なので、他の URL 項目と同じ httpUrl で検査する (#142 レビュー N-1)
+    take(out, v, 'articleLink', httpUrl) &&
     take(out, v, 'articleTitle', str) &&
-    take(out, v, 'feed', sanitizeContentData)
+    takeFeed(out, v, feedRequired)
   return ok ? out : FAIL
 }
 
@@ -260,7 +292,8 @@ function sanitizeProgress(v: unknown): Checked<unknown> {
       need(o, x, 'currentIndex', (y) => int(y, 0, 1_000_000)) &&
       need(o, x, 'totalCount', (y) => int(y, 0, 1_000_000)) &&
       take(o, x, 'lastReadAt', dateText) &&
-      take(o, x, 'data', sanitizeContentData)
+      // RSS の記事の続きからは、再開に使う feed {name, url} が data に必須 (#142 レビュー S-5)
+      take(o, x, 'data', (d) => sanitizeContentData(d, x.type === 'rss-article'))
     return ok ? o : FAIL
   })
 }
