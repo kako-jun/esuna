@@ -64,6 +64,9 @@ const NHK_CONFIG_TAGS: Record<string, string> = {
 /**
  * XML エンティティを復号する（名前付き参照と数値文字参照）。
  * 単一パスの置換なので、`&amp;lt;` が `<` になるような二重復号は起きない。
+ * 範囲外のコードポイントなど復号できない数値文字参照があれば例外を投げ、
+ * 呼び出し側で「復号失敗」としてその値ごと棄却させる。未復号の参照を
+ * そのまま残すと、検証を通って URL 等に採用されてしまうため。
  */
 function decodeXmlEntities(text: string): string {
   return text.replace(
@@ -87,7 +90,7 @@ function decodeXmlEntities(text: string): string {
           try {
             return String.fromCodePoint(codePoint);
           } catch {
-            return whole;
+            throw new Error(`復号できない数値文字参照: ${whole}`);
           }
         }
       }
@@ -108,7 +111,15 @@ function extractXmlText(block: string, tag: string): string | null {
   }
   const inner = match[1].trim();
   const cdata = inner.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
-  return (cdata ? cdata[1] : decodeXmlEntities(inner)).trim();
+  if (cdata) {
+    return cdata[1].trim();
+  }
+  try {
+    return decodeXmlEntities(inner).trim();
+  } catch {
+    // 復号失敗は要素が無いものとして扱い、検証側でその値を棄却させる
+    return null;
+  }
 }
 
 /**
@@ -124,6 +135,11 @@ function normalizeNhkStreamUrl(value: string): string | null {
     return null;
   }
   if (url.protocol !== "https:" || !url.hostname.endsWith(".nhk")) {
+    return null;
+  }
+  // 認証情報（userinfo）や fragment は正規のストリーム URL には含まれず、
+  // 含む URL をフロントへ返すと認証情報の漏出や再生不良の元になるため棄却する。
+  if (url.username !== "" || url.password !== "" || url.hash !== "") {
     return null;
   }
   return url.href;
