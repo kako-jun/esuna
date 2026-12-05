@@ -211,6 +211,22 @@ describe('authenticateRadiko: auth1 ヘッダー検証（DT-2）', () => {
     assert.equal(callsTo(calls, AUTH2_URL).length, 0);
   });
 
+  test('R-A9b: keyoffset に非数値が混ざる（"12abc"）場合は認証失敗で、auth2 は呼ばれない', async () => {
+    const { fetchFn, calls } = radikoFetch({
+      [AUTH1_URL]: async () => auth1Response({ 'x-radiko-keyoffset': '12abc' }),
+    });
+    await assert.rejects(authenticateRadiko({ fetchFn }), AUTH_ERROR);
+    assert.equal(callsTo(calls, AUTH2_URL).length, 0);
+  });
+
+  test('R-A10c: keylength に非数値が混ざる（"16abc"）場合は認証失敗で、auth2 は呼ばれない', async () => {
+    const { fetchFn, calls } = radikoFetch({
+      [AUTH1_URL]: async () => auth1Response({ 'x-radiko-keylength': '16abc' }),
+    });
+    await assert.rejects(authenticateRadiko({ fetchFn }), AUTH_ERROR);
+    assert.equal(callsTo(calls, AUTH2_URL).length, 0);
+  });
+
   test('R-A16: auth1 の fetch が reject したら、そのエラーがそのまま伝播する', async () => {
     const { fetchFn } = radikoFetch({
       [AUTH1_URL]: async () => {

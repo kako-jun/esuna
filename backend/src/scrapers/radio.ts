@@ -813,14 +813,16 @@ export async function authenticateRadiko(
     );
   }
   const authToken = auth1Response.headers.get("x-radiko-authtoken");
-  const keyOffset = Number.parseInt(
-    auth1Response.headers.get("x-radiko-keyoffset") ?? "",
-    10
-  );
-  const keyLength = Number.parseInt(
-    auth1Response.headers.get("x-radiko-keylength") ?? "",
-    10
-  );
+  // keyoffset / keylength は数字だけの文字列の場合だけ数値として採用する
+  // （parseInt は "12abc" を 12 として通してしまうため、/^\d+$/ で検証する）
+  const keyOffsetText = auth1Response.headers.get("x-radiko-keyoffset") ?? "";
+  const keyLengthText = auth1Response.headers.get("x-radiko-keylength") ?? "";
+  const keyOffset = /^\d+$/.test(keyOffsetText)
+    ? Number.parseInt(keyOffsetText, 10)
+    : NaN;
+  const keyLength = /^\d+$/.test(keyLengthText)
+    ? Number.parseInt(keyLengthText, 10)
+    : NaN;
   if (
     !authToken ||
     !Number.isInteger(keyOffset) ||
