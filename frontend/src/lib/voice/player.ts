@@ -144,13 +144,18 @@ const countNewlines = (t: string) => (t.match(/\n/g) ?? []).length
  * 文のあいだに改行が 2 つ以上(空行・連続改行)あれば paragraph、なければ sentence。長い文を切った 2 片目以降は none。
  * firstMax を渡すと、全体の最初の 1 片だけその上限で切る(#138。読み上げ開始時の初回合成待ちの短縮)。
  * 最初の文が firstMax 以下なら従来どおりで、2 片目以降・後続の文は max のまま。切った続きの片は none なので、
- * 小さく切った境目に余分な間は入らない。連結した文面は firstMax 無しの場合と変わらない
+ * 小さく切った境目に余分な間は入らない。読まれる文字の並びは firstMax 無しの場合と不変だが、
+ * 切断位置が変わるため、境目にあった空白・記号は片側に寄る(または落ちる)ことがある
  */
 export function splitForSynthesisWithBreaks(
   text: string,
   max = MAX_SEGMENT_CHARS,
   firstMax?: number,
 ): SplitPiece[] {
+  // firstMax が 0 以下(や 1 未満)だと cap が 0 になり、切り進められず無限ループになる。
+  // 1 以上の整数にそろえ、それ以外は未指定として扱う(#138 レビュー N2)
+  const effectiveFirstMax =
+    firstMax !== undefined && Number.isFinite(firstMax) && firstMax >= 1 ? Math.floor(firstMax) : undefined
   const raw = text.replace(/\r\n?/g, '\n').split(/(?<=[。！？!?\n])/)
   const out: SplitPiece[] = []
   // 直前の文の末尾から、いまの位置までに挟まった改行の数(改行は分割の直後なので、片の末尾にしか付かない)
@@ -169,7 +174,7 @@ export function splitForSynthesisWithBreaks(
       first = false
     }
     // この文の最初の片に効く上限。全体の最初の片(out がまだ空)だけ firstMax で小さくする
-    let cap = out.length === 0 && firstMax !== undefined ? Math.min(firstMax, max) : max
+    let cap = out.length === 0 && effectiveFirstMax !== undefined ? Math.min(effectiveFirstMax, max) : max
     if ([...sentence].length <= cap) {
       push(sentence)
       continue
@@ -282,8 +287,12 @@ export class BuiltinPlayer {
     if (interrupt) this.halt()
     // 新規の読み上げ開始(再生中でなくキューも空)のときだけ、最初の 1 片を小さく切って
     // 初回合成の待ちを縮める(#138)。再生中に積む非割り込みの speak(タイマーの完了通知など)は
-    // 開始ではないので通常の分割のまま。複数テキストの読み上げでも、小さくするのは先頭の 1 片だけ
-    let firstPending = !this.running && this.queue.length === 0
+    // 開始ではないので通常の分割のまま。複数テキストの読み上げでも、小さくするのは先頭の 1 片だけ。
+    // 固定文(options.fixed)には適用しない: 固定文は事前合成(builtin-voice.ts の segmentsOf)が
+    // 通常の 60 字で切った片でキャッシュを作るため、再生側だけ 20 字で切ると片が一致せず、
+    // 20 字を超える固定文では事前合成が全く効かなくなる(#138 レビュー S2)。固定文の初回待ちは
+    // 事前合成で消すのが本筋で、#138 の対象は事前合成されない動的本文(小説・RSS など)だけにする
+    let firstPending = !options.fixed && !this.running && this.queue.length === 0
     const segments: Segment[] = []
     for (const text of texts) {
       // texts の境目(別々の speak)の先頭の文も 'sentence' なので、文のあいだと同じ間が入る。

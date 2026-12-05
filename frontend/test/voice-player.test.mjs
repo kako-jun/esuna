@@ -253,6 +253,111 @@ describe('最初の片だけ小さく切る(#138)', () => {
     assert.equal(h.calls[0].text, 'メニューです。');
     h.player.stop();
   });
+
+  test('プレイヤー: 固定文は長くても小さく切らない(事前合成の片と一致させる。レビュー S2)', async () => {
+    const h = makeHarness();
+    const text = 'あ'.repeat(100);
+    h.player.play([text], { ...OPTS, fixed: true }, true);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    // 事前合成(builtin-voice.ts の segmentsOf = splitForSynthesis の通常分割)と同じ片で合成する
+    assert.equal(h.calls[0].text, splitForSynthesis(text)[0]);
+    assert.equal([...h.calls[0].text].length, MAX_SEGMENT_CHARS);
+    h.player.stop();
+  });
+
+  test('空白・記号が新しい切断位置に来ても、読まれる文字の並びは不変(レビュー S1)', () => {
+    const letters = (pieces) => pieces.map((p) => p.text).join('').replace(/[^\p{L}\p{N}]/gu, '');
+    const texts = [
+      `${'あ'.repeat(19)} ${'い'.repeat(50)}`, // 半角空白が 20 字目の切断位置に来る
+      `${'あ'.repeat(19)}　${'い'.repeat(50)}`, // 全角空白が切断位置に来る
+      `${'あ'.repeat(15)} 、 ${'い'.repeat(60)}`, // 空白に挟まれた読点
+      `${'あ'.repeat(10)} ・ ${'い'.repeat(60)}`, // 空白に挟まれた記号
+      `${'あ'.repeat(19)}、${'い'.repeat(50)}`, // 読点が切断位置に来る
+      `${'あ'.repeat(30)}…${'い'.repeat(50)}`, // 記号が文の途中にある
+    ];
+    for (const text of texts) {
+      const withFirst = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+      const without = splitForSynthesisWithBreaks(text);
+      assert.equal(letters(withFirst), letters(without), text);
+      assert.equal(letters(withFirst), text.replace(/[^\p{L}\p{N}]/gu, ''), text);
+    }
+    // 具体例: 切断位置の空白は落ちて [19, 50] になる(firstMax 無しは [60, 10] で空白が残る)。
+    // 文字の並びはどちらも同じ
+    const spaced = `${'あ'.repeat(19)} ${'い'.repeat(50)}`;
+    assert.deepEqual(splitForSynthesis(spaced, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [
+      'あ'.repeat(19),
+      'い'.repeat(50),
+    ]);
+    assert.equal(splitForSynthesis(spaced).join(''), spaced);
+  });
+
+  test('firstMax が 0 以下なら未指定として扱う(無限ループにしない。レビュー N2)', () => {
+    const text = 'あ'.repeat(100);
+    for (const bad of [0, -5]) {
+      assert.deepEqual(splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, bad), splitForSynthesisWithBreaks(text));
+    }
+    // 1 は有効な上限として効く
+    assert.equal([...splitForSynthesis(text, MAX_SEGMENT_CHARS, 1)[0]].length, 1);
+  });
+
+  test('先頭の空行がある本文では、最初の片も paragraph のまま小さく切る', () => {
+    const pieces = splitForSynthesisWithBreaks(`\n\n${'あ'.repeat(100)}`, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces[0].breakBefore, 'paragraph');
+    assert.equal([...pieces[0].text].length, FIRST_SEGMENT_CHARS);
+    assert.deepEqual(
+      pieces.slice(1).map((p) => p.breakBefore),
+      ['none', 'none'],
+    );
+  });
+
+  // 合成を即終わらせ、鳴った音は即終わらせる、を繰り返して最後まで流す
+  const driveToEnd = async (h) => {
+    for (let i = 0; i < 50 && h.player.isActive(); i++) {
+      await tick(10);
+      for (const c of h.calls) if (!c.done) { c.done = true; c.resolve(100); }
+      for (const s of h.sources) if (s.started && !s.ended) { s.ended = true; s.end(); }
+    }
+    assert.equal(h.player.isActive(), false);
+  };
+
+  test('プレイヤー: 自然に読み終えたあとの新しい play も、最初の片が小さい(新規開始の判定 c)', async () => {
+    const h = makeHarness();
+    h.player.play(['あ'.repeat(100)], OPTS, true);
+    await driveToEnd(h);
+    const before = h.calls.length;
+    h.player.play(['い'.repeat(100)], OPTS, true);
+    await tick();
+    assert.equal(h.calls.length, before + 1);
+    assert.equal([...h.calls[before].text].length, FIRST_SEGMENT_CHARS);
+    assert.ok(h.calls[before].text.startsWith('い'));
+    h.player.stop();
+  });
+
+  test('プレイヤー: stop() のあとの新しい play も、最初の片が小さい(新規開始の判定 d)', async () => {
+    const h = makeHarness();
+    h.player.play(['あ'.repeat(100)], OPTS, true);
+    await tick();
+    assert.equal([...h.calls[0].text].length, FIRST_SEGMENT_CHARS);
+    h.player.stop();
+    h.player.play(['い'.repeat(100)], OPTS, true);
+    await tick();
+    const call = h.calls[h.calls.length - 1];
+    assert.equal([...call.text].length, FIRST_SEGMENT_CHARS);
+    assert.ok(call.text.startsWith('い'));
+    h.player.stop();
+  });
+
+  test('プレイヤー: 最初のテキストが片を生まない(空・記号だけ)ときは、次のテキストの最初の片が小さい', async () => {
+    for (const empty of ['', '。。。', '  ']) {
+      const h = makeHarness();
+      h.player.play([empty, 'あ'.repeat(100)], OPTS, true);
+      await tick();
+      assert.equal(h.calls.length, 1, JSON.stringify(empty));
+      assert.equal([...h.calls[0].text].length, FIRST_SEGMENT_CHARS, JSON.stringify(empty));
+      h.player.stop();
+    }
+  });
 });
 
 describe('合成と再生の倍率', () => {
