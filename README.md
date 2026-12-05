@@ -32,7 +32,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 | NHK Radio (HLS streaming) | ✅ Working |
 | 5ch | ⚠️ Board names only (threads/posts not supported) |
 | X / Twitter | ❌ API not available |
-| radiko | 🚧 Planned |
+| radiko | ✅ Working (live simulcast only; Tokyo-area stations, area restrictions apply) |
 
 ## How to Use
 

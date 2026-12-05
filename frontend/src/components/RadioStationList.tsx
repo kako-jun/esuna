@@ -30,7 +30,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   onMount(() => {
     setTimeout(() => {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.radio} の一覧です。${allStations.length}局あります。NHKラジオ第2は時間帯により放送休止することがあります。radiko は未対応です。`,
+        `${FORMAL_SERVICE_NAMES.radio} の一覧です。${allStations.length}局あります。NHKラジオ第2は時間帯により放送休止することがあります。`,
       )
       setTimeout(speakStation, 2000)
     }, 500)
@@ -104,19 +104,11 @@ export default function RadioStationList(props: RadioStationListProps) {
         },
       },
       {
-        label: !allStations[currentIndex()]
-          ? ''
-          : allStations[currentIndex()].service === 'radiko'
-            ? `${allStations[currentIndex()].name}\n再生未対応`
-            : allStations[currentIndex()].name,
+        label: !allStations[currentIndex()] ? '' : allStations[currentIndex()].name,
         guideLabel: 'いまの局の名前',
-        status: allStations[currentIndex()]?.service === 'radiko' ? 'unimplemented' : 'default',
+        status: 'default',
         action: () => {
           const station = allStations[currentIndex()]
-          if (station.service === 'radiko') {
-            props.speech.speak(`${station.name} は未対応です。まだ再生できません`)
-            return
-          }
           props.speech.speak(
             `${station.name} を開いています。ブラウザによっては再生できない場合があります`,
           )

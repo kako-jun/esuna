@@ -97,9 +97,14 @@ export function autoplayItemKey(item: AutoplayItem): string {
   return `${item.type}:${data?.id ?? data?.url ?? data?.category ?? item.title}`
 }
 
-/** 再生できないラジオ局か（radiko など未対応の局はおまかせに入れない。#111） */
+/**
+ * 再生できるラジオ局か（未対応の局はおまかせに入れない。#111）。
+ * radiko と NHK WORLD はバックエンド経由で再生できるので対象に含める（#8）。
+ * radiko がエリア外などで再生に失敗したときは、AutoplayPlayer 側が
+ * その局を飛ばして次へ進む（取得失敗は startItem の catch、再生失敗は
+ * audioFailed の印が次へ進める）。
+ */
 export function isPlayableStation(station: RadioStation): boolean {
-  if (station.service === 'radiko') return false
   if (station.name.includes('未対応')) return false
   return Boolean(station.streamUrl) || Boolean(station.requiresBackend)
 }

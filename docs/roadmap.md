@@ -16,7 +16,7 @@ Issue 一覧: https://github.com/kako-jun/esuna/issues
 |---|---|---|
 | #5 | 音声メモ 100件超の LocalStorage エラーハンドリング | bug |
 | #7 | SNS を実データに切り替える（Mastodon / Bluesky） | feature |
-| #8 | radiko 完全対応（要再設計: 国内固定 IP サーバー中継が前提） | feature |
+| #8 | radiko 同時配信は実装済み（タイムフリーは未実装） | feature |
 | #9 | 初回起動チュートリアル | feature |
 | #10 | 読み上げ速度プリセット（0.5/0.7/1.0/1.5/2.0倍） | feature |
 | #11 | 音声メモのストレージを IndexedDB に移行 | feature |
@@ -47,9 +47,9 @@ Issue 一覧: https://github.com/kako-jun/esuna/issues
 
 ### radiko（#8）
 
-Cloudflare Workers の IP は地域制限でブロックされる。
-国内固定 IP サーバー（自宅サーバー / VPS 等）を認証中継に置く設計に変更する。
-hls.js でのブラウザ直接 HLS 再生は可能。
+同時配信（ライブ）は実装済み（auth1/auth2 認証・東京（JP13）エリア判定・同時配信のみ。hls.js でブラウザ直接再生し、認証トークンはヘッダーで付与）。
+ただし Worker の egress が radiko にどのエリアと判定されるかはデプロイ後に実地確認が必要で、国外判定なら国内固定 IP 中継が別途必要。
+タイムフリー（過去1週間の再生）は未実装で、残課題である。
 
 ### 5ちゃんねる スレッド / レス（#17 に含む）
 

@@ -16,7 +16,7 @@ import { fetch5chBoards, fetch5chThreads, fetch5chPosts } from "./scrapers/fivec
 import { fetchMastodonPosts, fetchBlueskyPosts } from "./scrapers/sns";
 import { fetchNovelContent } from "./scrapers/aozora";
 import { fetchPodcastEpisodes } from "./scrapers/podcast";
-import { getStreamUrl, getNowPlaying } from "./scrapers/radio";
+import { getStreamUrl, getNowPlaying, RadikoAreaError } from "./scrapers/radio";
 
 const app = new Hono<{ Bindings: Env }>();
 
@@ -257,7 +257,13 @@ app.get("/api/radio/stream-url/:service/:stationId", async (c) => {
     const streamData = await getStreamUrl(service, stationId);
     return c.json(streamData);
   } catch (e) {
-    const message = String(e);
+    // radiko のエリア外は、理由の文をそのまま 403 で返す（フロントが読み上げる）
+    if (e instanceof RadikoAreaError) {
+      return c.json({ error: e.message }, 403);
+    }
+    // Error の場合は message だけを使う（String(e) の "Error: " 接頭辞が
+    // フロントで読み上げられる理由文に混ざらないようにするため）
+    const message = e instanceof Error ? e.message : String(e);
     if (message.includes("not yet implemented")) {
       return c.json({ error: message }, 501);
     }

@@ -231,7 +231,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
 
   const startRadio = async (item: AutoplayItem, gen: number) => {
     const station = item.data as RadioStation;
-    const streamUrl = await getStreamUrl(station.id);
+    const { streamUrl, headers } = await getStreamUrl(station.id);
     if (gen !== startGeneration) return;
     deliverOrDefer(() => {
       props.speech.speakQueue([`${getContentTypeName(item.type)}、${station.name} を再生します`]);
@@ -252,8 +252,23 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         props.speech.speak('ラジオの再生に失敗しました。次のコンテンツへ進みます', { interrupt: true });
       };
       audio.addEventListener('error', fail);
+      if (headers && !Hls.isSupported()) {
+        // radiko は全リクエストに認証トークンのヘッダーが必須だが、hls.js
+        // （MSE）が使えない環境ではネイティブ再生にヘッダーを付けられず
+        // 必ず失敗する。その局は再生失敗として扱い、次へ進む
+        fail();
+        return;
+      }
       if (isHls && Hls.isSupported()) {
-        const hls = new Hls();
+        const hls = headers
+          ? new Hls({
+              xhrSetup: (xhr) => {
+                for (const [name, value] of Object.entries(headers)) {
+                  xhr.setRequestHeader(name, value);
+                }
+              },
+            })
+          : new Hls();
         hlsRef = hls;
         hls.loadSource(streamUrl);
         hls.attachMedia(audio);

@@ -1,7 +1,7 @@
 import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import Hls from 'hls.js'
-import { RadioStation, getStreamUrl } from '../lib/radio'
+import { RadioStation, getStreamUrl, ServerReasonError } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
@@ -32,7 +32,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     try {
       setIsLoading(true)
       setError(null)
-      const streamUrl = await getStreamUrl(props.station.id)
+      const { streamUrl, headers } = await getStreamUrl(props.station.id)
       if (!mounted) return
       const audio = new Audio()
       audio.volume = volume()
@@ -45,9 +45,33 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         isHls = streamUrl.includes('.m3u8')
       }
 
+      if (headers && !Hls.isSupported()) {
+        // radiko は全リクエストに認証トークンのヘッダーが必須だが、hls.js
+        // （MSE）が使えない環境ではネイティブ再生にヘッダーを付けられず
+        // 必ず失敗する。無言で失敗させず、理由と対処を案内して止める
+        setIsLoading(false)
+        setError(
+          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。',
+        )
+        props.speech.speak(
+          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。1番で戻ってください。',
+        )
+        return
+      }
+
       if (isHls && Hls.isSupported()) {
         // Chrome / Firefox / Edge: hls.js で再生（MSE ベース）
-        const hls = new Hls()
+        // radiko は全リクエストに認証トークンのヘッダーが必要なので、headers が
+        // ある場合は xhrSetup で付ける
+        const hls = headers
+          ? new Hls({
+              xhrSetup: (xhr) => {
+                for (const [name, value] of Object.entries(headers)) {
+                  xhr.setRequestHeader(name, value)
+                }
+              },
+            })
+          : new Hls()
         hlsRef = hls
         hls.loadSource(streamUrl)
         hls.attachMedia(audio)
@@ -146,12 +170,24 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     } catch (err) {
       console.error('Init error:', err)
       setIsLoading(false)
-      setError(
-        'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。',
-      )
-      props.speech.speak(
-        'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。',
-      )
+      // サーバ由来の理由（radiko のエリア外など）があれば、汎用文に潰さず
+      // その理由をエラー表示と読み上げに含める。理由文は ServerReasonError
+      // で運ばれたものだけに限り、それ以外の失敗の内部メッセージ
+      // （Failed to fetch 等）は表示・読み上げに素通ししない
+      const reason = err instanceof ServerReasonError ? err.reason : ''
+      if (reason) {
+        setError(`ラジオ局への接続に失敗しました。${reason}`)
+        props.speech.speak(
+          `ラジオ局への接続に失敗しました。${reason} 1番で戻って別の局を試してください。`,
+        )
+      } else {
+        setError(
+          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。',
+        )
+        props.speech.speak(
+          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。',
+        )
+      }
     }
   })
 
@@ -264,7 +300,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         guideLabel: '局の名前と再生状態',
         action: () =>
           props.speech.speak(
-            `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。「radiko」と書かれた局はまだ未対応です。`,
+            `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。`,
           ),
       }
     }

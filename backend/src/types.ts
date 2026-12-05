@@ -61,6 +61,8 @@ export interface RadioStreamData {
   streamUrl: string;
   format: string;
   expiresAt: string | null;
+  /** 再生リクエストに付ける必要があるヘッダー（radiko の認証トークンなど） */
+  headers?: Record<string, string>;
 }
 
 export interface NowPlayingData {

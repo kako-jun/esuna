@@ -45,43 +45,43 @@ export const NHK_STATIONS: RadioStation[] = [
 export const RADIKO_STATIONS: RadioStation[] = [
   {
     id: 'TBS',
-    name: 'TBSラジオ（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: 'TBSラジオ',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
     id: 'QRR',
-    name: '文化放送（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: '文化放送',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
     id: 'LFR',
-    name: 'ニッポン放送（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: 'ニッポン放送',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
     id: 'INT',
-    name: 'interfm（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: 'interfm',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
     id: 'FMT',
-    name: 'TOKYO FM（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: 'TOKYO FM',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
     id: 'FMJ',
-    name: 'J-WAVE（未対応）',
-    description: 'radiko 経由。現在はまだ再生できません。',
+    name: 'J-WAVE',
+    description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
@@ -93,10 +93,10 @@ export const RADIKO_STATIONS: RadioStation[] = [
 export const OTHER_STATIONS: RadioStation[] = [
   {
     id: 'nhk-world',
-    name: 'NHK WORLD RADIO JAPAN（未対応）',
-    description: '英語による日本のニュース。配信URLが変わったため現在未対応',
-    service: 'other',
-    streamUrl: '',
+    name: 'NHK WORLD RADIO JAPAN',
+    description: 'NHKの国際放送。時間帯によって言語が変わる多言語放送です',
+    service: 'nhk',
+    requiresBackend: true,
   },
 ];
 
@@ -122,9 +122,30 @@ export function getStationById(id: string): RadioStation | undefined {
 }
 
 /**
+ * バックエンドが JSON の error フィールドで返した、利用者にそのまま
+ * 伝えられる理由文を持つエラー。理由文はこの型でだけ運び、それ以外の
+ * 失敗（通信エラーや内部メッセージ）は汎用の案内に倒すために区別する
+ */
+export class ServerReasonError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'ServerReasonError';
+    this.reason = reason;
+  }
+}
+
+/** getStreamUrl の戻り値。headers は再生リクエストに付ける必要がある場合だけ付く */
+export interface StreamUrlResult {
+  streamUrl: string;
+  headers?: Record<string, string>;
+}
+
+/**
  * ラジオのストリーミングURLを取得
  */
-export async function getStreamUrl(stationId: string): Promise<string> {
+export async function getStreamUrl(stationId: string): Promise<StreamUrlResult> {
   const station = getStationById(stationId);
 
   if (!station) {
@@ -133,7 +154,7 @@ export async function getStreamUrl(stationId: string): Promise<string> {
 
   // 直接ストリーミング可能な場合
   if (station.streamUrl) {
-    return station.streamUrl;
+    return { streamUrl: station.streamUrl };
   }
 
   // バックエンドAPIが必要な場合
@@ -143,11 +164,24 @@ export async function getStreamUrl(stationId: string): Promise<string> {
     const response = await fetch(`${apiBaseUrl}/api/radio/stream-url/${station.service}/${stationId}`);
 
     if (!response.ok) {
+      // バックエンドが返す理由（エリア外など）を、そのまま読み上げられる文として伝える
+      let reason = '';
+      try {
+        const errorData = await response.json();
+        if (typeof errorData?.error === 'string') {
+          reason = errorData.error;
+        }
+      } catch {
+        // JSON でなければ理由なしとして扱う
+      }
+      if (reason) {
+        throw new ServerReasonError(reason);
+      }
       throw new Error(`Failed to get stream URL: ${response.status}`);
     }
 
     const data = await response.json();
-    return data.streamUrl;
+    return { streamUrl: data.streamUrl, headers: data.headers };
   }
 
   throw new Error('No stream URL available for this station');

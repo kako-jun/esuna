@@ -119,11 +119,12 @@ describe('往復', () => {
     assert.equal(parsed.data.favorites[0].data.requiresBackend, false)
   })
 
-  test('NHK WORLD RADIO JAPAN (streamUrl が空文字) のお気に入りは往復で残り、streamUrl だけ落ちる (ラウンド 2 再レビュー MUST-1)', () => {
-    // カタログ実物の形を使う。streamUrl: '' を持つのはこの局だけ
+  test('NHK WORLD RADIO JAPAN のお気に入りは往復で元の形のまま残る (#8 でバックエンド解決に移行)', () => {
+    // カタログ実物の形を使う。#8 以降は service: 'nhk' / requiresBackend: true で、
+    // streamUrl は持たない（再生画面が id でカタログを引き直し、バックエンドが解決する）
     const station = radio.getStationById('nhk-world')
     assert.ok(station, 'カタログに nhk-world が無い')
-    assert.equal(station.streamUrl, '')
+    assert.equal(station.streamUrl, undefined)
     // RadioStationList の 6 番が保存する形 (toggleFavorite が id と addedAt を足す)
     const favorite = {
       id: 'radio_1',
@@ -139,17 +140,17 @@ describe('往復', () => {
     assert.deepEqual(exported.skipped, [])
     const parsed = backup.parseBackupJson(exported.json)
     assert.equal(parsed.ok, true)
-    // streamUrl は落ち、それ以外は元の形のまま残る
+    // 元の形のまま残る
     assert.deepEqual(parsed.data.favorites, [{
       id: 'radio_1',
       type: 'radio',
       title: station.name,
       description: station.description,
-      data: { id: 'nhk-world', name: station.name, description: station.description, service: 'other' },
+      data: { id: 'nhk-world', name: station.name, description: station.description, service: 'nhk', requiresBackend: true },
       addedAt: '2026-01-01T00:00:00.000Z',
     }])
     // 取り込んだ data でも、再生画面の入口 (id でカタログを引き直す getStreamUrl) は
-    // カタログの局にたどり着ける。streamUrl が落ちても引き直しには要らない
+    // カタログの局にたどり着ける
     assert.equal(radio.getStationById(parsed.data.favorites[0].data.id)?.id, 'nhk-world')
     // 取り込みまで通す
     storage.removeItem('esuna')
