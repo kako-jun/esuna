@@ -79,8 +79,15 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
   test('読み込みの続きは speakEpisode でなく自動開始で、案内は実際に起きることに合わせる', () => {
     assert.ok(loadBlock.includes('later(() => autoStartOnEntry(), 2000)'), '読み込み後の続きが自動開始でない');
     assert.ok(!loadBlock.includes('later(() => speakEpisode(), 2000)'), '従来の情報読み上げが残っている');
-    assert.ok(loadBlock.includes("willStart ? '再生' : '説明'"), '案内の「再生します / 説明します」が判断と連動していない');
+    assert.ok(loadBlock.includes("decision === 'start-audio' ? '再生' : '説明'"), '案内の「再生します / 説明します」が判断と連動していない');
     assert.ok(loadBlock.includes('progressNotice(lastSaved)'), '読み込み案内の進捗の知らせが消えている');
+  });
+
+  test('読み込み案内は言う時点の状態で判断し直し、取り消されていたら出さない (S-1)', () => {
+    assert.ok(loadBlock.includes('superseded: autoStartSuperseded'), '案内の判断が言う時点の取り消し状態を見ていない');
+    assert.ok(loadBlock.includes("if (decision === 'none') return"), '取り消し時に案内を止める分岐が無い');
+    assert.ok(loadBlock.includes('episodes[currentIndex]?.audio_url'), '案内が言う時点の現在の回で判断していない');
+    assert.ok(!loadBlock.includes('episodes[baseline]?.audio_url'), '案内が読み込み時点の回で固定されている');
   });
 
   test('自動開始は判断ヘルパーを使い、音声が無い回だけ情報の読み上げに戻る', () => {
@@ -94,7 +101,8 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
 
   test('共通の開始経路は再生中に呼んでも一時停止に倒れず、失敗時は 5 番を案内する', () => {
     assert.ok(startBlock.includes('isPlaying()'), '開始経路に再生中のガードが無い');
-    assert.ok(startBlock.includes('もう一度5番をタップしてください'), '自動再生制限の失敗案内が無い');
+    assert.ok(startBlock.includes('もう一度5番をタップしてください'), '手動の失敗案内が無い');
+    assert.ok(startBlock.includes('5番をタップすると再生できます'), '自動開始の失敗案内が「もう一度」になっている (N-1)');
     assert.ok(startBlock.includes("if (announce) props.speech.speak('再生を開始します')"), '開始の読み上げが手動だけになっていない');
     // 5 番 (手動) は開始経路を announce=true で共有する
     const playBlock = playerSource.slice(
@@ -105,9 +113,47 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
     assert.ok(playBlock.includes('再生を一時停止しました'), '5 番の一時停止が無くなっている');
   });
 
-  test('利用者の操作が入場時の自動開始を取り消す (5 番・前/次・4 番・8 番)', () => {
+  test('開始の遅れた続きは、離脱・要素の差し替え後に状態も案内も触らない (M-3)', () => {
+    assert.ok(startBlock.includes('const generation = ++startGeneration'), '開始の世代を取っていない');
+    assert.ok(startBlock.includes('audioRef !== audio'), '要素の同一性ガードが無い');
+    assert.ok(startBlock.includes('disposed'), '離脱ガードが無い');
+    assert.ok(startBlock.includes('if (stale()) return false'), '遅れた成功/失敗を捨てる分岐が無い');
+    const releaseBlock = playerSource.slice(
+      playerSource.indexOf('const releaseAudio'),
+      playerSource.indexOf('const ensureAudio'),
+    );
+    assert.ok(releaseBlock.includes('startGeneration++'), '解放で世代が進んでいない');
+  });
+
+  test('利用者の操作が入場時の自動開始を取り消す (サイト別に固定。S-3)', () => {
+    const slice = (from, to) => playerSource.slice(playerSource.indexOf(from), playerSource.indexOf(to));
+    // 5 番 (再生/一時停止)
+    assert.ok(slice('const playAudio', 'const stopAudio').includes('autoStartSuperseded = true'), '5 番の取り消しが無い');
+    // 4 番 (エピソードの説明)
+    assert.ok(slice('const speakEpisodeInfo', '// Audio 要素').includes('autoStartSuperseded = true'), '4 番の取り消しが無い');
+    // 前 / 次
+    assert.ok(slice("label: '前のエピソード'", "wrappedLabel('次の").includes('autoStartSuperseded = true'), '前の取り消しが無い');
+    assert.ok(slice("wrappedLabel('次の", "wrappedLabel('エピソードの").includes('autoStartSuperseded = true'), '次の取り消しが無い');
+    // 8 番の内部フック (音声が動いている/止まっているとき)
+    const pauseBlock = slice('const pauseResumeBase = createPauseResumeAction', 'const pauseResume = {');
+    assert.ok((pauseBlock.split('autoStartSuperseded = true').length - 1) >= 2, '8 番フック (停止/再開) の取り消しが足りない');
+    // 7 番・8 番の入り口の包み (M-1/S-2): 生成した部品の action を包み、押した時点で取り消す
+    assert.ok(slice('const superseding', 'const stillSelected').includes('autoStartSuperseded = true'), '包みが取り消していない');
+    assert.ok(playerSource.includes('superseding(sleepTimerBase.action())'), '7 番が包まれていない');
+    assert.ok(playerSource.includes('superseding(pauseResumeBase.action())'), '8 番が包まれていない');
+    // 9 番は grid-guide の opt-in フック (M-2): PodcastPlayer が onInvoke で取り消し、
+    // grid-guide 側はフックを案内の前に呼ぶ (他画面は渡さないので挙動は変わらない)
+    const guideBlock = playerSource.slice(playerSource.indexOf("createGuideAction('Podcastエピソード一覧'"), playerSource.indexOf("createGuideAction('Podcastエピソード一覧'") + 400);
+    assert.ok(guideBlock.includes('onInvoke') && guideBlock.includes('autoStartSuperseded = true'), '9 番の取り消しが無い');
+    const guideSource = fs.readFileSync(new URL('../src/lib/grid-guide.ts', import.meta.url), 'utf8');
+    assert.ok(guideSource.includes('options?.onInvoke?.()'), 'grid-guide が onInvoke を呼んでいない');
+    // おやすみタイマー満了の全体停止 (S-2)
+    const stopBlock = playerSource.slice(playerSource.indexOf('registerGlobalStop(() =>'), playerSource.indexOf('registerGlobalStop(() =>') + 400);
+    assert.ok(stopBlock.includes('autoStartSuperseded = true'), '全体停止の取り消しが無い');
+    // 総数も固定する: どれか 1 サイトの代入を消したら落ちる
+    // (5 番・4 番・前・次・8 番フック×2・包み・9 番フック・全体停止 = 9)
     const cancellations = playerSource.split('autoStartSuperseded = true').length - 1;
-    assert.ok(cancellations >= 5, `自動開始の取り消しが足りない (${cancellations})`);
+    assert.equal(cancellations, 9, `自動開始の取り消しサイト数が変わっている (${cancellations})`);
   });
 
   test('読み込み済みのまま入り直したときも、案内に続けて自動開始する', () => {
@@ -118,5 +164,8 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
     assert.ok(mountBlock.includes('読み込み済みです'), '入り直しの案内が無い');
     assert.ok(mountBlock.includes('later(() => autoStartOnEntry(), 2000)'), '入り直しで自動開始が配線されていない');
     assert.ok(mountBlock.includes('stillSelected(podcast.id)'), '入り直しの案内に番組の取り違え防止が無い');
+    // 入り直しの案内も言う時点の状態で判断し直す (S-1)
+    assert.ok(mountBlock.includes('superseded: autoStartSuperseded'), '入り直しの案内が言う時点の取り消し状態を見ていない');
+    assert.ok(mountBlock.includes("if (decision === 'none') return"), '入り直しで取り消し時に案内を止める分岐が無い');
   });
 });

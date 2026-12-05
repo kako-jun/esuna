@@ -54,6 +54,13 @@ export function createGuideAction(
   speech: SpeechManager,
   getActions: () => GridAction[],
   note?: string,
+  options?: {
+    /**
+     * 案内を読み始める前に呼ばれる任意のフック (opt-in。渡さない画面の挙動は変わらない)。
+     * Podcast 再生画面が、入場時の自動開始を取り消すために使う (#135 レビュー M-2)
+     */
+    onInvoke?: () => void;
+  },
 ): GridAction {
   // 画面が表示された時点で、その画面の固定文(ラベル群)と画面案内文を登録する(#130)。
   // 事前合成の優先順位(現在の画面 → 隣接階層 → 残り)の材料になる。
@@ -89,6 +96,7 @@ export function createGuideAction(
   return {
     ...wrappedLabel('画面\n案内'),
     action: () => {
+      options?.onInvoke?.();
       register();
       // 画面案内は、その画面のラベル群から決まる固定文(#130)
       speech.speak(buildGridGuide(pageName, getActions(), note), { fixed: true });

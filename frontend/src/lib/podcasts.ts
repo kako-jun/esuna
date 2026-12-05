@@ -100,6 +100,10 @@ export type EpisodeInfoReadState = ReturnType<typeof createEpisodeInfoReadState>
 /**
  * Podcast 再生画面を開いたときの自動開始の判断 (#135)。
  * 読み込み案内のあとに 1 回だけ使う。判断材料は呼び出し側がその時点の状態から渡す。
+ * この判断自体は番組の同一性を見ない (#135 レビュー N-2): episodeCount / audioUrl が
+ * 「いま選ばれている番組の現在の回」のものであることは呼び出し側の前提とする。
+ * PodcastPlayer では、画面の退出経路がどちらもエピソードを空にすること
+ * (ストアに残るのは同じ番組のエピソードだけ) でこの前提を保っている。
  *
  * - 'start-audio': 現在の回 (再開のときは再開した回) の音声を自動で始める
  * - 'read-info': 音声が無い回なので、従来どおり回の情報を読み上げる
