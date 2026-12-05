@@ -140,10 +140,7 @@ export async function resolveNhkStreamUrls(
   }
 
   if (!nhkConfigFetchInFlight) {
-    nhkConfigFetchInFlight = (async (): Promise<Record<
-      string,
-      string
-    > | null> => {
+    const promise = (async (): Promise<Record<string, string> | null> => {
       try {
         const response = await fetchFn(NHK_CONFIG_URL, {
           signal: AbortSignal.timeout(10_000),
@@ -163,10 +160,19 @@ export async function resolveNhkStreamUrls(
         return parsed;
       } catch {
         return null;
-      } finally {
-        nhkConfigFetchInFlight = null;
       }
     })();
+    nhkConfigFetchInFlight = promise;
+    // in-flight のクリアは代入後に登録する。fetchFn が同期的に throw すると
+    // async 関数は代入完了前に同期的に完了するため、IIFE 内の finally で
+    // クリアすると代入がその後に上書きし、解決済み Promise が残り続けて
+    // 以後 fetch が再試行されなくなる。同一 Promise のときだけクリアする。
+    const clearInFlight = () => {
+      if (nhkConfigFetchInFlight === promise) {
+        nhkConfigFetchInFlight = null;
+      }
+    };
+    promise.then(clearInFlight, clearInFlight);
   }
 
   const fetched = await nhkConfigFetchInFlight;
