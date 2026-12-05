@@ -177,6 +177,19 @@ describe('プレイヤーの配線（ソース突合）', () => {
     assert.match(radioPlayer, /\}\)\s*: new Hls\(\)/)
   })
 
+  test('F-P5: RadioPlayer は headers 有りで hls.js が使えない場合、再生を試みず専用案内を出す', () => {
+    assert.match(radioPlayer, /if \(headers && !Hls\.isSupported\(\)\) \{/)
+    assert.ok(radioPlayer.includes('このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。'))
+    // 専用案内の分岐は、ネイティブ再生（audio.src 代入）より前に return する
+    const branch = radioPlayer.indexOf('if (headers && !Hls.isSupported())')
+    const native = radioPlayer.indexOf('audio.src = streamUrl')
+    assert.ok(branch >= 0 && native > branch, '専用案内の分岐がネイティブ再生より前に無い')
+  })
+
+  test('F-P6: AutoplayPlayer は headers 有りで hls.js が使えない場合、その局を再生失敗として次へ進める', () => {
+    assert.match(autoplayPlayer, /if \(headers && !Hls\.isSupported\(\)\) \{\s*\/\/ radiko は[\s\S]*?fail\(\);\s*return;/)
+  })
+
   test('F-P4: AutoplayPlayer も headers 有りなら xhrSetup 付き、無しなら従来生成になる', () => {
     assert.match(autoplayPlayer, /const \{ streamUrl, headers \} = await getStreamUrl\(station\.id\)/)
     assert.match(autoplayPlayer, /const hls = headers\s*\? new Hls\(\{\s*xhrSetup: \(xhr\) => \{/)

@@ -45,6 +45,20 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         isHls = streamUrl.includes('.m3u8')
       }
 
+      if (headers && !Hls.isSupported()) {
+        // radiko は全リクエストに認証トークンのヘッダーが必須だが、hls.js
+        // （MSE）が使えない環境ではネイティブ再生にヘッダーを付けられず
+        // 必ず失敗する。無言で失敗させず、理由と対処を案内して止める
+        setIsLoading(false)
+        setError(
+          'このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。',
+        )
+        props.speech.speak(
+          'このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。1番で戻ってください。',
+        )
+        return
+      }
+
       if (isHls && Hls.isSupported()) {
         // Chrome / Firefox / Edge: hls.js で再生（MSE ベース）
         // radiko は全リクエストに認証トークンのヘッダーが必要なので、headers が

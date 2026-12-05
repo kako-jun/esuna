@@ -252,6 +252,13 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         props.speech.speak('ラジオの再生に失敗しました。次のコンテンツへ進みます', { interrupt: true });
       };
       audio.addEventListener('error', fail);
+      if (headers && !Hls.isSupported()) {
+        // radiko は全リクエストに認証トークンのヘッダーが必須だが、hls.js
+        // （MSE）が使えない環境ではネイティブ再生にヘッダーを付けられず
+        // 必ず失敗する。その局は再生失敗として扱い、次へ進む
+        fail();
+        return;
+      }
       if (isHls && Hls.isSupported()) {
         const hls = headers
           ? new Hls({
