@@ -1,5 +1,15 @@
-import { createSignal, onMount } from 'solid-js'
+import { createEffect, createSignal, onMount } from 'solid-js'
 import { RSSReader, RSSItem } from '../lib/rss'
+import { useAppStore } from '../lib/store'
+import {
+  PROGRESS_GUIDE_NOTE,
+  decideProgressSave,
+  getProgress,
+  hasUsableProgress,
+  progressNotice,
+  resolveRSSResumeIndex,
+  saveProgress,
+} from '../lib/progress'
 import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
@@ -21,12 +31,53 @@ interface RSSArticleReaderProps {
 export default function RSSArticleReader(props: RSSArticleReaderProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
+  const store = useAppStore()
   const [articles, setArticles] = createSignal<RSSItem[]>([])
   const [currentIndex, setCurrentIndex] = createSignal(0)
   const [loading, setLoading] = createSignal(false)
   const [error, setError] = createSignal<string | null>(null)
   const [feedName, setFeedName] = createSignal('')
+  const [feed, setFeed] = createSignal<{ name: string; url: string } | null>(null)
   const rssReader = new RSSReader()
+
+  // 開いた時点の記事・動かしたか・直近の記録が成功したか。開いただけでは前回の保存位置を上書きしない
+  let baseline = 0
+  let moved = false
+  let lastSaved = true
+
+  // 記事を移動するたびに、今の位置を自動で記録する（Podcast と同じ流儀。#142）。
+  // 再開に必要なフィードと記事のリンク・題名も一緒に持つ
+  createEffect(() => {
+    const currentFeed = feed()
+    const items = articles()
+    const index = currentIndex()
+    if (!currentFeed || items.length === 0) return
+    const article = items[index]
+    if (!article) return
+    const decision = decideProgressSave(
+      index,
+      baseline,
+      moved,
+      hasUsableProgress(getProgress('rss-article', currentFeed.url), items.length),
+    )
+    moved = decision.moved
+    if (!decision.save) {
+      lastSaved = true
+      return
+    }
+    lastSaved = saveProgress({
+      id: currentFeed.url,
+      type: 'rss-article',
+      title: currentFeed.name,
+      currentIndex: index,
+      totalCount: items.length,
+      data: {
+        feed: { name: currentFeed.name, url: currentFeed.url },
+        articleLink: article.link,
+        articleTitle: article.title,
+      },
+    })
+  })
 
   onMount(() => {
     loadArticles()
@@ -40,23 +91,42 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       props.onBack()
       return
     }
-    const feed = JSON.parse(feedJson)
-    setFeedName(feed.name)
+    const selectedFeed = JSON.parse(feedJson)
+    setFeedName(selectedFeed.name)
+    setFeed({ name: selectedFeed.name, url: selectedFeed.url })
     setLoading(true)
     setError(null)
     try {
-      const rssFeed = await rssReader.fetchRSS(feed.url)
+      const rssFeed = await rssReader.fetchRSS(selectedFeed.url)
+      // 続きから開いたときは、保存した記事へ移る。フィードは並び替わるのでリンク優先、
+      // 無ければ番号を範囲内に丸める (lib/progress.ts の resolveRSSResumeIndex)
+      const resumed = resolveRSSResumeIndex(rssFeed.items, {
+        index: store.state.resumeArticleIndex,
+        link: store.state.resumeArticleLink,
+      })
+      // 再取得 (6 番) では再開指定は無いので、今いる記事を基準にして位置を保つ
+      const startIndex =
+        resumed ?? (rssFeed.items.length > 0 ? Math.min(currentIndex(), rssFeed.items.length - 1) : 0)
+      baseline = startIndex
+      moved = false
       setArticles(rssFeed.items)
-      const first = rssFeed.items[0]
-      const texts = [
-        `${feed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます`,
-      ]
-      if (first) texts.push(`記事 1。${spokenTitle(first.title)}${first.description}`)
-      props.speech.speakQueue(texts)
+      if (resumed !== null) setCurrentIndex(resumed)
+      store.setResumeArticleLocator(null)
+      const start = rssFeed.items[startIndex]
+      // 記録 (createEffect) が済んでから案内する (PodcastPlayer の読み込み案内と同じ順序)
+      setTimeout(() => {
+        const texts = [
+          resumed !== null
+            ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事から読み上げます。${progressNotice(lastSaved)}`
+            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます`,
+        ]
+        if (start) texts.push(`記事 ${startIndex + 1}。${spokenTitle(start.title)}${start.description}`)
+        props.speech.speakQueue(texts)
+      }, 500)
     } catch (err) {
       console.error('Failed to load RSS:', err)
       const msg = failureSpeech(
-        `${feed.name}`,
+        `${selectedFeed.name}`,
         '外部サイトの都合で取得に失敗することがあります。',
         false,
       )
@@ -192,7 +262,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       },
       sleepTimer.action(),
       pauseResume.action(),
-      createGuideAction('RSSニュース記事一覧', props.speech, () => actionList),
+      createGuideAction('RSSニュース記事一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
     ]
 
     return actionList

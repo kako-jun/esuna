@@ -79,6 +79,30 @@ export function clampResumeIndex(resume: number | null | undefined, count: numbe
   return Math.min(Math.max(Math.floor(resume), 0), Math.floor(count) - 1)
 }
 
+/** RSS の再開指定。保存した記事のリンクと番号の組 */
+export interface RSSResumeLocator {
+  index: number | null | undefined
+  link?: string | null
+}
+
+/**
+ * RSS の再開位置を決める。フィードは並び替え・差し替えが起きるので、保存した記事の
+ * リンクが今の記事一覧にあれば、その記事を優先する。リンクが無い・見つからないときは
+ * 保存した番号を範囲内に丸める。記事が 0 件・再開指定が無ければ null（再開しない）
+ */
+export function resolveRSSResumeIndex(
+  items: readonly { link: string }[],
+  locator: RSSResumeLocator | null | undefined,
+): number | null {
+  if (!locator || items.length === 0) return null
+  const link = typeof locator.link === 'string' ? locator.link.trim() : ''
+  if (link) {
+    const byLink = items.findIndex((item) => item.link === link)
+    if (byLink >= 0) return byLink
+  }
+  return clampResumeIndex(locator.index, items.length)
+}
+
 /**
  * 今ある保存位置が、再開に使える（件数の範囲内の）ものか。
  * 範囲外（例: 50 で 4 区切り）は使えない扱いにして、丸めた位置で保存し直す

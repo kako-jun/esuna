@@ -212,7 +212,11 @@ function sanitizeContentData(v: unknown): Checked<Record<string, unknown> | null
     takeUrlDroppingEmpty(out, v, 'streamUrl') &&
     take(out, v, 'requiresBackend', bool) &&
     take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
-    take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50))
+    take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50)) &&
+    // RSS の「前回の続き」は data に { feed: {name, url}, articleLink, articleTitle } を持つ (#142)
+    take(out, v, 'articleLink', str) &&
+    take(out, v, 'articleTitle', str) &&
+    take(out, v, 'feed', sanitizeContentData)
   return ok ? out : FAIL
 }
 
