@@ -46,20 +46,26 @@ describe('resolveNhkStreamUrls: 失敗時はフォールバック（キャッシ
     assert.equal(calls.length, 1);
   });
 
-  test('C2: fetchFn が同期 throw してもフォールバックを返す', async () => {
-    // 注意（実装バグの回避）: 同期 throw の場合、radio.ts の in-flight IIFE は
-    // 代入前に finally が走って解決済み Promise が in-flight に残留し、
-    // 以後の呼び出しが二度と fetch しなくなる（失敗の実質キャッシュ）。
-    // 実装は変更しない決まりのため、C2 だけ別モジュールインスタンス
-    // （クエリ付き import）で実行し、他観点への状態汚染を断つ。
-    // バグ自体は別途報告する。
-    const fresh = await import('../src/scrapers/radio.ts?nhk-c2-fresh');
+  test('C2: fetchFn が同期 throw してもフォールバックを返し、次回は再試行する', async () => {
+    // 回帰観点: 以前は同期 throw の場合、radio.ts の in-flight Promise が
+    // 解除されずに残留し、以後の呼び出しが二度と fetch しなくなる
+    // （失敗の実質キャッシュ）バグがあった。修正済み（30a8ea2）のため、
+    // 通常の import 済みモジュールで実行し、同期 throw の後も次回呼び出しで
+    // fetch が再試行されることまで固定する。再試行側も失敗（reject）に
+    // しておくのは、成功させるとキャッシュができて後続観点を壊すため。
+    let behavior = 'sync-throw';
     const { fetchFn, calls } = recordingFetch(() => {
-      throw new Error('sync boom');
+      if (behavior === 'sync-throw') throw new Error('sync boom');
+      return Promise.reject(new Error('network down'));
     });
-    const result = await fresh.resolveNhkStreamUrls({ fetchFn });
-    assert.deepEqual(result, fresh.NHK_FALLBACK_STREAM_URLS);
+    const result = await resolveNhkStreamUrls({ fetchFn });
+    assert.deepEqual(result, NHK_FALLBACK_STREAM_URLS);
     assert.equal(calls.length, 1);
+
+    behavior = 'reject';
+    const second = await resolveNhkStreamUrls({ fetchFn });
+    assert.deepEqual(second, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 2, '同期 throw の後に fetch が再試行されていない');
   });
 
   test('C3: HTTP 404 / 500 ならフォールバックを返す', async () => {
