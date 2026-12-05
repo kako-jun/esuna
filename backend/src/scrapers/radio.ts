@@ -38,6 +38,15 @@ const NHK_CONFIG_URL = "https://www.nhk.or.jp/radio/config/config_web.xml";
 /** config 取得結果のキャッシュ保持期間（6時間） */
 const NHK_CONFIG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
+/**
+ * 動的取得が失敗した後の再試行抑制期間（60秒）。
+ * 失敗を一切記録しないと、config エンドポイントの障害・ハング時に
+ * 再生開始のたびに最大10秒（fetch の timeout）待ってからフォールバック
+ * することになる。それを避けるための短い抑制期間であり、成功時の
+ * キャッシュ TTL（6時間）とは別の、障害時の遅延抑制のための仕組み。
+ */
+const NHK_CONFIG_RETRY_AFTER_FAILURE_MS = 60_000;
+
 /** フォールバック用ハードコード URL（東京エリア、2026-12-05 の config 時点） */
 export const NHK_FALLBACK_STREAM_URLS: Record<string, string> = {
   "nhk-r1": "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
@@ -53,8 +62,44 @@ const NHK_CONFIG_TAGS: Record<string, string> = {
 };
 
 /**
+ * XML エンティティを復号する（名前付き参照と数値文字参照）。
+ * 単一パスの置換なので、`&amp;lt;` が `<` になるような二重復号は起きない。
+ */
+function decodeXmlEntities(text: string): string {
+  return text.replace(
+    /&(#x[0-9a-fA-F]+|#\d+|amp|lt|gt|quot|apos);/g,
+    (whole, body: string) => {
+      switch (body) {
+        case "amp":
+          return "&";
+        case "lt":
+          return "<";
+        case "gt":
+          return ">";
+        case "quot":
+          return '"';
+        case "apos":
+          return "'";
+        default: {
+          const codePoint = body.startsWith("#x")
+            ? parseInt(body.slice(2), 16)
+            : parseInt(body.slice(1), 10);
+          try {
+            return String.fromCodePoint(codePoint);
+          } catch {
+            return whole;
+          }
+        }
+      }
+    }
+  );
+}
+
+/**
  * XML の要素テキストを取り出す（CDATA 対応、空白は trim）。
  * 要素が無ければ null。
+ * CDATA でない通常テキストは XML エンティティを復号する。
+ * CDATA の中身は復号しない（それが CDATA の意味そのもの）。
  */
 function extractXmlText(block: string, tag: string): string | null {
   const match = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
@@ -63,21 +108,25 @@ function extractXmlText(block: string, tag: string): string | null {
   }
   const inner = match[1].trim();
   const cdata = inner.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
-  return (cdata ? cdata[1] : inner).trim();
+  return (cdata ? cdata[1] : decodeXmlEntities(inner)).trim();
 }
 
 /**
- * ストリーム URL として採用できるか検証する。
- * parse できて https で、ホストが `.nhk` で終わる場合のみ true。
+ * ストリーム URL として採用できるか検証し、正規化済み URL を返す。
+ * parse できて https で、ホストが `.nhk` で終わる場合のみ
+ * `new URL(value).href`（正規化済み）を返し、それ以外は null。
  */
-function isValidNhkStreamUrl(value: string): boolean {
+function normalizeNhkStreamUrl(value: string): string | null {
   let url: URL;
   try {
     url = new URL(value);
   } catch {
-    return false;
+    return null;
   }
-  return url.protocol === "https:" && url.hostname.endsWith(".nhk");
+  if (url.protocol !== "https:" || !url.hostname.endsWith(".nhk")) {
+    return null;
+  }
+  return url.href;
 }
 
 /**
@@ -87,6 +136,9 @@ function isValidNhkStreamUrl(value: string): boolean {
  */
 export function parseNhkConfigXml(xml: string): Record<string, string> | null {
   const dataBlocks = xml.match(/<data>[\s\S]*?<\/data>/g) ?? [];
+  // 東京ブロックは最初に見つけたものだけを採用する。複数あり先行が
+  // 壊れている場合に後方を救済はせず、丸ごとフォールバックに委ねる
+  // （フォールバック定数が安全網であり、実 config の東京ブロックは1つだけ）。
   for (const block of dataBlocks) {
     if (extractXmlText(block, "area") !== "tokyo") {
       continue;
@@ -94,10 +146,11 @@ export function parseNhkConfigXml(xml: string): Record<string, string> | null {
     const urls: Record<string, string> = {};
     for (const [stationId, tag] of Object.entries(NHK_CONFIG_TAGS)) {
       const value = extractXmlText(block, tag);
-      if (!value || !isValidNhkStreamUrl(value)) {
+      const normalized = value ? normalizeNhkStreamUrl(value) : null;
+      if (!normalized) {
         return null;
       }
-      urls[stationId] = value;
+      urls[stationId] = normalized;
     }
     return urls;
   }
@@ -115,6 +168,20 @@ let nhkConfigCache: NhkConfigCache | null = null;
 /** 同時リクエストで config の fetch が重複しないよう共有する Promise */
 let nhkConfigFetchInFlight: Promise<Record<string, string> | null> | null =
   null;
+
+/** 最後に動的取得が失敗した時刻（deps の now 基準）。成功したら null に戻す */
+let nhkConfigLastFailureAt: number | null = null;
+
+/**
+ * テスト専用: モジュール状態（キャッシュ・in-flight・失敗時刻）を初期化する。
+ * aozora の parse export と同じく、テスト可能性のための export であり、
+ * 本番コードからは呼ばないこと。
+ */
+export function resetNhkConfigStateForTest(): void {
+  nhkConfigCache = null;
+  nhkConfigFetchInFlight = null;
+  nhkConfigLastFailureAt = null;
+}
 
 export interface ResolveNhkStreamUrlsDeps {
   fetchFn?: typeof fetch;
@@ -136,7 +203,22 @@ export async function resolveNhkStreamUrls(
     nhkConfigCache &&
     now() - nhkConfigCache.fetchedAt < NHK_CONFIG_CACHE_TTL_MS
   ) {
-    return nhkConfigCache.urls;
+    // 呼び出し側の変更がキャッシュを汚染しないよう浅いコピーで返す
+    return { ...nhkConfigCache.urls };
+  }
+
+  // 直近の失敗から抑制期間内は fetch を試みず、直ちにフォールバックへ進む
+  // （in-flight 中の失敗も下の IIFE 内で記録されるので、共有 Promise の
+  // 失敗もここで効く）。
+  if (
+    !nhkConfigFetchInFlight &&
+    nhkConfigLastFailureAt !== null &&
+    now() - nhkConfigLastFailureAt < NHK_CONFIG_RETRY_AFTER_FAILURE_MS
+  ) {
+    if (nhkConfigCache) {
+      return { ...nhkConfigCache.urls };
+    }
+    return { ...NHK_FALLBACK_STREAM_URLS };
   }
 
   if (!nhkConfigFetchInFlight) {
@@ -150,15 +232,19 @@ export async function resolveNhkStreamUrls(
           },
         });
         if (!response.ok) {
+          nhkConfigLastFailureAt = now();
           return null;
         }
         const parsed = parseNhkConfigXml(await response.text());
         if (!parsed) {
+          nhkConfigLastFailureAt = now();
           return null;
         }
         nhkConfigCache = { urls: parsed, fetchedAt: now() };
+        nhkConfigLastFailureAt = null;
         return parsed;
       } catch {
+        nhkConfigLastFailureAt = now();
         return null;
       }
     })();
@@ -177,12 +263,13 @@ export async function resolveNhkStreamUrls(
 
   const fetched = await nhkConfigFetchInFlight;
   if (fetched) {
-    return fetched;
+    // 呼び出し側の変更がキャッシュを汚染しないよう浅いコピーで返す
+    return { ...fetched };
   }
   if (nhkConfigCache) {
-    return nhkConfigCache.urls;
+    return { ...nhkConfigCache.urls };
   }
-  return NHK_FALLBACK_STREAM_URLS;
+  return { ...NHK_FALLBACK_STREAM_URLS };
 }
 
 /**
@@ -203,12 +290,18 @@ async function getNhkStreamUrl(stationId: string): Promise<string> {
     return NHK_WORLD_URL;
   }
 
-  if (!(stationId in NHK_FALLBACK_STREAM_URLS)) {
+  // stationId はルートパラメータ経由の利用者入力。`in` 演算子は継承
+  // プロパティ（'toString' / 'constructor' / '__proto__' 等）にも一致して
+  // しまうため、所属判定は Object.hasOwn で自前プロパティだけを見る。
+  if (!Object.hasOwn(NHK_FALLBACK_STREAM_URLS, stationId)) {
     throw new Error(`Unknown NHK station: ${stationId}`);
   }
 
   const urls = await resolveNhkStreamUrls();
-  return urls[stationId] ?? NHK_FALLBACK_STREAM_URLS[stationId];
+  if (Object.hasOwn(urls, stationId)) {
+    return urls[stationId];
+  }
+  return NHK_FALLBACK_STREAM_URLS[stationId];
 }
 
 /**
