@@ -53,12 +53,17 @@ describe('ルート /api/radio/stream-url: ステータスマッピング（ソ�
     assert.ok(!route.includes('const message = String(e);'), 'String(e) で message を作っている');
   });
 
-  test('R-E7: 403 経路（RadikoAreaError 分岐）は console.error より前に return し、ログを呼ばない', () => {
+  test('R-E7: 403 経路（RadikoAreaError 分岐から次の処理までの範囲）は console.error より前に return し、ログを呼ばない', () => {
     const areaBranch = route.indexOf('e instanceof RadikoAreaError');
     const errorLog = route.indexOf('console.error');
     assert.ok(areaBranch >= 0 && errorLog > areaBranch, '分岐順序が想定と違う');
-    // 403 分岐の中に console.error が無いこと
-    const branchText = route.slice(areaBranch, route.indexOf('}', areaBranch));
-    assert.ok(!branchText.includes('console.error'), '403 分岐内で console.error が呼ばれている');
+    // 403 分岐の範囲は、最初の '}' で止めず、次の処理（message の算出）の
+    // 開始位置までを構造的なアンカーとして切り取る。分岐全体（return と
+    // 閉じ括弧を含む範囲）に console.error が無いことを検証する
+    const nextStep = route.indexOf('const message', areaBranch);
+    assert.ok(nextStep > areaBranch, '403 分岐の次の処理が見つからない');
+    const branchText = route.slice(areaBranch, nextStep);
+    assert.match(branchText, /return c\.json\(\{ error: e\.message \}, 403\);/);
+    assert.ok(!branchText.includes('console.error'), '403 分岐の範囲内で console.error が呼ばれている');
   });
 });
