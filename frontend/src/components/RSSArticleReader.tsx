@@ -127,6 +127,10 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     const feedJson =
       typeof window !== 'undefined' ? sessionStorage.getItem('selectedRSSFeed') : null
     if (!feedJson) {
+      // フィード未選択で画面を開けなかったときの再開指定の扱いは、保存値が壊れていた
+      // ときとそろえ、shouldClearRSSResumeLocator('no-feed') の判断を通す (#142 レビュー Nit-1)
+      if (shouldClearRSSResumeLocator('no-feed')) store.setResumeArticleLocator(null)
+      setLoading(false)
       props.speech.speak('フィードが選択されていません。1番で戻ってください。')
       props.onBack()
       return
@@ -146,7 +150,9 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       }
       selectedFeed = parsed as { name: string; url: string }
     } catch {
-      store.setResumeArticleLocator(null)
+      // フィード未選択のときと同じ 'no-feed' の判断を通して消す (#142 レビュー Nit-1)
+      if (shouldClearRSSResumeLocator('no-feed')) store.setResumeArticleLocator(null)
+      setLoading(false)
       props.speech.speak('フィードが選択されていません。1番で戻ってください。')
       props.onBack()
       return
@@ -184,8 +190,11 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         setCurrentIndex(startIndex)
         if (shouldClearRSSResumeLocator('success')) store.setResumeArticleLocator(null)
       })
-      // 記録 (createEffect) が済んでから案内する (PodcastPlayer の読み込み案内と同じ順序)
+      // 記録 (createEffect) が済んでから案内する (PodcastPlayer の読み込み案内と同じ順序)。
+      // 案内は 500ms 遅れて出るので、その間に 6 番の再取得が始まっていたら古い案内
+      // (古い再開位置・古い記事) は出さない。世代の確認をここでもする (#142 レビュー Sh-1)
       later(() => {
+        if (!stillCurrent(seq, selectedFeed.url)) return
         const texts = [
           resumed !== null
             ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事から読み上げます。${progressNotice(lastSaved)}`
@@ -209,7 +218,9 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       setError(msg)
       props.speech.speak(msg)
     } finally {
-      setLoading(false)
+      // 取得中を落とせるのは最新の取得だけ。古い取得の finally が、新しい取得の最中に
+      // 落とすと、中央マスの「取得中」が消えてしまう (#142 レビュー Sh-1)
+      if (!disposed && seq === loadSeq) setLoading(false)
     }
   }
 

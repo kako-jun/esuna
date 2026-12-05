@@ -91,6 +91,30 @@ describe('RSS の再開指定を消すタイミング (#142 レビュー S-1 の
     assert.ok(readerSource.includes("shouldClearRSSResumeLocator('success')"), '成功時の消去判断が配線されていない')
     assert.ok(readerSource.includes("shouldClearRSSResumeLocator('failure')"), '失敗時に消さない判断が配線されていない')
   })
+  test('フィード未選択・保存値の壊れで画面を開けなかったとき (no-feed) は消す (#142 レビュー Nit-1)', () => {
+    assert.equal(prog.shouldClearRSSResumeLocator('no-feed'), true)
+  })
+  test('開けなかった 2 つの出口はどちらも no-feed の判断を通す (#142 レビュー Nit-1)', () => {
+    const uses = readerSource.split("if (shouldClearRSSResumeLocator('no-feed'))").length - 1
+    assert.equal(uses, 2, 'フィード未選択と保存値の壊れの両方が no-feed の判断を通っていない')
+    // 直接の無条件消去が残っていない (判断を通さない消し方の再発防止)
+    assert.ok(
+      !readerSource.includes('} catch {\n      store.setResumeArticleLocator(null)'),
+      'parse 失敗時の直接消去が残っている',
+    )
+  })
+  test('成功後の案内は世代を確認してから出し、取得中は最新の取得だけが落とす (#142 レビュー Sh-1)', () => {
+    // 案内は later(..., 500) で遅れて出る。その間に再取得が始まっていたら古い案内を出さない
+    const laterAt = readerSource.indexOf('later(() => {')
+    const guardAt = readerSource.indexOf('if (!stillCurrent(seq, selectedFeed.url)) return', laterAt)
+    assert.ok(laterAt >= 0 && guardAt > laterAt, '遅延案内に世代の確認が無い')
+    // 古い取得の finally が、新しい取得の最中に取得中を落とさない
+    assert.ok(
+      readerSource.includes('if (!disposed && seq === loadSeq) setLoading(false)'),
+      'finally の取得中解除が世代で守られていない',
+    )
+    assert.ok(!readerSource.includes('} finally {\n      setLoading(false)'), '無条件の finally が残っている')
+  })
 })
 
 describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
@@ -195,6 +219,30 @@ describe('RSS の続きからが書き出し→取り込みで往復する (#142
     assert.equal(backup.applyBackup(parsed.data), true)
     assert.deepEqual(prog.getAllProgress(), before)
   })
+  test('リンク無し記事 (articleLink が空) の記録も書き出し・取り込みでき、項目だけ落ちる (#142 レビュー Sh-2)', () => {
+    // lib/rss.ts は <link> の無い記事に link: '' を返すので、この形が正規の記録
+    prog.saveProgress({
+      id: 'https://example.com/feed.xml',
+      type: 'rss-article',
+      title: 'サンプルニュース',
+      currentIndex: 1,
+      totalCount: 10,
+      data: {
+        feed: { name: 'サンプルニュース', url: 'https://example.com/feed.xml' },
+        articleLink: '',
+        articleTitle: 'リンク無しの記事',
+      },
+    })
+    const { json, skipped } = backup.exportCurrentData()
+    assert.deepEqual(skipped, [], 'progress キーごと書き出しから落ちた')
+    const parsed = backup.parseBackupJson(json)
+    assert.equal(parsed.ok, true, '書き出したファイルが取り込めない')
+    const data = parsed.data.progress[0].data
+    assert.equal('articleLink' in data, false)
+    assert.deepEqual(data.feed, { name: 'サンプルニュース', url: 'https://example.com/feed.xml' })
+    assert.equal(data.articleTitle, 'リンク無しの記事')
+    assert.equal(backup.applyBackup(parsed.data), true)
+  })
 })
 
 describe('取り込み時の RSS feed 検査 (#142 レビュー S-5 / N-1 / N-2)', () => {
@@ -224,10 +272,43 @@ describe('取り込み時の RSS feed 検査 (#142 レビュー S-5 / N-1 / N-2)
       true,
     )
   })
-  test('articleLink は URL として検査する (N-1)', () => {
+  test('articleLink は http(s) でなければ項目ごと落とし、記録は取り込む (#142 レビュー Sh-2)', () => {
+    // N-1 では httpUrl で落としていたが、lib/rss.ts は <link> 無しの記事に link: '' を
+    // 返すため、正規の記録でも articleLink: '' がありうる。記録ごと落とすのは誤り (Sh-2)
     const feed = { name: 'サンプルニュース', url: 'https://example.com/feed.xml' }
-    assert.equal(parse(rssProgress({ feed, articleLink: 'javascript:alert(1)' })).ok, false)
-    assert.equal(parse(rssProgress({ feed, articleLink: 'https://example.com/a3' })).ok, true)
+    for (const bad of ['', '/a3', 'a3', 'javascript:alert(1)', 'data:text/html,x']) {
+      const parsed = parse(rssProgress({ feed, articleLink: bad, articleTitle: '記事3' }))
+      assert.equal(parsed.ok, true, `articleLink=${JSON.stringify(bad)} で記録ごと落ちた`)
+      assert.equal('articleLink' in parsed.data.progress[0].data, false, `articleLink=${JSON.stringify(bad)} が落ちていない`)
+      // feed は残る (落とすのは articleLink の項目だけ)
+      assert.deepEqual(parsed.data.progress[0].data.feed, feed)
+    }
+    // 正しい https リンクはそのまま往復する
+    const parsed = parse(rssProgress({ feed, articleLink: 'https://example.com/a3' }))
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.data.progress[0].data.articleLink, 'https://example.com/a3')
+  })
+  test('rss-article の data が null・欠けなら feed 必須を満たさず取り込めない (#142 レビュー Nit-2)', () => {
+    assert.equal(parse(rssProgress(null)).ok, false)
+    const noData = rssProgress(undefined)
+    delete noData.progress[0].data
+    assert.equal(parse(noData).ok, false)
+    // それ以外の種類では従来どおり data: null を許す
+    const novel = parse({
+      progress: [
+        {
+          id: 'n1',
+          type: 'novel',
+          title: '作品',
+          currentIndex: 0,
+          totalCount: 3,
+          lastReadAt: '2026-01-01T00:00:00.000Z',
+          data: null,
+        },
+      ],
+    })
+    assert.equal(novel.ok, true)
+    assert.equal(novel.data.progress[0].data, null)
   })
   test('rss-article 以外の記録に壊れた feed が紛れても、feed だけ落として取り込む (N-2)', () => {
     const parsed = parse({

@@ -126,13 +126,21 @@ export function computeRSSStartIndex(
 }
 
 /**
- * RSS の再開指定を消すのは、記事の取得に成功したときだけ（#142 レビュー S-1 の判断）。
- * 取得に失敗したときは消さない: 失敗の案内から 6 番「記事を再取得」で取り直したときに、
- * 保存した記事へそのまま移れるようにするための意図的な保持。docs/menu-tree.md の
- * 「前回の続きから」にも同じ判断を書いてある
+ * RSS の再開指定を消すタイミング（#142 レビュー S-1 の判断と、その後の統一）。
+ * - success（取得に成功）: 消す。再開は果たされた
+ * - failure（取得に失敗）: 消さない。失敗の案内から 6 番「記事を再取得」で取り直したときに、
+ *   保存した記事へそのまま移れるようにするための意図的な保持。画面は開いたままなので、
+ *   その場で取り直せるのが保持の理由
+ * - no-feed（フィード未選択・選択中の保存値が壊れていて画面を開けなかった）: 消す。
+ *   画面は開かずに一覧へ戻るので、その場の取り直しはできない。開けなかった理由が
+ *   再開指定の向かう先そのもの（選択中フィード）の欠け・壊れでもあるので、残しても
+ *   次に開く別フィードへ古い指定を持ち越すだけになる
+ * docs/menu-tree.md の「前回の続きから」にも同じ判断を書いてある
  */
-export function shouldClearRSSResumeLocator(outcome: 'success' | 'failure'): boolean {
-  return outcome === 'success'
+export function shouldClearRSSResumeLocator(
+  outcome: 'success' | 'failure' | 'no-feed',
+): boolean {
+  return outcome !== 'failure'
 }
 
 /**

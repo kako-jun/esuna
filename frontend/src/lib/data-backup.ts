@@ -125,6 +125,29 @@ function takeUrlDroppingEmpty(
   return take(out, src, key, httpUrl)
 }
 
+/**
+ * URL の項目で、空文字・形式違いは項目ごと落として全体は通す（takeUrlDroppingEmpty の
+ * 拡張）。articleLink 用: lib/rss.ts は <link> の無い記事に link: '' を返すので、
+ * 正規の続きから記録でも articleLink: '' が普通にありうる。それで記録ごと・
+ * progress キーごと落とすと、リンク無し記事を読んだだけで書き出し・取り込みが
+ * 壊れる。articleLink は再開時の照合にだけ使う文字列で、開く URL として使う場所は
+ * 無い（一致しなければ番号で再開する）ので、http(s) として読めない値は落として
+ * 安全側に倒す。javascript: なども同様に項目だけ落ち、記録自体は取り込む
+ * (#142 レビュー Sh-2)
+ */
+function takeUrlDroppingInvalid(
+  out: Record<string, unknown>,
+  src: Record<string, unknown>,
+  key: string,
+): boolean {
+  const v = src[key]
+  if (v === undefined) return true
+  const checked = httpUrl(v)
+  if (checked === FAIL) return true
+  out[key] = checked
+  return true
+}
+
 /** 必須の項目を検査して out に入れる */
 function need<T>(
   out: Record<string, unknown>,
@@ -208,7 +231,9 @@ function sanitizeRSSFeed(v: unknown): Checked<Record<string, unknown>> {
 
 /**
  * data の feed 項目。rss-article の続きから記録では feed が再開に必須なので、欠け・形式違いは
- * data 全体を落とす (#142 レビュー S-5)。それ以外の記録・お気に入りでは feed は任意の項目なので、
+ * data 全体を落とす (#142 レビュー S-5)。data 自体が無い・null のときも同じく落とす
+ * (sanitizeProgress と sanitizeContentData 側で担保。#142 レビュー Nit-2)。
+ * それ以外の記録・お気に入りでは feed は任意の項目なので、
  * 壊れていたら feed だけを落として全体は通す (#142 レビュー N-2)
  */
 function takeFeed(
@@ -227,7 +252,12 @@ function sanitizeContentData(
   v: unknown,
   feedRequired = false,
 ): Checked<Record<string, unknown> | null> {
-  if (v === null) return null
+  // feed が必須の文脈 (rss-article の続きから記録) では、data: null は「feed が無い」
+  // そのものなので通さない (#142 レビュー Nit-2)。rss-article の記録は #142 で
+  // 保存が始まったばかりで、それ以前の版はこの種類の記録を作らない (記事画面に
+  // 保存処理が無かった) ため、feed 無しの旧記録を壊す心配は無い。それ以外の文脈では
+  // 従来どおり data: null を許す (お気に入りの data: null の往復テスト参照)
+  if (v === null) return feedRequired ? FAIL : null
   if (!isObject(v)) return FAIL
   const out: Record<string, unknown> = {}
   const ok =
@@ -245,8 +275,10 @@ function sanitizeContentData(
     take(out, v, 'authorId', (x) => pattern(x, /^\d{1,10}$/, 10)) &&
     take(out, v, 'fileId', (x) => pattern(x, /^[\w-]{1,50}$/, 50)) &&
     // RSS の「前回の続き」は data に { feed: {name, url}, articleLink, articleTitle } を持つ (#142)。
-    // articleLink は記事照合に使う URL なので、他の URL 項目と同じ httpUrl で検査する (#142 レビュー N-1)
-    take(out, v, 'articleLink', httpUrl) &&
+    // articleLink は記事照合にだけ使う。空・形式違いは項目ごと落とす (takeUrlDroppingInvalid
+    // の説明を参照。#142 レビュー N-1 の httpUrl 検査は、リンク無し記事の正規の記録まで
+    // 落としてしまうため Sh-2 で改めた)
+    takeUrlDroppingInvalid(out, v, 'articleLink') &&
     take(out, v, 'articleTitle', str) &&
     takeFeed(out, v, feedRequired)
   return ok ? out : FAIL
@@ -292,8 +324,11 @@ function sanitizeProgress(v: unknown): Checked<unknown> {
       need(o, x, 'currentIndex', (y) => int(y, 0, 1_000_000)) &&
       need(o, x, 'totalCount', (y) => int(y, 0, 1_000_000)) &&
       take(o, x, 'lastReadAt', dateText) &&
-      // RSS の記事の続きからは、再開に使う feed {name, url} が data に必須 (#142 レビュー S-5)
-      take(o, x, 'data', (d) => sanitizeContentData(d, x.type === 'rss-article'))
+      // RSS の記事の続きからは、再開に使う feed {name, url} を持つ data 自体が必須。
+      // data が無い・null の記録も通さない (#142 レビュー S-5 / Nit-2)
+      (x.type === 'rss-article'
+        ? need(o, x, 'data', (d) => sanitizeContentData(d, true))
+        : take(o, x, 'data', (d) => sanitizeContentData(d, false)))
     return ok ? o : FAIL
   })
 }
