@@ -14,7 +14,7 @@ import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action'
 import { createSleepTimerAction } from '../lib/sleep-action'
 import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer'
-import { EPISODE_SUMMARY_LIMIT, createEpisodeInfoReadState, podcastEpisodeInfo } from '../lib/podcasts'
+import { EPISODE_SUMMARY_LIMIT, createEpisodeInfoReadState, decidePodcastAutoStart, podcastEpisodeInfo } from '../lib/podcasts'
 import {
   PROGRESS_GUIDE_NOTE,
   clampResumeIndex,
@@ -45,6 +45,9 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   let baseline = 0
   let moved = false
   let lastSaved = true
+  // 開いたときの自動開始 (#135) がまだ有効か。利用者が先に再生・一時停止・回の移動・
+  // 説明の読み上げを操作したら無効にし、入場時のタイマーがその操作を覆さないようにする
+  let autoStartSuperseded = false
 
   // 取得を始めた番組が、取得が終わった今も選ばれているか（別の番組を開いたあとに古い結果が入らないように）。
   // この画面を離れたあとに届いた結果も入れない
@@ -91,6 +94,30 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   onMount(() => {
     if (store.state.podcastEpisodes.length === 0 && store.state.selectedPodcast) {
       loadEpisodes()
+    } else if (store.state.podcastEpisodes.length > 0 && store.state.selectedPodcast) {
+      // 読み込み済みのまま画面へ入り直したときも「開いたら自動で始まる」にそろえる (#135)。
+      // 画面を離れると onCleanup で音声は解放され、この部品の一時停止の状態も捨てられるので、
+      // 守るべき「止めたままの再生」は入り直しの時点では残っていない。
+      // 画面の中で止めた再生をタイマーが覆さないことは、autoStartOnEntry 側の
+      // superseded / 一時停止中の判定で守る
+      const podcast = store.state.selectedPodcast
+      const index = store.state.currentEpisodeIndex
+      const willStart =
+        decidePodcastAutoStart({
+          episodeCount: store.state.podcastEpisodes.length,
+          audioUrl: store.getCurrentEpisode()?.audio_url,
+          loadFailed: false,
+          isPlaying: false,
+          audioPaused: false,
+          superseded: false,
+        }) === 'start-audio'
+      later(() => {
+        if (!stillSelected(podcast.id)) return
+        props.speech.speak(
+          `${podcast.title} のエピソードは読み込み済みです。${index + 1}番目のエピソードから${willStart ? '再生' : '説明'}します。`,
+        )
+        later(() => autoStartOnEntry(), 2000)
+      }, 500)
     }
   })
 
@@ -118,15 +145,27 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         resumed = clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
         baseline = resumed ?? 0
         moved = false
+        // 自動開始の判断は読み込みが終わった時点から。取得中に触った操作では消さない
+        autoStartSuperseded = false
         store.setPodcastEpisodes(episodes)
         if (resumed !== null) store.setCurrentEpisodeIndex(resumed)
         store.setResumeEpisodeIndex(null)
       })
       later(() => {
+        // 案内は、このあと実際に起きること (音声の再生か、情報の読み上げか) に合わせる (#135)
+        const willStart =
+          decidePodcastAutoStart({
+            episodeCount: episodes.length,
+            audioUrl: episodes[baseline]?.audio_url,
+            loadFailed: false,
+            isPlaying: false,
+            audioPaused: false,
+            superseded: false,
+          }) === 'start-audio'
         props.speech.speak(
-          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから説明します` : '最新のエピソードから説明します'}。${progressNotice(lastSaved)}`,
+          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${resumed + 1}番目のエピソードから` : '最新のエピソードから'}${willStart ? '再生' : '説明'}します。${progressNotice(lastSaved)}`,
         )
-        later(() => speakEpisode(), 2000)
+        later(() => autoStartOnEntry(), 2000)
       }, 500)
     } catch (err) {
       console.error('Failed to load episodes:', err)
@@ -160,6 +199,28 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     )
   }
 
+  // 画面を開いたときの自動開始 (#135)。読み込み案内のあとにタイマーで 1 回だけ呼ばれる。
+  // 音声がある回は、従来の情報の読み上げ (speakEpisode) の代わりに音声そのものを始める。
+  // 音声が無い回は従来どおり情報を読む。取得失敗・0 件・再生中・一時停止中・
+  // 利用者が先に操作したときは何もしない (decidePodcastAutoStart が決める)。
+  // 画面を離れたあとは later の disposed 判定で呼ばれない
+  const autoStartOnEntry = () => {
+    const ep = store.getCurrentEpisode()
+    const decision = decidePodcastAutoStart({
+      episodeCount: store.state.podcastEpisodes.length,
+      audioUrl: ep?.audio_url,
+      loadFailed: error() !== null,
+      isPlaying: isPlaying(),
+      audioPaused: audioPaused(),
+      superseded: autoStartSuperseded,
+    })
+    if (decision === 'start-audio') {
+      void startAudio(false)
+    } else if (decision === 'read-info') {
+      speakEpisode()
+    }
+  }
+
   // 4 番: 番組名・題名・状態・何番目、続けて回の説明を読む (#104 段階 3)。
   // 説明が長いときは 1 回目で要約だけ、同じ回でもう一度押すと全文を読む (2 回押しで要約→全文)。
   // 回が変わったら要約からに戻る。要約→全文の状態は lib の状態機械が持ち、
@@ -167,6 +228,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   // 全文から始まってしまう。#104 段階 3 レビュー S-3)
   const infoReadState = createEpisodeInfoReadState()
   const speakEpisodeInfo = () => {
+    // 説明を聞く操作をしたので、入場時の自動開始はもう発火させない (読み上げに音声が重ならないように)
+    autoStartSuperseded = true
     const ep = store.getCurrentEpisode()
     const podcast = store.state.selectedPodcast
     if (!ep || !podcast) {
@@ -199,14 +262,9 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     audioRef = null
   }
 
-  const playAudio = async () => {
-    const ep = store.getCurrentEpisode()
-    if (!ep?.audio_url) {
-      props.speech.speak('音声ファイルが見つかりません')
-      return
-    }
+  const ensureAudio = (audioUrl: string): HTMLAudioElement => {
     if (!audioRef) {
-      audioRef = new Audio(ep.audio_url)
+      audioRef = new Audio(audioUrl)
       audioRef.preload = 'auto'
       audioRef.addEventListener('ended', () => {
         setIsPlaying(false)
@@ -219,8 +277,45 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         props.speech.speak('音声の再生に失敗しました。ファイル形式か接続に問題があります。')
       })
     }
+    return audioRef
+  }
+
+  // 音声を始める共通経路。5 番の手動操作と、開いたときの自動開始 (#135) で共有する。
+  // 再生中に呼んでも一時停止にはならず、何もしない (開始だけをする)。
+  // announce=true (手動) のときだけ「再生を開始します」を読む。自動開始は読み込み案内が
+  // 再生を予告しているので重ねて読まない。失敗したときはどちらも、音が出ていないことと
+  // 5 番で始められることを読む (自動再生制限で黙って止まる画面にしない)
+  const startAudio = async (announce: boolean): Promise<boolean> => {
+    const ep = store.getCurrentEpisode()
+    if (!ep?.audio_url || isPlaying()) return false
+    const audio = ensureAudio(ep.audio_url)
+    try {
+      await audio.play()
+      setIsPlaying(true)
+      setAudioPaused(false)
+      getSleepTimer().setPaused(false)
+      if (announce) props.speech.speak('再生を開始します')
+      return true
+    } catch (err) {
+      console.error('Play error:', err)
+      setIsPlaying(false)
+      props.speech.speak(
+        '再生に失敗しました。もう一度5番をタップしてください。ブラウザの自動再生制限の可能性があります。',
+      )
+      return false
+    }
+  }
+
+  const playAudio = async () => {
+    // 手で再生 / 一時停止したら、開いたときの自動開始のタイマーはもう発火させない
+    autoStartSuperseded = true
+    const ep = store.getCurrentEpisode()
+    if (!ep?.audio_url) {
+      props.speech.speak('音声ファイルが見つかりません')
+      return
+    }
     if (isPlaying()) {
-      audioRef.pause()
+      audioRef?.pause()
       setIsPlaying(false)
       setAudioPaused(true)
       // おやすみタイマーのカウントも止める(8 番の連動と同じ。#104 段階 2b)
@@ -228,19 +323,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       props.speech.speak('再生を一時停止しました')
       return
     }
-    try {
-      await audioRef.play()
-      setIsPlaying(true)
-      setAudioPaused(false)
-      getSleepTimer().setPaused(false)
-      props.speech.speak('再生を開始します')
-    } catch (err) {
-      console.error('Play error:', err)
-      setIsPlaying(false)
-      props.speech.speak(
-        '再生に失敗しました。もう一度5番をタップしてください。ブラウザの自動再生制限の可能性があります。',
-      )
-    }
+    await startAudio(true)
   }
 
   const stopAudio = () => {
@@ -257,11 +340,13 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     extraActive: () => isPlaying(),
     extraPaused: () => audioPaused(),
     pauseExtra: () => {
+      autoStartSuperseded = true
       audioRef?.pause()
       setIsPlaying(false)
       setAudioPaused(true)
     },
     resumeExtra: async () => {
+      autoStartSuperseded = true
       if (!audioRef) return false
       // 成功が確定してから performPauseToggle が再開の案内を出す (失敗時はここで案内し、false を返す)
       try {
@@ -331,6 +416,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       {
         label: '前のエピソード',
         action: () => {
+          autoStartSuperseded = true
           if (store.state.currentEpisodeIndex > 0) {
             releaseAudio()
             infoReadState.reset()
@@ -344,6 +430,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       {
         ...wrappedLabel('次の\nエピ|ソード'),
         action: () => {
+          autoStartSuperseded = true
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
             releaseAudio()
             infoReadState.reset()

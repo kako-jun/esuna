@@ -97,6 +97,39 @@ export function createEpisodeInfoReadState() {
 
 export type EpisodeInfoReadState = ReturnType<typeof createEpisodeInfoReadState>
 
+/**
+ * Podcast 再生画面を開いたときの自動開始の判断 (#135)。
+ * 読み込み案内のあとに 1 回だけ使う。判断材料は呼び出し側がその時点の状態から渡す。
+ *
+ * - 'start-audio': 現在の回 (再開のときは再開した回) の音声を自動で始める
+ * - 'read-info': 音声が無い回なので、従来どおり回の情報を読み上げる
+ * - 'none': 何もしない。取得に失敗した・回が無いときと、すでに再生中・
+ *   一時停止中のとき、利用者が先に再生や回の移動などの操作をしたとき (superseded)。
+ *   画面の中で利用者が止めた再生を、入場時のタイマーが勝手に再開することはない
+ */
+export type PodcastAutoStartDecision = 'start-audio' | 'read-info' | 'none'
+
+export interface PodcastAutoStartInput {
+  /** 読み込めたエピソードの件数。0 件なら始めない */
+  episodeCount: number
+  /** 現在の回の音声 URL。無い回は情報の読み上げに戻る */
+  audioUrl: string | null | undefined
+  /** エピソードの取得に失敗したか */
+  loadFailed: boolean
+  /** すでに再生中か (自動開始で一時停止に倒してはいけない) */
+  isPlaying: boolean
+  /** 音声を一時停止したまま保持しているか (利用者が止めた状態を覆さない) */
+  audioPaused: boolean
+  /** 利用者が先に再生・一時停止・回の移動・説明の読み上げなどを操作したか */
+  superseded: boolean
+}
+
+export function decidePodcastAutoStart(input: PodcastAutoStartInput): PodcastAutoStartDecision {
+  if (input.loadFailed || input.episodeCount <= 0) return 'none'
+  if (input.superseded || input.isPlaying || input.audioPaused) return 'none'
+  return input.audioUrl ? 'start-audio' : 'read-info'
+}
+
 export const POPULAR_PODCASTS: Podcast[] = [
   {
     id: 'nhk-news',
