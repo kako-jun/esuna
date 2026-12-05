@@ -208,6 +208,28 @@ describe('resolveNhkStreamUrls: 失敗時はフォールバック（キャッシ
     assert.deepEqual(stale, DYNAMIC_URLS, 'TTL 切れ後の失敗では古いキャッシュのはず');
     assert.equal(calls.length, 3, 'TTL 経過後に再取得が試みられていない');
   });
+
+  test('C11: 失敗からちょうど60秒経過した時点では抑制が解け fetch が再試行される', async () => {
+    // 境界固定: 実装は `now - lastFailureAt < 60_000` で抑制判定するため、
+    // ちょうど 60_000ms 経過した時点は再試行側になる（TTL の D3 境界と揃える）。
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    let behavior = 'reject';
+    const { fetchFn, calls } = recordingFetch(async () => {
+      if (behavior === 'reject') throw new Error('network down');
+      return new Response(FIXTURE_XML, { status: 200 });
+    });
+
+    const first = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(first, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1);
+
+    behavior = 'success';
+    t += 60_000;
+    const retried = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(retried, DYNAMIC_URLS);
+    assert.equal(calls.length, 2, 'ちょうど60秒経過時点で再試行されていない');
+  });
 });
 
 describe('resolveNhkStreamUrls: 返り値はコピー（定数・キャッシュを汚染しない）', () => {

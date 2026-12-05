@@ -174,6 +174,39 @@ describe('parseNhkConfigXml: XML エンティティ復号', () => {
     assert.deepEqual(parseNhkConfigXml(xml), { ...TOKYO_URLS, 'nhk-r1': literal });
   });
 
+  test('B21: 数値文字参照 &#38;（10進）と &#x26;（16進）はどちらも & に復号される', () => {
+    const xml = makeConfigXml(
+      dataBlock({
+        wrap: (v) => v,
+        urls: {
+          ...TOKYO_URLS,
+          'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?a=1&#38;b=2',
+          'nhk-r2': 'https://dynamic-b.drdi.st.nhk/live/104/joined/master.m3u8?a=1&#x26;b=2',
+        },
+      })
+    );
+    assert.deepEqual(parseNhkConfigXml(xml), {
+      ...TOKYO_URLS,
+      'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?a=1&b=2',
+      'nhk-r2': 'https://dynamic-b.drdi.st.nhk/live/104/joined/master.m3u8?a=1&b=2',
+    });
+  });
+
+  test('B22: 範囲外コードポイントの数値文字参照を含む URL は復号失敗で全体 null', () => {
+    // 0x110000 = 1114112 は Unicode の範囲外。String.fromCodePoint が
+    // 例外を投げ、復号失敗としてその値ごと棄却される（回帰固定）。
+    const invalidRefs = ['&#x110000;', '&#1114112;'];
+    for (const station of STATIONS) {
+      for (const ref of invalidRefs) {
+        const url = `${TOKYO_URLS[station]}?a=1${ref}b=2`;
+        const xml = makeConfigXml(
+          dataBlock({ wrap: (v) => v, urls: { ...TOKYO_URLS, [station]: url } })
+        );
+        assert.equal(parseNhkConfigXml(xml), null, `${station}: ${ref}`);
+      }
+    }
+  });
+
   test('B20: &amp;lt; は二重復号されず &lt; のままになる', () => {
     const xml = makeConfigXml(
       dataBlock({
@@ -299,6 +332,22 @@ describe('parseNhkConfigXml: URL 検証', () => {
     ];
     for (const url of invalid) {
       assert.equal(parseNhkConfigXml(xmlWithStationUrl('nhk-fm', url)), null, url);
+    }
+  });
+
+  test('B23: 正規ホストでも userinfo 付き・fragment 付きの URL は全体 null', () => {
+    // B14 の userinfo は「ホストを騙る」偽装（実ホストは evil 側）が観点。
+    // こちらはホスト自体が正規（.nhk 終端・https）でも、userinfo や
+    // fragment を含む URL は棄却されるという別観点（回帰固定）。
+    const rejected = [
+      'https://user:pass@dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8', // userinfo
+      'https://user@dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8', // userinfo（パスワード無し）
+      'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8#fragment', // fragment
+    ];
+    for (const station of STATIONS) {
+      for (const url of rejected) {
+        assert.equal(parseNhkConfigXml(xmlWithStationUrl(station, url)), null, `${station}: ${url}`);
+      }
     }
   });
 
