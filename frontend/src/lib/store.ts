@@ -58,6 +58,11 @@ interface AppState {
   /** 続きから再開するエピソード番号。エピソードの取得が終わったあとに反映する */
   resumeEpisodeIndex: number | null;
 
+  // RSS
+  /** 続きから再開する記事番号と、その記事のリンク。記事の取得が終わったあとに反映する（フィードは並び替わるのでリンク優先） */
+  resumeArticleIndex: number | null;
+  resumeArticleLink: string | null;
+
   // 自動ナビゲーション
   autoNavigationEnabled: boolean;
 
@@ -95,6 +100,9 @@ const initialState: AppState = {
   podcastEpisodes: [],
   currentEpisodeIndex: 0,
   resumeEpisodeIndex: null,
+
+  resumeArticleIndex: null,
+  resumeArticleLink: null,
 
   autoNavigationEnabled: false,
 
@@ -290,6 +298,14 @@ function createAppStore() {
     },
     getCurrentEpisode(): PodcastEpisode | null {
       return state.podcastEpisodes[state.currentEpisodeIndex] || null;
+    },
+
+    // RSS（選択中フィード自体は sessionStorage が持ち、ここは再開指定だけを持つ）
+    setResumeArticleLocator(locator: { index: number; link: string | null } | null) {
+      setState({
+        resumeArticleIndex: locator?.index ?? null,
+        resumeArticleLink: locator?.link ?? null,
+      });
     },
 
     // 自動ナビゲーション

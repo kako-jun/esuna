@@ -244,8 +244,28 @@ export default function App() {
         }
         break
       case 'rss-article':
-        navigateTo('rss-articles')
-        speechManager()?.speak(`RSSニュース「${progress.title}」の続きから再生します`)
+        if (progress.data?.feed?.url) {
+          // 記事画面は sessionStorage の選択中フィードを読むので、記録したフィードを復元する。
+          // 復元しないと、前に選んだ別フィードの記事が開いてしまう (#142)
+          if (typeof window !== 'undefined') {
+            sessionStorage.setItem('selectedRSSFeed', JSON.stringify(progress.data.feed))
+          }
+          // 記事の取得が終わったあとに、RSSArticleReader がこの記事へ移る（リンク優先）
+          store.setResumeArticleLocator({
+            index: progress.currentIndex,
+            link: progress.data.articleLink ?? null,
+          })
+          navigateTo('rss-articles')
+          // ここでは記事の番号を言わない。RSS はリンク優先で再開位置が変わりうるので、
+          // 実際の番号は記事画面の読み込み案内が伝える。保存した番号を先に言うと、利用者が
+          // 2 つの違う番号を聞くことになる (#142 レビュー S-2)
+          speechManager()?.speak(
+            `RSSニュース「${progress.title}」の続きから再生します`,
+          )
+        } else {
+          navigateTo('rss-feeds')
+          speechManager()?.speak('RSSフィード一覧に移動しました')
+        }
         break
       case '5ch-thread':
         navigateTo('5ch-boards')
@@ -979,6 +999,8 @@ export default function App() {
                     // URL が無いときは記事画面へ進まない (前に選んだフィードが残っていて別の記事が
                     // 開いてしまうため)。他の種類と同じく一覧画面へ落とす (#104 段階 3 レビュー S-4)
                     if (favorite.data?.url) {
+                      // お気に入りから新しく開くときは、前回の再開指定を持ち越さない (#142)
+                      store.setResumeArticleLocator(null)
                       if (typeof window !== 'undefined') {
                         sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
                       }
