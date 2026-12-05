@@ -59,7 +59,7 @@ export default function AutoplaySection() {
             </label>
           )}
         </For>
-        <p class="app-desc">ラジオは、再生できない局（radiko など未対応の局）を除いて流れます。</p>
+        <p class="app-desc">ラジオは、radiko を含む再生できる局が流れます。radiko はエリア外では再生できず、その場合は次のコンテンツへ進みます。</p>
       </fieldset>
 
       <fieldset>

@@ -83,10 +83,16 @@ describe('isPlayableStation の判定表（AP-5）', () => {
     ...over,
   })
 
-  test('radiko は配信 URL があっても再生できない', () => {
+  test('radiko はバックエンド経由で再生できる（#8）', () => {
+    assert.equal(
+      autoplay.isPlayableStation(station({ service: 'radiko', requiresBackend: true })),
+      true,
+    )
+  })
+  test('radiko は配信 URL があっても再生できる（#8）', () => {
     assert.equal(
       autoplay.isPlayableStation(station({ service: 'radiko', streamUrl: 'https://example.test/s' })),
-      false,
+      true,
     )
   })
   test('名前に「未対応」が入る局は再生できない', () => {
