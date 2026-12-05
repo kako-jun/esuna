@@ -1,8 +1,13 @@
 import assert from 'node:assert/strict';
 import { beforeEach, describe, test } from 'node:test';
 
-const { NHK_FALLBACK_STREAM_URLS, getStreamUrl, resetNhkConfigStateForTest } =
-  await import('../src/scrapers/radio.ts');
+const {
+  NHK_FALLBACK_STREAM_URLS,
+  NHK_WORLD_FALLBACK_STREAM_URL,
+  getStreamUrl,
+  resetNhkConfigStateForTest,
+  resetNhkWorldStateForTest,
+} = await import('../src/scrapers/radio.ts');
 
 /**
  * getStreamUrl は deps 注入が無いため、グローバル fetch を差し替えて検証する
@@ -12,6 +17,7 @@ const { NHK_FALLBACK_STREAM_URLS, getStreamUrl, resetNhkConfigStateForTest } =
  */
 beforeEach(() => {
   resetNhkConfigStateForTest();
+  resetNhkWorldStateForTest();
 });
 
 const DYNAMIC_URLS = {
@@ -74,23 +80,26 @@ describe('getStreamUrl: throw 系（fetch は呼ばれない）', () => {
     );
   });
 
-  test('F4: nhk-world は未対応メッセージで reject', async () => {
+  test('F4: nhk-world は公式 JSON として読めない応答ならフォールバックURLを返す', async () => {
     await withStubbedFetch(
       async () => new Response(FIXTURE_XML, { status: 200 }),
       async (calls) => {
-        await assert.rejects(
-          getStreamUrl('nhk', 'nhk-world'),
-          /NHK WORLD のストリーミング URL が未確定です。現在は未対応/
-        );
-        assert.equal(calls.length, 0);
+        const result = await getStreamUrl('nhk', 'nhk-world');
+        assert.deepEqual(result, {
+          streamUrl: NHK_WORLD_FALLBACK_STREAM_URL,
+          format: 'hls',
+          expiresAt: null,
+        });
+        assert.equal(calls.length, 1);
+        assert.equal(calls[0].url, 'https://livepl-radio.nhkworld.jp/hlslive_radio.json');
       }
     );
   });
 
-  test('F5: radiko は not yet implemented で reject', async () => {
+  test('F5: 未知の radiko station は Unknown radiko station で reject', async () => {
     await assert.rejects(
-      getStreamUrl('radiko', 'TBS'),
-      /radiko streaming is not yet implemented/
+      getStreamUrl('radiko', 'UNKNOWN'),
+      /Unknown radiko station: UNKNOWN/
     );
   });
 
