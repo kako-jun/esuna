@@ -275,7 +275,7 @@
 
 **1. NHKのストリーミングURLが変更された**
 - **確認方法**: NHKらじるらじるのみエラー
-- **対処法**: `frontend/src/lib/radio.ts` のURLを更新
+- **対処法**: ストリーム URL はバックエンド（`backend/src/scrapers/radio.ts`）が NHK 公式 config XML から動的に取得しており、通常は URL の変更に自動で追随する。動的取得に失敗した場合は同ファイルのフォールバック定数（`NHK_FALLBACK_STREAM_URLS`）が使われるため、URL が変わった場合は公式 config の内容を確認し、必要に応じてフォールバック定数を最新の URL に更新する
 
 **2. radikoは未対応**
 - **確認方法**: radiko局を選ぶと再生前に未対応と表示される、または API が `501 Not Implemented` を返す
