@@ -884,6 +884,8 @@ async function getRadikoStreamUrl(stationId: string): Promise<RadioStreamData> {
   const playlistBaseUrl = await resolveRadikoPlaylistBaseUrl(stationId);
   const playlistUrl = new URL(playlistBaseUrl);
   playlistUrl.searchParams.set("station_id", stationId);
+  // l=15 と type=b は、2026-12-06 の実地調査で確認した radiko 公式
+  // プレイヤーの同時配信パラメータ（type=b は無料・エリア内向け）
   playlistUrl.searchParams.set("l", "15");
   playlistUrl.searchParams.set("lsid", randomHex32());
   playlistUrl.searchParams.set("type", "b");
