@@ -287,7 +287,7 @@
 
 **4. radikoがブラウザによって再生できない**
 - **確認方法**: radiko局を選ぶと「このブラウザでは radiko を再生できません」と読み上げられる。hls.js／MSE が使えないブラウザ（代表例は iPhone の Safari）では、radiko の再生に必須のトークンヘッダーを付けられないため、radiko を再生できない。NHK はこの制約の影響を受けない
-- **対処法**: hls.js が使える別のブラウザ（Chrome、Edge、Firefox など）で開く
+- **対処法**: パソコンや Android など、hls.js が使える別の端末のブラウザ（Chrome、Edge、Firefox など）で開く。iPhone / iPad ではどのブラウザも同じ仕組み（WebKit）を使うため、同じ端末でブラウザを替えても直らず、別の端末が必要
 
 ---
 

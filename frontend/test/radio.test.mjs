@@ -195,7 +195,7 @@ describe('プレイヤーの配線（ソース突合）', () => {
 
   test('F-P5: RadioPlayer は headers 有りで hls.js が使えない場合、再生を試みず専用案内を出す', () => {
     assert.match(radioPlayer, /if \(headers && !Hls\.isSupported\(\)\) \{/)
-    assert.ok(radioPlayer.includes('このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。'))
+    assert.ok(radioPlayer.includes('このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。'))
     // 専用案内の分岐は、ネイティブ再生（audio.src 代入）より前に return する
     const branch = radioPlayer.indexOf('if (headers && !Hls.isSupported())')
     const native = radioPlayer.indexOf('audio.src = streamUrl')

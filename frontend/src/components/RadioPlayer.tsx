@@ -51,10 +51,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         // 必ず失敗する。無言で失敗させず、理由と対処を案内して止める
         setIsLoading(false)
         setError(
-          'このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。',
+          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。',
         )
         props.speech.speak(
-          'このブラウザでは radiko を再生できません。別のブラウザなら再生できる場合があります。1番で戻ってください。',
+          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。1番で戻ってください。',
         )
         return
       }
