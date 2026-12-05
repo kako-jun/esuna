@@ -115,14 +115,47 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
 
   test('開始の遅れた続きは、離脱・要素の差し替え後に状態も案内も触らない (M-3)', () => {
     assert.ok(startBlock.includes('const generation = ++startGeneration'), '開始の世代を取っていない');
-    assert.ok(startBlock.includes('audioRef !== audio'), '要素の同一性ガードが無い');
-    assert.ok(startBlock.includes('disposed'), '離脱ガードが無い');
+    // stale 判定は開始と 8 番の再開で共有するヘルパーに切り出した
+    const staleHelperBlock = playerSource.slice(
+      playerSource.indexOf('const isStaleStart'),
+      playerSource.indexOf('const startAudio'),
+    );
+    assert.ok(staleHelperBlock.includes('audioRef !== audio'), '要素の同一性ガードが無い');
+    assert.ok(staleHelperBlock.includes('disposed'), '離脱ガードが無い');
+    assert.ok(staleHelperBlock.includes('generation !== startGeneration'), '世代ガードが無い');
+    assert.ok(startBlock.includes('isStaleStart(audio, generation)'), '開始が共有ヘルパーを使っていない');
     assert.ok(startBlock.includes('if (stale()) return false'), '遅れた成功/失敗を捨てる分岐が無い');
     const releaseBlock = playerSource.slice(
       playerSource.indexOf('const releaseAudio'),
       playerSource.indexOf('const ensureAudio'),
     );
     assert.ok(releaseBlock.includes('startGeneration++'), '解放で世代が進んでいない');
+  });
+
+  test('8 番の再開の遅れた続きも、解放後は状態も案内も触らず黙って false を返す (M-3 再開版)', () => {
+    const resumeBlock = playerSource.slice(
+      playerSource.indexOf('resumeExtra: async () =>'),
+      playerSource.indexOf('pauseMessage:'),
+    );
+    // 要素と世代を await の前に取り、開始と同じ共有ヘルパーで判定する
+    assert.ok(resumeBlock.includes('const audio = audioRef'), '再開が要素を取り置いていない');
+    assert.ok(resumeBlock.includes('const generation = ++startGeneration'), '再開が世代を取っていない');
+    assert.ok(resumeBlock.includes('isStaleStart(audio, generation)'), '再開が共有ヘルパーを使っていない');
+    assert.ok(resumeBlock.includes('await audio.play()'), '再開が取り置いた要素を再生していない');
+    // 遅れた成功: 状態を付ける前に捨てる / 遅れた失敗: 案内を読む前に捨てる
+    assert.ok(
+      resumeBlock.indexOf('if (stale()) return false') < resumeBlock.indexOf('setIsPlaying(true)'),
+      '遅れた成功が状態を付ける前に捨てられていない',
+    );
+    assert.ok(
+      resumeBlock.lastIndexOf('if (stale()) return false') < resumeBlock.indexOf('props.speech.speak('),
+      '遅れた失敗が案内を読む前に捨てられていない',
+    );
+    // stale のときの false は黙っていることが要: performPauseToggle は false を受けたら
+    // 「再開しました」も出さず凍結解除もしないので、移動先の画面で案内は出ない
+    const pauseSource = fs.readFileSync(new URL('../src/lib/pause-action.ts', import.meta.url), 'utf8');
+    assert.ok(pauseSource.includes('if (ok !== false) announce()'), 'performPauseToggle が false で再開案内を止めていない');
+    assert.ok(pauseSource.includes('if (ok !== false) getSleepTimer().setPaused(false)'), 'performPauseToggle が false で凍結解除していない前提が崩れている');
   });
 
   test('利用者の操作が入場時の自動開始を取り消す (サイト別に固定。S-3)', () => {

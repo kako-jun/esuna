@@ -311,6 +311,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     return audioRef
   }
 
+  // play() の解決を待つ間に画面を離れた・要素を解放した・次の開始/再開が始まったら、
+  // その続きはもう有効ではない、という判定。開始 (startAudio) と 8 番の再開
+  // (resumeExtra) で共有する (#135 レビュー M-3)
+  const isStaleStart = (audio: HTMLAudioElement, generation: number) =>
+    disposed || generation !== startGeneration || audioRef !== audio
+
   // 音声を始める共通経路。5 番の手動操作と、開いたときの自動開始 (#135) で共有する。
   // 再生中に呼んでも一時停止にはならず、何もしない (開始だけをする)。
   // announce=true (手動) のときだけ「再生を開始します」を読む。自動開始は読み込み案内が
@@ -326,7 +332,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     // play() の解決を待つ間に画面を離れた・回を移った・要素を作り直した場合は、
     // 遅れて届いた続きを静かに捨てる: 解放済みの要素に状態を付けたり、移動先の
     // 画面で失敗の案内を読んだりしない (#135 レビュー M-3)
-    const stale = () => disposed || generation !== startGeneration || audioRef !== audio
+    const stale = () => isStaleStart(audio, generation)
     try {
       await audio.play()
       if (stale()) return false
@@ -389,14 +395,28 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     },
     resumeExtra: async () => {
       autoStartSuperseded = true
-      if (!audioRef) return false
+      const audio = audioRef
+      if (!audio) return false
+      // 開始 (startAudio) と同じ stale の規律 (#135 レビュー M-3 の再開版):
+      // play() を待つ間に前/次・戻る・全体停止などで releaseAudio() が走ったら
+      // (世代が進む/要素が外れる/画面が離れる)、遅れて届いた続きは静かに捨てる。
+      // 成功側で状態を付け直したり、失敗側で案内を読んだりしない。
+      // ここで黙って false を返すのが、移動先の画面で案内を出さないための要:
+      // performPauseToggle は resumeExtra が false を返したら「再開しました」の
+      // 案内もおやすみタイマーの凍結解除もしない (失敗の案内は resumeExtra 側の
+      // 責務という契約。pause-action.ts 参照) ので、stale のときに false を
+      // 黙って返せば、こちらの失敗案内もあちらの再開案内もどちらも出ない
+      const generation = ++startGeneration
+      const stale = () => isStaleStart(audio, generation)
       // 成功が確定してから performPauseToggle が再開の案内を出す (失敗時はここで案内し、false を返す)
       try {
-        await audioRef.play()
+        await audio.play()
+        if (stale()) return false
         setIsPlaying(true)
         setAudioPaused(false)
         return true
       } catch {
+        if (stale()) return false
         props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。')
         return false
       }
