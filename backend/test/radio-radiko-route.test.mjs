@@ -48,6 +48,11 @@ describe('ルート /api/radio/stream-url: ステータスマッピング（ソ�
     assert.match(route, /return c\.json\(\{ error: message \}, 500\);/);
   });
 
+  test('R-E8: 理由文の message は Error なら e.message から作り、String(e) の接頭辞を混ぜない', () => {
+    assert.match(route, /const message = e instanceof Error \? e\.message : String\(e\);/);
+    assert.ok(!route.includes('const message = String(e);'), 'String(e) で message を作っている');
+  });
+
   test('R-E7: 403 経路（RadikoAreaError 分岐）は console.error より前に return し、ログを呼ばない', () => {
     const areaBranch = route.indexOf('e instanceof RadikoAreaError');
     const errorLog = route.indexOf('console.error');

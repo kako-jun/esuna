@@ -1,7 +1,7 @@
 import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import Hls from 'hls.js'
-import { RadioStation, getStreamUrl } from '../lib/radio'
+import { RadioStation, getStreamUrl, ServerReasonError } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
@@ -171,8 +171,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       console.error('Init error:', err)
       setIsLoading(false)
       // サーバ由来の理由（radiko のエリア外など）があれば、汎用文に潰さず
-      // その理由をエラー表示と読み上げに含める
-      const reason = err instanceof Error ? err.message : ''
+      // その理由をエラー表示と読み上げに含める。理由文は ServerReasonError
+      // で運ばれたものだけに限り、それ以外の失敗の内部メッセージ
+      // （Failed to fetch 等）は表示・読み上げに素通ししない
+      const reason = err instanceof ServerReasonError ? err.reason : ''
       if (reason) {
         setError(`ラジオ局への接続に失敗しました。${reason}`)
         props.speech.speak(

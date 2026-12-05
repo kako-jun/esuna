@@ -261,7 +261,9 @@ app.get("/api/radio/stream-url/:service/:stationId", async (c) => {
     if (e instanceof RadikoAreaError) {
       return c.json({ error: e.message }, 403);
     }
-    const message = String(e);
+    // Error の場合は message だけを使う（String(e) の "Error: " 接頭辞が
+    // フロントで読み上げられる理由文に混ざらないようにするため）
+    const message = e instanceof Error ? e.message : String(e);
     if (message.includes("not yet implemented")) {
       return c.json({ error: message }, 501);
     }

@@ -107,11 +107,13 @@ describe('getStreamUrl（フロント）: DT-6', () => {
     )
   })
 
-  test('F-R4: 403 で { error } が返れば、Error の message が理由文そのものになる', async () => {
+  test('F-R4: 403 で { error } が返れば、理由文を持つ ServerReasonError になる', async () => {
     await withStubbedFetch(
       async () => new Response(JSON.stringify({ error: AREA_REASON }), { status: 403 }),
       async () => {
         await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+          assert.ok(err instanceof radio.ServerReasonError, 'ServerReasonError でない')
+          assert.equal(err.reason, AREA_REASON)
           assert.equal(err.message, AREA_REASON)
           return true
         })
@@ -129,10 +131,24 @@ describe('getStreamUrl（フロント）: DT-6', () => {
       await withStubbedFetch(handler, async () => {
         await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
           assert.equal(err.message, 'Failed to get stream URL: 500')
+          assert.ok(!(err instanceof radio.ServerReasonError), '理由文が無いのに ServerReasonError になっている')
           return true
         })
       })
     }
+  })
+
+  test('F-R5b: 500 で { error } が返っても理由文は ServerReasonError で運ばれ、接頭辞は付かない', async () => {
+    await withStubbedFetch(
+      async () => new Response(JSON.stringify({ error: 'radiko の認証に失敗しました。しばらく待ってからもう一度試してください。' }), { status: 500 }),
+      async () => {
+        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+          assert.ok(err instanceof radio.ServerReasonError, 'ServerReasonError でない')
+          assert.equal(err.reason, 'radiko の認証に失敗しました。しばらく待ってからもう一度試してください。')
+          return true
+        })
+      },
+    )
   })
 
   test('F-R6: fetch 自体が reject したら、そのエラーがそのまま伝播する', async () => {
@@ -152,7 +168,7 @@ describe('プレイヤーの配線（ソース突合）', () => {
   const autoplayPlayer = readSource('../src/components/AutoplayPlayer.tsx')
 
   test('F-P1: RadioPlayer はサーバ由来の理由文をエラー表示と読み上げの両方に含める', () => {
-    assert.match(radioPlayer, /const reason = err instanceof Error \? err\.message : ''/)
+    assert.match(radioPlayer, /const reason = err instanceof ServerReasonError \? err\.reason : ''/)
     assert.match(radioPlayer, /setError\(`ラジオ局への接続に失敗しました。\$\{reason\}`\)/)
     assert.match(
       radioPlayer,

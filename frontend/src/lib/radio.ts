@@ -121,6 +121,21 @@ export function getStationById(id: string): RadioStation | undefined {
   return getAllStations().find(station => station.id === id);
 }
 
+/**
+ * バックエンドが JSON の error フィールドで返した、利用者にそのまま
+ * 伝えられる理由文を持つエラー。理由文はこの型でだけ運び、それ以外の
+ * 失敗（通信エラーや内部メッセージ）は汎用の案内に倒すために区別する
+ */
+export class ServerReasonError extends Error {
+  readonly reason: string;
+
+  constructor(reason: string) {
+    super(reason);
+    this.name = 'ServerReasonError';
+    this.reason = reason;
+  }
+}
+
 /** getStreamUrl の戻り値。headers は再生リクエストに付ける必要がある場合だけ付く */
 export interface StreamUrlResult {
   streamUrl: string;
@@ -159,7 +174,10 @@ export async function getStreamUrl(stationId: string): Promise<StreamUrlResult> 
       } catch {
         // JSON でなければ理由なしとして扱う
       }
-      throw new Error(reason || `Failed to get stream URL: ${response.status}`);
+      if (reason) {
+        throw new ServerReasonError(reason);
+      }
+      throw new Error(`Failed to get stream URL: ${response.status}`);
     }
 
     const data = await response.json();
