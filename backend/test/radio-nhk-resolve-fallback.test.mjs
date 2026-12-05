@@ -1,15 +1,18 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 
-const { NHK_FALLBACK_STREAM_URLS, resolveNhkStreamUrls } = await import(
-  '../src/scrapers/radio.ts'
-);
+const { NHK_FALLBACK_STREAM_URLS, resetNhkConfigStateForTest, resolveNhkStreamUrls } =
+  await import('../src/scrapers/radio.ts');
 
 /**
- * このファイルでは（C6 の末尾を除き）成功応答を返さない。
- * モジュールのキャッシュはリセット手段が無いため、成功させると
- * 後続テストが「失敗→フォールバック」を検証できなくなる。
+ * 各テストの前にモジュール状態（キャッシュ・in-flight・失敗時刻）を
+ * リセットし、テスト間の状態汚染（特に失敗時刻による再試行抑制の
+ * 持ち越し）を遮断する。これにより成功応答を返すテストも順序を
+ * 気にせず置ける。
  */
+beforeEach(() => {
+  resetNhkConfigStateForTest();
+});
 
 /** 動的取得値（フォールバック定数とはホストもパスも違う） */
 const DYNAMIC_URLS = {
@@ -46,30 +49,40 @@ describe('resolveNhkStreamUrls: 失敗時はフォールバック（キャッシ
     assert.equal(calls.length, 1);
   });
 
-  test('C2: fetchFn が同期 throw してもフォールバックを返し、次回は再試行する', async () => {
+  test('C2: fetchFn が同期 throw してもフォールバックを返し、抑制期間後は再試行する', async () => {
     // 回帰観点: 以前は同期 throw の場合、radio.ts の in-flight Promise が
     // 解除されずに残留し、以後の呼び出しが二度と fetch しなくなる
-    // （失敗の実質キャッシュ）バグがあった。修正済み（30a8ea2）のため、
-    // 通常の import 済みモジュールで実行し、同期 throw の後も次回呼び出しで
-    // fetch が再試行されることまで固定する。再試行側も失敗（reject）に
-    // しておくのは、成功させるとキャッシュができて後続観点を壊すため。
+    // （失敗の実質キャッシュ）バグがあった。修正済み（30a8ea2）。
+    // 新仕様では失敗直後60秒は再試行が抑制される（ネガティブキャッシュ）
+    // ため、即時の再呼び出しでは fetch が増えず、抑制期間を過ぎてから
+    // 再試行されることまでを固定する（in-flight が解除されていなければ
+    // 期間経過後も再試行されないので、回帰観点は維持される）。
+    let t = 1_700_000_000_000;
+    const now = () => t;
     let behavior = 'sync-throw';
     const { fetchFn, calls } = recordingFetch(() => {
       if (behavior === 'sync-throw') throw new Error('sync boom');
       return Promise.reject(new Error('network down'));
     });
-    const result = await resolveNhkStreamUrls({ fetchFn });
+    const result = await resolveNhkStreamUrls({ fetchFn, now });
     assert.deepEqual(result, NHK_FALLBACK_STREAM_URLS);
     assert.equal(calls.length, 1);
 
     behavior = 'reject';
-    const second = await resolveNhkStreamUrls({ fetchFn });
+    const suppressed = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(suppressed, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1, '失敗直後60秒以内は再試行が抑制されるはず');
+
+    t += 61_000;
+    const second = await resolveNhkStreamUrls({ fetchFn, now });
     assert.deepEqual(second, NHK_FALLBACK_STREAM_URLS);
     assert.equal(calls.length, 2, '同期 throw の後に fetch が再試行されていない');
   });
 
   test('C3: HTTP 404 / 500 ならフォールバックを返す', async () => {
     for (const status of [404, 500]) {
+      // ステータスごとに失敗時刻を持ち越さないよう状態を分離する
+      resetNhkConfigStateForTest();
       const { fetchFn, calls } = recordingFetch(
         async () => new Response('error', { status })
       );
@@ -90,9 +103,15 @@ describe('resolveNhkStreamUrls: 失敗時はフォールバック（キャッシ
         `<fmhls>${DYNAMIC_URLS['nhk-fm']}</fmhls></data></config>`,
     ];
     for (const body of bodies) {
-      const { fetchFn } = recordingFetch(async () => new Response(body, { status: 200 }));
+      // ケースごとに状態を分離し、各 body が実際に fetch・パースされるようにする
+      // （分離しないと前ケースの失敗による再試行抑制で body が読まれない）
+      resetNhkConfigStateForTest();
+      const { fetchFn, calls } = recordingFetch(
+        async () => new Response(body, { status: 200 })
+      );
       const result = await resolveNhkStreamUrls({ fetchFn });
       assert.deepEqual(result, NHK_FALLBACK_STREAM_URLS, body.slice(0, 40));
+      assert.equal(calls.length, 1, body.slice(0, 40));
     }
   });
 
@@ -123,21 +142,105 @@ describe('resolveNhkStreamUrls: 失敗時はフォールバック（キャッシ
     assert.ok(calls[0].init.headers['User-Agent'].length > 0, 'User-Agent が空');
   });
 
-  // C6 は成功応答でキャッシュを作るため、必ずファイル末尾に置く。
-  test('C6: 失敗はキャッシュされず、次回は再取得して動的URLを返す', async () => {
+  test('C6: 失敗直後（60秒以内）は再試行されず、60秒経過後は再取得して動的URLを返す', async () => {
+    let t = 1_700_000_000_000;
+    const now = () => t;
     let behavior = 'reject';
     const { fetchFn, calls } = recordingFetch(async () => {
       if (behavior === 'reject') throw new Error('network down');
       return new Response(FIXTURE_XML, { status: 200 });
     });
 
-    const first = await resolveNhkStreamUrls({ fetchFn });
+    const first = await resolveNhkStreamUrls({ fetchFn, now });
     assert.deepEqual(first, NHK_FALLBACK_STREAM_URLS);
     assert.equal(calls.length, 1);
 
+    // 失敗から30秒後: 成功応答に切り替えても抑制期間内は fetch されない
     behavior = 'success';
-    const second = await resolveNhkStreamUrls({ fetchFn });
+    t += 30_000;
+    const suppressed = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(suppressed, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1, '抑制期間内に再取得されてしまった');
+
+    // 失敗から61秒後: 抑制が解け、再取得して動的URLを返す
+    t += 31_000;
+    const second = await resolveNhkStreamUrls({ fetchFn, now });
     assert.deepEqual(second, DYNAMIC_URLS);
-    assert.equal(calls.length, 2, '失敗がキャッシュされて再取得されていない');
+    assert.equal(calls.length, 2, '抑制期間経過後に再取得されていない');
+  });
+
+  test('C8: ネガティブキャッシュ単体観点（抑制→再試行→成功で通常のTTL動作へ）', async () => {
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    let behavior = 'reject';
+    const { fetchFn, calls } = recordingFetch(async () => {
+      if (behavior === 'reject') throw new Error('network down');
+      return new Response(FIXTURE_XML, { status: 200 });
+    });
+
+    // 失敗 → フォールバック、fetch 1回
+    const first = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(first, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1);
+
+    // 59秒後（抑制期間内）: fetch 回数は増えない
+    t += 59_000;
+    const withinWindow = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(withinWindow, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1, '抑制期間内に fetch が再試行された');
+
+    // 61秒進めた（失敗から計120秒）: 再試行され、成功する
+    behavior = 'success';
+    t += 61_000;
+    const retried = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(retried, DYNAMIC_URLS);
+    assert.equal(calls.length, 2, '抑制期間経過後に再試行されていない');
+
+    // 成功後は失敗記録が消え、通常の TTL キャッシュ動作に戻る:
+    // TTL 内は fetch せずキャッシュを返し、TTL 経過後は再取得を試みる
+    const cached = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(cached, DYNAMIC_URLS);
+    assert.equal(calls.length, 2, '成功直後のキャッシュヒットで fetch された');
+
+    behavior = 'reject';
+    t += 6 * 60 * 60 * 1000;
+    const stale = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(stale, DYNAMIC_URLS, 'TTL 切れ後の失敗では古いキャッシュのはず');
+    assert.equal(calls.length, 3, 'TTL 経過後に再取得が試みられていない');
+  });
+});
+
+describe('resolveNhkStreamUrls: 返り値はコピー（定数・キャッシュを汚染しない）', () => {
+  test('C9: フォールバック返却値を書き換えても定数と次回返却は汚染されない', async () => {
+    const { fetchFn } = recordingFetch(async () => {
+      throw new Error('network down');
+    });
+    const first = await resolveNhkStreamUrls({ fetchFn });
+    assert.deepEqual(first, NHK_FALLBACK_STREAM_URLS);
+    assert.notEqual(first, NHK_FALLBACK_STREAM_URLS, '定数そのものが返っている');
+
+    first['nhk-r1'] = 'https://evil.example.com/polluted.m3u8';
+    assert.equal(
+      NHK_FALLBACK_STREAM_URLS['nhk-r1'],
+      'https://simul2.drdi.st.nhk/live/3/joined/master.m3u8',
+      'フォールバック定数が汚染された'
+    );
+
+    const second = await resolveNhkStreamUrls({ fetchFn });
+    assert.deepEqual(second, NHK_FALLBACK_STREAM_URLS, '再呼び出しの返却が汚染されている');
+  });
+
+  test('C10: 動的取得の返却値を書き換えてもキャッシュは汚染されない', async () => {
+    const { fetchFn, calls } = recordingFetch(
+      async () => new Response(FIXTURE_XML, { status: 200 })
+    );
+    const first = await resolveNhkStreamUrls({ fetchFn });
+    assert.deepEqual(first, DYNAMIC_URLS);
+
+    first['nhk-r1'] = 'https://evil.example.com/polluted.m3u8';
+
+    const second = await resolveNhkStreamUrls({ fetchFn });
+    assert.equal(calls.length, 1, '新鮮なキャッシュがあるのに fetch された');
+    assert.deepEqual(second, DYNAMIC_URLS, 'キャッシュが返却値の書き換えで汚染された');
   });
 });

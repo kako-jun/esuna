@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 
-const { NHK_FALLBACK_STREAM_URLS, resolveNhkStreamUrls } = await import(
-  '../src/scrapers/radio.ts'
-);
+const { NHK_FALLBACK_STREAM_URLS, resetNhkConfigStateForTest, resolveNhkStreamUrls } =
+  await import('../src/scrapers/radio.ts');
+
+beforeEach(() => {
+  resetNhkConfigStateForTest();
+});
 
 const DYNAMIC_URLS = {
   'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
@@ -30,7 +33,9 @@ const deferred = () => {
 };
 
 describe('resolveNhkStreamUrls: 同時実行の失敗と in-flight 解除 (E3)', () => {
-  test('E3: 同時2回の失敗は両方フォールバック・fetch 1回。その後は再取得できる', async () => {
+  test('E3: 同時2回の失敗は両方フォールバック・fetch 1回。抑制期間後は再取得できる', async () => {
+    let t = 1_700_000_000_000;
+    const now = () => t;
     const gate = deferred();
     let behavior = 'pending-reject';
     const calls = [];
@@ -40,8 +45,8 @@ describe('resolveNhkStreamUrls: 同時実行の失敗と in-flight 解除 (E3)',
       return new Response(FIXTURE_XML, { status: 200 });
     };
 
-    const p1 = resolveNhkStreamUrls({ fetchFn });
-    const p2 = resolveNhkStreamUrls({ fetchFn });
+    const p1 = resolveNhkStreamUrls({ fetchFn, now });
+    const p2 = resolveNhkStreamUrls({ fetchFn, now });
     await new Promise((resolve) => setTimeout(resolve, 0));
     assert.equal(calls.length, 1, '同時呼び出しで fetch が重複した');
 
@@ -51,9 +56,16 @@ describe('resolveNhkStreamUrls: 同時実行の失敗と in-flight 解除 (E3)',
     assert.deepEqual(r2, NHK_FALLBACK_STREAM_URLS);
     assert.equal(calls.length, 1);
 
-    // in-flight が finally で解除されていれば、次回は新たに fetch される
+    // 新仕様: 失敗直後60秒は再試行が抑制される（in-flight 共有の失敗も
+    // 失敗時刻として記録される）。即時の再呼び出しでは fetch は増えない。
     behavior = 'success';
-    const r3 = await resolveNhkStreamUrls({ fetchFn });
+    const suppressed = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(suppressed, NHK_FALLBACK_STREAM_URLS);
+    assert.equal(calls.length, 1, '抑制期間内に再取得されてしまった');
+
+    // 抑制期間を過ぎれば、in-flight が解除されているので新たに fetch される
+    t += 61_000;
+    const r3 = await resolveNhkStreamUrls({ fetchFn, now });
     assert.deepEqual(r3, DYNAMIC_URLS);
     assert.equal(calls.length, 2, 'in-flight が解除されず再取得されていない');
   });

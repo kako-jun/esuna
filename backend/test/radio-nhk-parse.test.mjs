@@ -125,13 +125,71 @@ describe('parseNhkConfigXml: 正常系', () => {
     assert.deepEqual(parseNhkConfigXml(makeConfigXml(block)), TOKYO_URLS);
   });
 
-  test('B16: 大文字スキーム/ホスト・ポート・クエリ付きは採用され入力文字列のまま入る', () => {
+  test('B16: 大文字スキーム/ホスト・ポート・クエリ付きは採用され、正規化済み href で入る', () => {
     const urls = {
       'nhk-r1': 'HTTPS://DYNAMIC-A.DRDI.ST.NHK:8443/live/103/joined/master.m3u8?token=abc',
       'nhk-r2': 'https://dynamic-b.drdi.st.nhk:8443/live/104/joined/master.m3u8?x=1',
-      'nhk-fm': 'HTTPS://Dynamic-A.Drdi.St.Nhk/live/105/joined/master.m3u8',
+      // デフォルトポート 443 は正規化で除去されることもあわせて固定する
+      'nhk-fm': 'HTTPS://Dynamic-A.Drdi.St.Nhk:443/live/105/joined/master.m3u8',
     };
-    assert.deepEqual(parseNhkConfigXml(makeConfigXml(dataBlock({ urls }))), urls);
+    // 期待値は new URL(入力).href と一致する正規化済み文字列
+    // （スキーム/ホスト小文字化、デフォルトポート除去、非デフォルトポートは保持）
+    const expected = {
+      'nhk-r1': 'https://dynamic-a.drdi.st.nhk:8443/live/103/joined/master.m3u8?token=abc',
+      'nhk-r2': 'https://dynamic-b.drdi.st.nhk:8443/live/104/joined/master.m3u8?x=1',
+      'nhk-fm': 'https://dynamic-a.drdi.st.nhk/live/105/joined/master.m3u8',
+    };
+    for (const station of STATIONS) {
+      assert.equal(expected[station], new URL(urls[station]).href, station);
+    }
+    assert.deepEqual(parseNhkConfigXml(makeConfigXml(dataBlock({ urls }))), expected);
+  });
+});
+
+describe('parseNhkConfigXml: XML エンティティ復号', () => {
+  test('B18: 非 CDATA の &amp; は & に復号されて採用される', () => {
+    const xml = makeConfigXml(
+      dataBlock({
+        wrap: (v) => v,
+        urls: {
+          ...TOKYO_URLS,
+          'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?a=1&amp;b=2',
+        },
+      })
+    );
+    assert.deepEqual(parseNhkConfigXml(xml), {
+      ...TOKYO_URLS,
+      'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?a=1&b=2',
+    });
+  });
+
+  test('B19: CDATA 内の &amp; は復号されず、そのままの文字列が URL として採用される', () => {
+    // CDATA の中身は復号しないのが仕様。'&amp;' を含んだ文字列も
+    // URL としては妥当（クエリ内の文字として解釈される）ため検証を通り、
+    // 正規化済み href にも '&amp;' がそのまま残ることを実装と突き合わせて固定する。
+    const literal = 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?a=1&amp;b=2';
+    const xml = makeConfigXml(
+      dataBlock({ urls: { ...TOKYO_URLS, 'nhk-r1': literal } })
+    );
+    assert.deepEqual(parseNhkConfigXml(xml), { ...TOKYO_URLS, 'nhk-r1': literal });
+  });
+
+  test('B20: &amp;lt; は二重復号されず &lt; のままになる', () => {
+    const xml = makeConfigXml(
+      dataBlock({
+        wrap: (v) => v,
+        urls: {
+          ...TOKYO_URLS,
+          'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?x=&amp;lt;',
+        },
+      })
+    );
+    const parsed = parseNhkConfigXml(xml);
+    // 単一パス復号なので '&amp;' → '&' で止まり、'<' にはならない
+    assert.equal(
+      parsed['nhk-r1'],
+      'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8?x=&lt;'
+    );
   });
 });
 

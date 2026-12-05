@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 
-const { NHK_FALLBACK_STREAM_URLS, resolveNhkStreamUrls } = await import(
-  '../src/scrapers/radio.ts'
-);
+const { NHK_FALLBACK_STREAM_URLS, resetNhkConfigStateForTest, resolveNhkStreamUrls } =
+  await import('../src/scrapers/radio.ts');
+
+beforeEach(() => {
+  resetNhkConfigStateForTest();
+});
 
 /** TTL = 6時間。判定は `< TTL` なので、ちょうど TTL 経過時点は「古い」扱い。 */
 const TTL_MS = 6 * 60 * 60 * 1000;

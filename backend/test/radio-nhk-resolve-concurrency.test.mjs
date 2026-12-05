@@ -1,7 +1,13 @@
 import assert from 'node:assert/strict';
-import { describe, test } from 'node:test';
+import { beforeEach, describe, test } from 'node:test';
 
-const { resolveNhkStreamUrls } = await import('../src/scrapers/radio.ts');
+const { resetNhkConfigStateForTest, resolveNhkStreamUrls } = await import(
+  '../src/scrapers/radio.ts'
+);
+
+beforeEach(() => {
+  resetNhkConfigStateForTest();
+});
 
 const DYNAMIC_URLS = {
   'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
