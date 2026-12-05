@@ -121,6 +121,15 @@ const RECENT_RATES = 3
 /** 1 回の合成に渡す文の最大の長さ。これを超える文は読点などで分ける(長文の途切れ対策) */
 export const MAX_SEGMENT_CHARS = 60
 
+/**
+ * 読み上げの開始時だけ、最初の 1 片に使う小さな上限(#138)。
+ * 最初の片は再生が始まる前に合成し終える必要があり、その待ちがそのまま無音になる。
+ * 60 字の 1/3 の 20 字にすれば初回合成はおよそ 1/3 になり、音が出るまでの時間が縮む。
+ * 2 片目以降は再生中の先読み合成が効くので、従来どおり 60 字のままにする。
+ * 読点の探索窓(上限の半分〜上限)が 10〜19 字と、文の前半で区切りを見つけやすい幅になる値
+ */
+export const FIRST_SEGMENT_CHARS = 20
+
 /** 合成用の片と、その前の区切りの種類 */
 export interface SplitPiece {
   text: string
@@ -133,8 +142,15 @@ const countNewlines = (t: string) => (t.match(/\n/g) ?? []).length
 /**
  * 文を、合成しやすい長さに分ける。句点・感嘆符・疑問符・改行で切り、長い文は読点か長さで切る。
  * 文のあいだに改行が 2 つ以上(空行・連続改行)あれば paragraph、なければ sentence。長い文を切った 2 片目以降は none。
+ * firstMax を渡すと、全体の最初の 1 片だけその上限で切る(#138。読み上げ開始時の初回合成待ちの短縮)。
+ * 最初の文が firstMax 以下なら従来どおりで、2 片目以降・後続の文は max のまま。切った続きの片は none なので、
+ * 小さく切った境目に余分な間は入らない。連結した文面は firstMax 無しの場合と変わらない
  */
-export function splitForSynthesisWithBreaks(text: string, max = MAX_SEGMENT_CHARS): SplitPiece[] {
+export function splitForSynthesisWithBreaks(
+  text: string,
+  max = MAX_SEGMENT_CHARS,
+  firstMax?: number,
+): SplitPiece[] {
   const raw = text.replace(/\r\n?/g, '\n').split(/(?<=[。！？!?\n])/)
   const out: SplitPiece[] = []
   // 直前の文の末尾から、いまの位置までに挟まった改行の数(改行は分割の直後なので、片の末尾にしか付かない)
@@ -152,22 +168,27 @@ export function splitForSynthesisWithBreaks(text: string, max = MAX_SEGMENT_CHAR
       out.push({ text: t, breakBefore: first ? breakBefore : 'none' })
       first = false
     }
-    if ([...sentence].length <= max) {
+    // この文の最初の片に効く上限。全体の最初の片(out がまだ空)だけ firstMax で小さくする
+    let cap = out.length === 0 && firstMax !== undefined ? Math.min(firstMax, max) : max
+    if ([...sentence].length <= cap) {
       push(sentence)
       continue
     }
     let rest = [...sentence]
-    while (rest.length > max) {
+    while (rest.length > cap) {
       let cut = -1
-      for (let i = max - 1; i >= Math.floor(max / 2); i--) {
+      for (let i = cap - 1; i >= Math.floor(cap / 2); i--) {
         if ('、，,'.includes(rest[i])) {
           cut = i + 1
           break
         }
       }
-      if (cut < 0) cut = max
+      if (cut < 0) cut = cap
       const part = rest.slice(0, cut).join('').trim()
-      if (hasLetter(part)) push(part)
+      if (hasLetter(part)) {
+        push(part)
+        cap = max // 最初の片を出し終えたら、以降は通常の上限に戻す
+      }
       rest = rest.slice(cut)
     }
     const tail = rest.join('').trim()
@@ -177,8 +198,8 @@ export function splitForSynthesisWithBreaks(text: string, max = MAX_SEGMENT_CHAR
 }
 
 /** 文を、合成しやすい長さに分ける(区切りの種類は捨てて、文だけ返す) */
-export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS): string[] {
-  return splitForSynthesisWithBreaks(text, max).map((p) => p.text)
+export function splitForSynthesis(text: string, max = MAX_SEGMENT_CHARS, firstMax?: number): string[] {
+  return splitForSynthesisWithBreaks(text, max, firstMax).map((p) => p.text)
 }
 
 function clampRate(rate: number): number {
@@ -259,11 +280,19 @@ export class BuiltinPlayer {
   /** texts を読む。interrupt なら、いまの読み上げとキューを捨ててから読む */
   play(texts: string[], options: PlayOptions, interrupt: boolean): void {
     if (interrupt) this.halt()
+    // 新規の読み上げ開始(再生中でなくキューも空)のときだけ、最初の 1 片を小さく切って
+    // 初回合成の待ちを縮める(#138)。再生中に積む非割り込みの speak(タイマーの完了通知など)は
+    // 開始ではないので通常の分割のまま。複数テキストの読み上げでも、小さくするのは先頭の 1 片だけ
+    let firstPending = !this.running && this.queue.length === 0
     const segments: Segment[] = []
     for (const text of texts) {
       // texts の境目(別々の speak)の先頭の文も 'sentence' なので、文のあいだと同じ間が入る。
       // 読み上げの最初の文の前は、前の音がない(prevEnd が null)ので入らない(メニューの 1 項目 1 文を遅らせない)
-      for (const piece of splitForSynthesisWithBreaks(text)) {
+      const pieces = firstPending
+        ? splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS)
+        : splitForSynthesisWithBreaks(text)
+      if (pieces.length > 0) firstPending = false
+      for (const piece of pieces) {
         segments.push({ text: piece.text, breakBefore: piece.breakBefore, options, fixed: options.fixed })
       }
     }

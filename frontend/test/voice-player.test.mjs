@@ -4,6 +4,7 @@ import { describe, test } from 'node:test';
 const {
   AudioBlockedError,
   BuiltinPlayer,
+  FIRST_SEGMENT_CHARS,
   MAX_SEGMENT_CHARS,
   StaleError,
   pauseMsBefore,
@@ -116,6 +117,141 @@ describe('合成用の文の分割', () => {
     const cut = splitForSynthesis(noComma);
     assert.ok(cut.every((p) => [...p].length <= MAX_SEGMENT_CHARS));
     assert.equal(cut.join(''), noComma);
+  });
+});
+
+describe('最初の片だけ小さく切る(#138)', () => {
+  test('上限は 15〜25 字の範囲で、通常の上限より小さい', () => {
+    assert.ok(FIRST_SEGMENT_CHARS >= 15 && FIRST_SEGMENT_CHARS <= 25);
+    assert.ok(FIRST_SEGMENT_CHARS < MAX_SEGMENT_CHARS);
+  });
+
+  test('長い最初の文は、最初の片だけ小さな上限で切る。2 片目以降は通常の上限', () => {
+    const text = 'あ'.repeat(150);
+    const pieces = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal([...pieces[0].text].length, FIRST_SEGMENT_CHARS);
+    assert.equal([...pieces[1].text].length, MAX_SEGMENT_CHARS);
+    assert.ok(pieces.every((p) => [...p.text].length <= MAX_SEGMENT_CHARS));
+    assert.equal(pieces.map((p) => p.text).join(''), splitForSynthesis(text).join(''));
+    assert.equal(pieces.map((p) => p.text).join(''), text);
+  });
+
+  test('通常の上限以下でも、小さな上限を超える最初の文は切る(60 字以下の文が対象になる)', () => {
+    const text = `${'あ'.repeat(40)}。`;
+    const pieces = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces.length, 2);
+    assert.ok([...pieces[0].text].length <= FIRST_SEGMENT_CHARS);
+    assert.equal(pieces.map((p) => p.text).join(''), text);
+  });
+
+  test('小さく切るときも、範囲内の読点を優先する。範囲外の読点では切らない', () => {
+    // 読点が 16 字目(探索窓 10〜19 字の中)
+    const inWindow = `${'あ'.repeat(15)}、${'い'.repeat(40)}。`;
+    const pieces = splitForSynthesisWithBreaks(inWindow, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces[0].text, `${'あ'.repeat(15)}、`);
+    assert.equal(pieces.map((p) => p.text).join(''), inWindow);
+    // 読点が 26 字目(窓の外)なら、長さで切る
+    const outWindow = `${'あ'.repeat(25)}、${'い'.repeat(30)}。`;
+    const cut = splitForSynthesisWithBreaks(outWindow, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal([...cut[0].text].length, FIRST_SEGMENT_CHARS);
+    assert.equal(cut.map((p) => p.text).join(''), outWindow);
+  });
+
+  test('小さく切った続きの片は none で、間は入らない', () => {
+    const pieces = splitForSynthesisWithBreaks('あ'.repeat(100), MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.deepEqual(pieces.map((p) => p.breakBefore), ['sentence', 'none', 'none']);
+    assert.equal(pauseMsBefore(pieces[1].breakBefore, 1), 0);
+  });
+
+  test('短い文は従来どおり(firstMax を渡しても変わらない)', () => {
+    const text = '今日は晴れです。明日は雨？';
+    assert.deepEqual(
+      splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS),
+      splitForSynthesisWithBreaks(text),
+    );
+    // 最初の文が小さな上限ちょうどのときも切らない
+    const exact = `${'あ'.repeat(FIRST_SEGMENT_CHARS - 1)}。`;
+    assert.deepEqual(splitForSynthesis(exact, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [exact]);
+  });
+
+  test('最初の文が短ければ、次の文の最初の片は小さくならない(小さくするのは全体の最初の 1 片だけ)', () => {
+    const pieces = splitForSynthesisWithBreaks(`短い。${'あ'.repeat(100)}`, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces[0].text, '短い。');
+    assert.equal([...pieces[1].text].length, MAX_SEGMENT_CHARS);
+    assert.deepEqual(pieces.map((p) => p.breakBefore), ['sentence', 'sentence', 'none']);
+  });
+
+  test('連結した文面は、firstMax 無しの分割と一致する(読む順番・文面は不変)', () => {
+    const texts = [
+      `${'あ'.repeat(40)}、${'い'.repeat(40)}。次の文です。`,
+      'あ'.repeat(200),
+      `短い。${'か'.repeat(70)}、${'き'.repeat(10)}。`,
+      '一。二。\n\n三。',
+    ];
+    for (const text of texts) {
+      const withFirst = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+      const without = splitForSynthesisWithBreaks(text);
+      assert.equal(withFirst.map((p) => p.text).join(''), without.map((p) => p.text).join(''), text);
+      // 区切りの並びも、最初の文を切ったぶんの none が増える以外は変わらない
+      assert.deepEqual(
+        withFirst.map((p) => p.breakBefore).filter((b) => b !== 'none'),
+        without.map((p) => p.breakBefore).filter((b) => b !== 'none'),
+        text,
+      );
+    }
+  });
+
+  test('プレイヤー: 新規開始では最初の合成が小さな片になり、全片の連結は原文と一致する', async () => {
+    const h = makeHarness();
+    const text = 'あ'.repeat(100);
+    h.player.play([text], OPTS, true);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    assert.ok([...h.calls[0].text].length <= FIRST_SEGMENT_CHARS, '最初の合成は小さな片');
+    h.calls[0].resolve();
+    await waitUntil(() => h.calls.length === 2);
+    assert.equal([...h.calls[1].text].length, MAX_SEGMENT_CHARS, '2 片目は通常の上限');
+    assert.equal(h.calls.map((c) => c.text).join(''), 'あ'.repeat(FIRST_SEGMENT_CHARS + MAX_SEGMENT_CHARS));
+    h.player.stop();
+  });
+
+  test('プレイヤー: 複数テキストの新規開始でも、小さくなるのは先頭の 1 片だけ', async () => {
+    const h = makeHarness();
+    h.player.play(['あ'.repeat(100), 'い'.repeat(100)], OPTS, true);
+    // 合成を即終わらせ、鳴った音は即終わらせる、を繰り返して最後まで流す
+    for (let i = 0; i < 50 && h.player.isActive(); i++) {
+      await tick(10);
+      for (const c of h.calls) if (!c.done) { c.done = true; c.resolve(100); }
+      for (const s of h.sources) if (s.started && !s.ended) { s.ended = true; s.end(); }
+    }
+    assert.equal(h.player.isActive(), false);
+    assert.deepEqual(
+      h.calls.map((c) => [...c.text].length),
+      [FIRST_SEGMENT_CHARS, MAX_SEGMENT_CHARS, 20, MAX_SEGMENT_CHARS, 40],
+      '1 本目は 20/60/20、2 本目は通常の 60/40',
+    );
+    assert.equal(h.calls.map((c) => c.text).join(''), `${'あ'.repeat(100)}${'い'.repeat(100)}`);
+  });
+
+  test('プレイヤー: 再生中に積んだ非割り込みの speak は小さくならない(開始ではない)', async () => {
+    const h = makeHarness();
+    h.player.play(['一。'], OPTS, true);
+    h.player.play(['あ'.repeat(100)], OPTS, false);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    h.calls[0].resolve();
+    await waitUntil(() => h.calls.length === 2);
+    assert.equal([...h.calls[1].text].length, MAX_SEGMENT_CHARS, '後ろに積んだ文は通常の分割');
+    h.player.stop();
+  });
+
+  test('プレイヤー: 短い固定文は従来どおり 1 片で合成する(事前合成・キャッシュのキーを変えない)', async () => {
+    const h = makeHarness();
+    h.player.play(['メニューです。'], { ...OPTS, fixed: true }, true);
+    await tick();
+    assert.equal(h.calls.length, 1);
+    assert.equal(h.calls[0].text, 'メニューです。');
+    h.player.stop();
   });
 });
 
