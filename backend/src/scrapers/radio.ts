@@ -11,19 +11,173 @@ import type { RadioStreamData, NowPlayingData } from "../types";
 /**
  * NHKらじるらじるのストリーミングURL（東京エリア）
  *
- * 旧 `radio-stream.nhk.jp` ホストは 2026 年時点で NXDOMAIN になっており、
- * 公式 config XML (https://www.nhk.or.jp/radio/config/config_web.xml) では
- * `simul.drdi.st.nhk` への移行が反映されている。
+ * 正は公式 config XML:
+ *   https://www.nhk.or.jp/radio/config/config_web.xml
+ * の東京エリア（<area>tokyo</area>）の <r1hls> / <r2hls> / <fmhls>。
+ * ストリームのホストは局ごとに異なり、第1・FM は `simul2.drdi.st.nhk`、
+ * 第2 は `simul.drdi.st.nhk`（2026-12-05 取得の config 時点）。
  *
- * URL は将来また変わる可能性があるので、動的取得（config XML を fetch して
- * parse）に切り替える余地あり。CORS は `Access-Control-Allow-Origin: *` で
- * フロントから hls.js で直接読みに行ける。
+ * ハードコードした URL が腐敗した履歴が2度ある:
+ * 1. 旧 `radio-stream.nhk.jp` ホストが NXDOMAIN 化した。
+ * 2. その移行先として3局とも `simul.drdi.st.nhk` に統一したが、config の
+ *    実物では第1・FM は `simul2` であり、「config では simul への移行が
+ *    反映されている」という当時の読みは第1・FM については誤りだった。
+ *
+ * そのため本実装では config XML を動的取得して URL を解決し、
+ * ハードコード定数はフォールバック専用とする:
+ *   新鮮なキャッシュ → 動的取得 →（失敗時）古いキャッシュ → ハードコード定数
+ * 動的取得した URL は https かつホストが `.nhk` で終わるものだけを採用し、
+ * 3局のうち1つでも欠けたり検証に失敗したら動的結果は丸ごと棄てる。
+ * 動的取得が失敗しても getStreamUrl は NHK 局で throw しない。
+ *
+ * CORS は `Access-Control-Allow-Origin: *` でフロントから hls.js で
+ * 直接読みに行ける。
  */
-const NHK_STREAM_URLS: Record<string, string> = {
-  "nhk-r1": "https://simul.drdi.st.nhk/live/3/joined/master.m3u8",
+const NHK_CONFIG_URL = "https://www.nhk.or.jp/radio/config/config_web.xml";
+
+/** config 取得結果のキャッシュ保持期間（6時間） */
+const NHK_CONFIG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+
+/** フォールバック用ハードコード URL（東京エリア、2026-12-05 の config 時点） */
+export const NHK_FALLBACK_STREAM_URLS: Record<string, string> = {
+  "nhk-r1": "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
   "nhk-r2": "https://simul.drdi.st.nhk/live/4/joined/master.m3u8",
-  "nhk-fm": "https://simul.drdi.st.nhk/live/5/joined/master.m3u8",
+  "nhk-fm": "https://simul2.drdi.st.nhk/live/5/joined/master.m3u8",
 };
+
+/** config XML のタグ名と stationId の対応 */
+const NHK_CONFIG_TAGS: Record<string, string> = {
+  "nhk-r1": "r1hls",
+  "nhk-r2": "r2hls",
+  "nhk-fm": "fmhls",
+};
+
+/**
+ * XML の要素テキストを取り出す（CDATA 対応、空白は trim）。
+ * 要素が無ければ null。
+ */
+function extractXmlText(block: string, tag: string): string | null {
+  const match = block.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`));
+  if (!match) {
+    return null;
+  }
+  const inner = match[1].trim();
+  const cdata = inner.match(/^<!\[CDATA\[([\s\S]*?)\]\]>$/);
+  return (cdata ? cdata[1] : inner).trim();
+}
+
+/**
+ * ストリーム URL として採用できるか検証する。
+ * parse できて https で、ホストが `.nhk` で終わる場合のみ true。
+ */
+function isValidNhkStreamUrl(value: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    return false;
+  }
+  return url.protocol === "https:" && url.hostname.endsWith(".nhk");
+}
+
+/**
+ * NHK 公式 config XML から東京エリアのストリーム URL を取り出す。
+ * <data> ブロックの順序や空白・CDATA の有無に依存しない。
+ * 3局すべて揃い検証を通った場合のみ Record を返し、それ以外は null。
+ */
+export function parseNhkConfigXml(xml: string): Record<string, string> | null {
+  const dataBlocks = xml.match(/<data>[\s\S]*?<\/data>/g) ?? [];
+  for (const block of dataBlocks) {
+    if (extractXmlText(block, "area") !== "tokyo") {
+      continue;
+    }
+    const urls: Record<string, string> = {};
+    for (const [stationId, tag] of Object.entries(NHK_CONFIG_TAGS)) {
+      const value = extractXmlText(block, tag);
+      if (!value || !isValidNhkStreamUrl(value)) {
+        return null;
+      }
+      urls[stationId] = value;
+    }
+    return urls;
+  }
+  return null;
+}
+
+interface NhkConfigCache {
+  urls: Record<string, string>;
+  fetchedAt: number;
+}
+
+/** Worker の isolate 内メモリキャッシュ（KV / Cache API は使わない） */
+let nhkConfigCache: NhkConfigCache | null = null;
+
+/** 同時リクエストで config の fetch が重複しないよう共有する Promise */
+let nhkConfigFetchInFlight: Promise<Record<string, string> | null> | null =
+  null;
+
+export interface ResolveNhkStreamUrlsDeps {
+  fetchFn?: typeof fetch;
+  now?: () => number;
+}
+
+/**
+ * NHK 3局のストリーム URL を解決する。
+ * 順序: 新鮮なキャッシュ → 動的取得 →（失敗時）古いキャッシュ →
+ * ハードコード定数。動的取得に失敗しても throw しない。
+ */
+export async function resolveNhkStreamUrls(
+  deps: ResolveNhkStreamUrlsDeps = {}
+): Promise<Record<string, string>> {
+  const fetchFn = deps.fetchFn ?? fetch;
+  const now = deps.now ?? Date.now;
+
+  if (
+    nhkConfigCache &&
+    now() - nhkConfigCache.fetchedAt < NHK_CONFIG_CACHE_TTL_MS
+  ) {
+    return nhkConfigCache.urls;
+  }
+
+  if (!nhkConfigFetchInFlight) {
+    nhkConfigFetchInFlight = (async (): Promise<Record<
+      string,
+      string
+    > | null> => {
+      try {
+        const response = await fetchFn(NHK_CONFIG_URL, {
+          signal: AbortSignal.timeout(10_000),
+          headers: {
+            "User-Agent":
+              "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          },
+        });
+        if (!response.ok) {
+          return null;
+        }
+        const parsed = parseNhkConfigXml(await response.text());
+        if (!parsed) {
+          return null;
+        }
+        nhkConfigCache = { urls: parsed, fetchedAt: now() };
+        return parsed;
+      } catch {
+        return null;
+      } finally {
+        nhkConfigFetchInFlight = null;
+      }
+    })();
+  }
+
+  const fetched = await nhkConfigFetchInFlight;
+  if (fetched) {
+    return fetched;
+  }
+  if (nhkConfigCache) {
+    return nhkConfigCache.urls;
+  }
+  return NHK_FALLBACK_STREAM_URLS;
+}
 
 /**
  * NHK WORLD (英語放送)
@@ -35,7 +189,7 @@ const NHK_WORLD_URL: string | null = null;
 /**
  * NHKらじるらじるのストリーミングURLを取得
  */
-function getNhkStreamUrl(stationId: string): string {
+async function getNhkStreamUrl(stationId: string): Promise<string> {
   if (stationId === "nhk-world") {
     if (!NHK_WORLD_URL) {
       throw new Error("NHK WORLD のストリーミング URL が未確定です。現在は未対応");
@@ -43,11 +197,12 @@ function getNhkStreamUrl(stationId: string): string {
     return NHK_WORLD_URL;
   }
 
-  const url = NHK_STREAM_URLS[stationId];
-  if (!url) {
+  if (!(stationId in NHK_FALLBACK_STREAM_URLS)) {
     throw new Error(`Unknown NHK station: ${stationId}`);
   }
-  return url;
+
+  const urls = await resolveNhkStreamUrls();
+  return urls[stationId] ?? NHK_FALLBACK_STREAM_URLS[stationId];
 }
 
 /**
@@ -58,7 +213,7 @@ export async function getStreamUrl(
   stationId: string
 ): Promise<RadioStreamData> {
   if (service === "nhk") {
-    const streamUrl = getNhkStreamUrl(stationId);
+    const streamUrl = await getNhkStreamUrl(stationId);
     return {
       streamUrl,
       format: "hls",
