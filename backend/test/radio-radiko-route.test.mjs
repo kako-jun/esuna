@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { describe, test } from 'node:test';
+
+/**
+ * ルート `GET /api/radio/stream-url/:service/:stationId` のステータス
+ * マッピングのテスト（DT-7）。
+ *
+ * 本来は backend/src/index.ts を import して app.request() で検証したいが、
+ * index.ts は `cloudflare:sockets` を import しており、Node のテスト
+ * ランナーでは読み込めない（"Only URLs with a scheme in: file, data, and
+ * node are supported... Received protocol 'cloudflare:'"）。
+ * そのため Q-1 の判断に従い、到達可能な範囲としてルートハンドラの
+ * ソース突合でマッピングを固定する。ハンドラ本体の挙動
+ * （RadikoAreaError の発生条件・文面、未知局エラー等）は
+ * radio-radiko-auth.test.mjs 側で getStreamUrl レベルで検証済み。
+ */
+
+const indexSource = fs.readFileSync(
+  new URL('../src/index.ts', import.meta.url),
+  'utf8'
+);
+
+/** stream-url ルートのハンドラ部分だけを切り出す */
+const routeStart = indexSource.indexOf('app.get("/api/radio/stream-url/:service/:stationId"');
+const routeEnd = indexSource.indexOf('app.get("/api/radio/now-playing', routeStart);
+assert.ok(routeStart >= 0 && routeEnd > routeStart, 'stream-url ルートが見つからない');
+const route = indexSource.slice(routeStart, routeEnd);
+
+describe('ルート /api/radio/stream-url: ステータスマッピング（ソース突合）', () => {
+  test('R-E6: 成功時は getStreamUrl の結果（headers 含む）をそのまま 200 で返す', () => {
+    assert.match(route, /const streamData = await getStreamUrl\(service, stationId\);/);
+    // streamData を丸ごと c.json に渡すため、headers も欠けずに返る
+    assert.match(route, /return c\.json\(streamData\);/);
+  });
+
+  test('R-E3: RadikoAreaError は理由文そのままで 403 になる', () => {
+    assert.match(route, /if \(e instanceof RadikoAreaError\) \{\s*return c\.json\(\{ error: e\.message \}, 403\);/);
+  });
+
+  test('R-E4: Unknown を含むエラーは 400 になる', () => {
+    assert.match(route, /message\.includes\("Unknown"\)/);
+    assert.match(route, /return c\.json\(\{ error: message \}, 400\);/);
+  });
+
+  test('R-E5: その他のエラーは 500 になり、console.error で記録される', () => {
+    assert.match(route, /console\.error\("Error in get_radio_stream_url:", e\);/);
+    assert.match(route, /return c\.json\(\{ error: message \}, 500\);/);
+  });
+
+  test('R-E7: 403 経路（RadikoAreaError 分岐）は console.error より前に return し、ログを呼ばない', () => {
+    const areaBranch = route.indexOf('e instanceof RadikoAreaError');
+    const errorLog = route.indexOf('console.error');
+    assert.ok(areaBranch >= 0 && errorLog > areaBranch, '分岐順序が想定と違う');
+    // 403 分岐の中に console.error が無いこと
+    const branchText = route.slice(areaBranch, route.indexOf('}', areaBranch));
+    assert.ok(!branchText.includes('console.error'), '403 分岐内で console.error が呼ばれている');
+  });
+});

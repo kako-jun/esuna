@@ -1,0 +1,258 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import { register } from 'node:module'
+import { beforeEach, describe, test } from 'node:test'
+
+// radio.ts の拡張子なし動的 import（'./api-client'）を Node で解決するための
+// テスト専用フック。radio.ts を import する前に登録すること。
+register('./radio-loader.mjs', import.meta.url)
+
+/** localStorage の偽物（data-backup.test.mjs と同じ形） */
+function installStorage() {
+  const map = new Map()
+  const storage = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem(k, v) {
+      map.set(k, String(v))
+    },
+    removeItem: (k) => map.delete(k),
+  }
+  globalThis.window = globalThis
+  globalThis.localStorage = storage
+  return storage
+}
+const storage = installStorage()
+
+const radio = await import('../src/lib/radio.ts')
+const autoplay = await import('../src/lib/autoplay.ts')
+const backup = await import('../src/lib/data-backup.ts')
+
+/**
+ * フロントのラジオ（#8 radiko 同時配信 + NHK WORLD）のテスト。
+ * getStreamUrl はグローバル fetch をスタブして検証し（実リクエスト禁止）、
+ * プレイヤー側の配線は既存 frontend テスト群の流儀でソース突合する。
+ * apiBaseUrl はストレージに固定値を入れ、import.meta.env に触れさせない。
+ */
+const API_BASE = 'https://api.example.test'
+const AREA_REASON =
+  '今の接続は radiko の東京エリアの対象外と判定されました。TBSラジオや文化放送などの東京の局を聴くには、東京エリアからの接続が必要です。'
+
+beforeEach(() => {
+  storage.removeItem('esuna')
+  storage.setItem('esuna', JSON.stringify({ apiBaseUrl: API_BASE }))
+})
+
+const originalFetch = globalThis.fetch
+/** グローバル fetch をスタブに差し替え、終了時に必ず復帰させる */
+const withStubbedFetch = async (handler, run) => {
+  const calls = []
+  globalThis.fetch = (url, init) => {
+    calls.push({ url, init })
+    return handler(url, init)
+  }
+  try {
+    await run(calls)
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+}
+
+const readSource = (rel) => fs.readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+describe('getStreamUrl（フロント）: DT-6', () => {
+  test('F-R1: 未知の ID は fetch せずに reject する', async () => {
+    await withStubbedFetch(
+      async () => new Response('{}', { status: 200 }),
+      async (calls) => {
+        await assert.rejects(radio.getStreamUrl('no-such-station'), /Station not found: no-such-station/)
+        assert.equal(calls.length, 0)
+      },
+    )
+  })
+
+  test('F-R2: 直接ストリーミング可能な局は { streamUrl } のみを返し、fetch しない', async () => {
+    // 現行カタログに streamUrl を持つ局は無いため、カタログ局オブジェクトに
+    // 一時的に streamUrl を付け、直接解決の分岐そのものを検証する（finally で復元）。
+    const station = radio.RADIKO_STATIONS[0]
+    station.streamUrl = 'https://direct.example.test/tbs.m3u8'
+    try {
+      await withStubbedFetch(
+        async () => new Response('{}', { status: 200 }),
+        async (calls) => {
+          const result = await radio.getStreamUrl(station.id)
+          assert.deepEqual(result, { streamUrl: 'https://direct.example.test/tbs.m3u8' })
+          assert.equal(result.headers, undefined)
+          assert.equal(calls.length, 0)
+        },
+      )
+    } finally {
+      delete station.streamUrl
+    }
+  })
+
+  test('F-R3: バックエンド 200 の streamUrl と headers をそのまま返す', async () => {
+    const headers = { 'X-Radiko-AuthToken': 'token-abc' }
+    await withStubbedFetch(
+      async () =>
+        new Response(
+          JSON.stringify({ streamUrl: 'https://example.test/pl.m3u8', format: 'hls', expiresAt: null, headers }),
+          { status: 200 },
+        ),
+      async (calls) => {
+        const result = await radio.getStreamUrl('TBS')
+        assert.deepEqual(result, { streamUrl: 'https://example.test/pl.m3u8', headers })
+        assert.equal(calls.length, 1)
+        assert.equal(calls[0].url, `${API_BASE}/api/radio/stream-url/radiko/TBS`)
+      },
+    )
+  })
+
+  test('F-R4: 403 で { error } が返れば、Error の message が理由文そのものになる', async () => {
+    await withStubbedFetch(
+      async () => new Response(JSON.stringify({ error: AREA_REASON }), { status: 403 }),
+      async () => {
+        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+          assert.equal(err.message, AREA_REASON)
+          return true
+        })
+      },
+    )
+  })
+
+  test('F-R5: 非200で error が欠ける・JSON でなければ "Failed to get stream URL: <status>" になる', async () => {
+    const handlers = [
+      async () => new Response(JSON.stringify({}), { status: 500 }), // error 欠落
+      async () => new Response(JSON.stringify({ error: 403 }), { status: 500 }), // error が文字列でない
+      async () => new Response('server error', { status: 500 }), // 非 JSON
+    ]
+    for (const handler of handlers) {
+      await withStubbedFetch(handler, async () => {
+        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+          assert.equal(err.message, 'Failed to get stream URL: 500')
+          return true
+        })
+      })
+    }
+  })
+
+  test('F-R6: fetch 自体が reject したら、そのエラーがそのまま伝播する', async () => {
+    await withStubbedFetch(
+      async () => {
+        throw new Error('network down')
+      },
+      async () => {
+        await assert.rejects(radio.getStreamUrl('TBS'), /network down/)
+      },
+    )
+  })
+})
+
+describe('プレイヤーの配線（ソース突合）', () => {
+  const radioPlayer = readSource('../src/components/RadioPlayer.tsx')
+  const autoplayPlayer = readSource('../src/components/AutoplayPlayer.tsx')
+
+  test('F-P1: RadioPlayer はサーバ由来の理由文をエラー表示と読み上げの両方に含める', () => {
+    assert.match(radioPlayer, /const reason = err instanceof Error \? err\.message : ''/)
+    assert.match(radioPlayer, /setError\(`ラジオ局への接続に失敗しました。\$\{reason\}`\)/)
+    assert.match(
+      radioPlayer,
+      /props\.speech\.speak\(\s*`ラジオ局への接続に失敗しました。\$\{reason\} 1番で戻って別の局を試してください。`,?\s*\)/,
+    )
+  })
+
+  test('F-P2: 理由文が無い失敗では汎用文が表示と読み上げに使われる', () => {
+    const generic = 'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。'
+    // 表示用と読み上げ用で2回現れる
+    assert.ok(radioPlayer.split(generic).length - 1 >= 2, '汎用文が表示・読み上げの両方に無い')
+    assert.match(
+      radioPlayer,
+      /'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。'/,
+    )
+  })
+
+  test('F-P3: RadioPlayer は headers 有りなら xhrSetup 付きで全ヘッダーを付け、無しなら従来生成になる', () => {
+    assert.match(radioPlayer, /const \{ streamUrl, headers \} = await getStreamUrl\(props\.station\.id\)/)
+    assert.match(radioPlayer, /const hls = headers\s*\? new Hls\(\{\s*xhrSetup: \(xhr\) => \{/)
+    assert.match(radioPlayer, /for \(const \[name, value\] of Object\.entries\(headers\)\) \{\s*xhr\.setRequestHeader\(name, value\)/)
+    assert.match(radioPlayer, /\}\)\s*: new Hls\(\)/)
+  })
+
+  test('F-P4: AutoplayPlayer も headers 有りなら xhrSetup 付き、無しなら従来生成になる', () => {
+    assert.match(autoplayPlayer, /const \{ streamUrl, headers \} = await getStreamUrl\(station\.id\)/)
+    assert.match(autoplayPlayer, /const hls = headers\s*\? new Hls\(\{\s*xhrSetup: \(xhr\) => \{/)
+    assert.match(autoplayPlayer, /for \(const \[name, value\] of Object\.entries\(headers\)\) \{\s*xhr\.setRequestHeader\(name, value\)/)
+    assert.match(autoplayPlayer, /\}\)\s*: new Hls\(\);/)
+  })
+})
+
+describe('isPlayableStation: DT-8 追加行と実カタログ', () => {
+  const station = (over = {}) => ({
+    id: 'x',
+    name: 'テスト局',
+    description: '',
+    service: 'other',
+    ...over,
+  })
+
+  test('F-A1: radiko でも名前に「未対応」が入れば、URL と backend があっても再生できない（未対応ガード優先）', () => {
+    assert.equal(
+      autoplay.isPlayableStation(
+        station({ service: 'radiko', name: 'テスト局（未対応）', streamUrl: 'https://example.test/s', requiresBackend: true }),
+      ),
+      false,
+    )
+  })
+
+  test('F-A1b: radiko で URL も backend も無ければ再生できない', () => {
+    assert.equal(autoplay.isPlayableStation(station({ service: 'radiko' })), false)
+  })
+
+  test('F-A2: 実カタログの radiko 6局と nhk-world はすべて再生できる', () => {
+    for (const id of ['TBS', 'QRR', 'LFR', 'INT', 'FMT', 'FMJ', 'nhk-world']) {
+      const s = radio.getStationById(id)
+      assert.ok(s, `カタログに ${id} が無い`)
+      assert.equal(autoplay.isPlayableStation(s), true, id)
+    }
+  })
+
+  test('F-A3: 実カタログのどの局名にも「未対応」が含まれない', () => {
+    for (const s of radio.getAllStations()) {
+      assert.ok(!s.name.includes('未対応'), s.name)
+    }
+  })
+})
+
+describe('data-backup 往復: radiko 局のお気に入り', () => {
+  test('F-D1: radiko 局（TBSラジオ）のお気に入りは書き出し→取り込みの往復で元の形のまま残る', () => {
+    const station = radio.getStationById('TBS')
+    assert.ok(station, 'カタログに TBS が無い')
+    const favorite = {
+      id: 'radio_1',
+      type: 'radio',
+      title: station.name,
+      description: station.description,
+      data: station,
+      addedAt: '2026-01-01T00:00:00.000Z',
+    }
+    storage.setItem('esuna', JSON.stringify({ favorites: [favorite] }))
+
+    const exported = backup.exportCurrentData()
+    assert.deepEqual(exported.skipped, [])
+    const parsed = backup.parseBackupJson(exported.json)
+    assert.equal(parsed.ok, true)
+    assert.deepEqual(parsed.data.favorites, [{
+      id: 'radio_1',
+      type: 'radio',
+      title: station.name,
+      description: station.description,
+      data: { id: 'TBS', name: station.name, description: station.description, service: 'radiko', requiresBackend: true },
+      addedAt: '2026-01-01T00:00:00.000Z',
+    }])
+    // 取り込んだ data の id からカタログの局を引き直せる
+    assert.equal(radio.getStationById(parsed.data.favorites[0].data.id)?.id, 'TBS')
+    // 取り込みまで通す
+    storage.removeItem('esuna')
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.deepEqual(JSON.parse(storage.getItem('esuna')).favorites, parsed.data.favorites)
+  })
+})
