@@ -20,13 +20,21 @@ export default function ContinueReading(props: ContinueReadingProps) {
   const [progressList, setProgressList] = createSignal<Progress[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
-  createEffect(() => saveListPosition('continue-reading', currentIndex()));
+  // 復元が済むまでは保存しない。save 用 createEffect の初回実行は onMount より先に
+  // 走る（どちらも createEffect で、登録順に実行される）ため、無条件に保存すると
+  // 初期値 0 が復元前の保存位置を上書きしてしまう
+  let restoreDone = false;
+  createEffect(() => {
+    const index = currentIndex();
+    if (restoreDone) saveListPosition('continue-reading', index);
+  });
 
   onMount(() => {
     const recent = getRecentProgress(20);
     setProgressList(recent);
     // 開いた項目から戻ってきたときは、前回いた項目から始める（セッション内のみ）
     const restored = recallListPosition('continue-reading', recent.length) ?? 0;
+    restoreDone = true;
     if (restored > 0) setCurrentIndex(restored);
     if (recent.length === 0) {
       props.speech.speak('前回の続きはまだありません');
