@@ -27,6 +27,7 @@ import { loadSettings, updateSetting } from './lib/storage'
 import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
 import { getAllProgress, pickLatestProgress, NO_PROGRESS_MESSAGE } from './lib/progress'
+import { clearSessionClosed } from './lib/list-position'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
@@ -217,6 +218,11 @@ export default function App() {
     switch (progress.type) {
       case 'novel':
         if (progress.data?.authorId && progress.data?.fileId) {
+          // 明示的な再開は「閉じた」印に優先する（#156）。
+          // 印の判定はリーダー側で data 側の id（selectedNovel.id）で行われるため、
+          // 解除のキーも data 側にそろえる。data に id が無い壊れた記録では progress.id に
+          // 落とすが、リーダー側のキーと一致せず印が外れないことがある（通常の記録では起きない）
+          clearSessionClosed(`novel:${progress.data?.id ?? progress.id}`)
           store.setSelectedNovel(progress.data)
           // 本文の取得が終わったあとに、NovelReader がこの区切りへ移る
           store.setResumeSectionIndex(progress.currentIndex)
@@ -231,6 +237,11 @@ export default function App() {
         break
       case 'podcast':
         if (progress.data?.feedUrl) {
+          // 明示的な再開は「閉じた」印に優先する（#156）。
+          // 印の判定はリーダー側で data 側の id（selectedPodcast.id）で行われるため、
+          // 解除のキーも data 側にそろえる。data に id が無い壊れた記録では progress.id に
+          // 落とすが、リーダー側のキーと一致せず印が外れないことがある（通常の記録では起きない）
+          clearSessionClosed(`podcast:${progress.data?.id ?? progress.id}`)
           store.setSelectedPodcast(progress.data)
           // エピソードの取得が終わったあとに、PodcastPlayer がこの回へ移る
           store.setResumeEpisodeIndex(progress.currentIndex)

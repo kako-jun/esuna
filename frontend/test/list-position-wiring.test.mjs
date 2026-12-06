@@ -15,6 +15,9 @@ const timer = read('TimerManager.tsx')
 const voiceMemo = read('VoiceMemoRecorder.tsx')
 const sns = read('SNSPostReader.tsx')
 const articleReader = read('RSSArticleReader.tsx')
+const novelReader = read('NovelReader.tsx')
+const podcastPlayer = read('PodcastPlayer.tsx')
+const app = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
 
 describe('一覧の位置復元: 初期化子で復元する画面 (W-01〜W-04)', () => {
   test('W-01: RadioStationList は radio-stations を全站数で復元し、同キーで保存する', () => {
@@ -249,13 +252,274 @@ describe('一覧の位置復元: RSSArticleReader (W-10 / W-11)', () => {
   })
 })
 
+describe('リーダーの「閉じた」印: 「戻る」で印を付ける (SW-01〜SW-04)', () => {
+  // N-3 で閉じる処理は各リーダーのローカル関数 closeAndBack に寄せられた。
+  // 守る観点は従来どおり「どちらの戻る経路でも、後始末の順序を保って印が付く」こと:
+  // 定義側 (SW-01 / SW-03) で印付けと順序を固定し、経路側 (SW-02a/b / SW-04a/b) で
+  // 1 番 action と GridSystem onBack の両方が closeAndBack を呼ぶことを別々に固定する
+  // (片経路だけ配線が外れても検出できるように)
+  test('SW-01: NovelReader の closeAndBack 定義内で、読み上げ停止→印付け→本文の破棄→onBack の順に処理する', () => {
+    const defAt = novelReader.indexOf('const closeAndBack = () => {')
+    const endAt = novelReader.indexOf('const actions = () => {', defAt)
+    assert.ok(defAt >= 0 && endAt > defAt, 'closeAndBack の定義の範囲が取れない')
+    const block = novelReader.slice(defAt, endAt)
+    const stopAt = block.indexOf('props.speech.stop()')
+    const markAt = block.indexOf('markSessionClosed(`novel:${novel.id}`)')
+    const clearAt = block.indexOf('store.setNovelContent(null)')
+    const backAt = block.indexOf('props.onBack()')
+    assert.ok(stopAt >= 0, 'closeAndBack 内に読み上げ停止が無い')
+    assert.ok(markAt > stopAt, '印付けが読み上げ停止より後・定義内に無い')
+    assert.ok(clearAt > markAt, '本文の破棄 (setNovelContent(null)) が印付けより後に無い')
+    assert.ok(backAt > clearAt, 'onBack が本文の破棄より後に無い')
+  })
+  test('SW-02a: NovelReader の 1 番「戻る」action は closeAndBack を呼ぶ', () => {
+    const backAt = novelReader.indexOf("label: '戻る'")
+    const nextAt = novelReader.indexOf("label: '前の区切り'", backAt)
+    assert.ok(backAt >= 0 && nextAt > backAt, '「戻る」action の範囲が取れない')
+    const block = novelReader.slice(backAt, nextAt)
+    assert.ok(block.includes('action: closeAndBack'), '「戻る」action が closeAndBack を呼んでいない')
+  })
+  test('SW-02b: NovelReader の GridSystem onBack は closeAndBack を呼ぶ', () => {
+    const gridAt = novelReader.indexOf('<GridSystem')
+    assert.ok(gridAt >= 0, 'GridSystem の描画が見つからない')
+    const block = novelReader.slice(gridAt)
+    assert.ok(
+      block.includes('onBack={closeAndBack}'),
+      'GridSystem onBack が closeAndBack を呼んでいない',
+    )
+  })
+  test('SW-03: PodcastPlayer の closeAndBack 定義内で、読み上げ停止→印付け→音声解放→エピソードの破棄→onBack の順に処理する', () => {
+    const defAt = podcastPlayer.indexOf('const closeAndBack = () => {')
+    const endAt = podcastPlayer.indexOf('const actions = () => {', defAt)
+    assert.ok(defAt >= 0 && endAt > defAt, 'closeAndBack の定義の範囲が取れない')
+    const block = podcastPlayer.slice(defAt, endAt)
+    const stopAt = block.indexOf('props.speech.stop()')
+    const markAt = block.indexOf('markSessionClosed(`podcast:${podcast.id}`)')
+    const releaseAt = block.indexOf('releaseAudio()')
+    const clearAt = block.indexOf('store.setPodcastEpisodes([])')
+    const backAt = block.indexOf('props.onBack()')
+    assert.ok(stopAt >= 0, 'closeAndBack 内に読み上げ停止が無い')
+    assert.ok(markAt > stopAt, '印付けが読み上げ停止より後・定義内に無い')
+    assert.ok(releaseAt > markAt, '音声解放 (releaseAudio) が印付けより後に無い')
+    assert.ok(clearAt > releaseAt, 'エピソードの破棄 (setPodcastEpisodes([])) が音声解放より後に無い')
+    assert.ok(backAt > clearAt, 'onBack がエピソードの破棄より後に無い')
+  })
+  test('SW-04a: PodcastPlayer の 1 番「戻る」action は closeAndBack を呼ぶ', () => {
+    const backAt = podcastPlayer.indexOf("label: '戻る'")
+    const nextAt = podcastPlayer.indexOf("label: '前のエピソード'", backAt)
+    assert.ok(backAt >= 0 && nextAt > backAt, '「戻る」action の範囲が取れない')
+    const block = podcastPlayer.slice(backAt, nextAt)
+    assert.ok(block.includes('action: closeAndBack'), '「戻る」action が closeAndBack を呼んでいない')
+  })
+  test('SW-04b: PodcastPlayer の GridSystem onBack は closeAndBack を呼ぶ', () => {
+    const gridAt = podcastPlayer.indexOf('<GridSystem')
+    assert.ok(gridAt >= 0, 'GridSystem の描画が見つからない')
+    const block = podcastPlayer.slice(gridAt)
+    assert.ok(
+      block.includes('onBack={closeAndBack}'),
+      'GridSystem onBack が closeAndBack を呼んでいない',
+    )
+  })
+})
+
+describe('リーダーの「閉じた」印: 入り直しで再開指定を抑止する (SW-05 / SW-06)', () => {
+  test('SW-05: NovelReader applyContent は印ありで resumeCandidate を null にし、再開指定の消費は残っている', () => {
+    const applyAt = novelReader.indexOf('const applyContent = ')
+    const endAt = novelReader.indexOf('onMount(() => {', applyAt)
+    assert.ok(applyAt >= 0 && endAt > applyAt, 'applyContent の範囲が取れない')
+    const block = novelReader.slice(applyAt, endAt)
+    assert.ok(
+      block.includes('const closed = novelId ? isSessionClosed(`novel:${novelId}`) : false'),
+      '印の判定が無い',
+    )
+    assert.ok(
+      /const resumeCandidate =\s*\n\s*closed \|\|/.test(block),
+      '印ありで resumeCandidate が null になる式になっていない',
+    )
+    assert.ok(
+      block.includes('store.setResumeSectionIndex(null)'),
+      '再開指定の消費 (null に戻す) が batch 内から消えている',
+    )
+  })
+  test('SW-06: PodcastPlayer loadEpisodes は印ありで resumed を null にし、再開指定の消費は残っている', () => {
+    const loadAt = podcastPlayer.indexOf('const loadEpisodes = async () => {')
+    assert.ok(loadAt >= 0, 'loadEpisodes が見つからない')
+    const block = podcastPlayer.slice(loadAt)
+    const ternaryAt = block.indexOf('resumed = isSessionClosed(`podcast:${selectedPodcast.id}`)')
+    assert.ok(ternaryAt >= 0, '印の判定による resumed の分岐が無い')
+    assert.ok(
+      /resumed = isSessionClosed\(`podcast:\$\{selectedPodcast\.id\}`\)\s*\n\s*\? null/.test(block),
+      '印ありで resumed が null になる三項になっていない',
+    )
+    const consumeAt = block.indexOf('store.setResumeEpisodeIndex(null)', ternaryAt)
+    assert.ok(consumeAt > ternaryAt, '再開指定の消費 (null に戻す) が分岐より後に残っていない')
+  })
+})
+
+describe('リーダーの「閉じた」印: 読み込み済み経路の順序 (SW-07 / SW-08)', () => {
+  test('SW-07: NovelReader の読み込み済み経路は、印ありで位置・基準を先頭に戻してから startLoadedNovel を呼ぶ', () => {
+    const mountAt = novelReader.indexOf('onMount(() => {')
+    const endAt = novelReader.indexOf('const startLoadedNovel = ', mountAt)
+    assert.ok(mountAt >= 0 && endAt > mountAt, 'onMount の範囲が取れない')
+    const block = novelReader.slice(mountAt, endAt)
+    const closedAt = block.indexOf('isSessionClosed(`novel:${novel.id}`)')
+    const startAt = block.indexOf('startLoadedNovel()')
+    assert.ok(closedAt >= 0 && startAt > closedAt, '印の判定が startLoadedNovel より前に無い')
+    for (const reset of ['store.setCurrentSectionIndex(0)', 'baseline = 0', 'moved = false']) {
+      const at = block.indexOf(reset, closedAt)
+      assert.ok(at > closedAt && at < startAt, `${reset} が印の判定より後・開始より前に無い`)
+    }
+  })
+  test('SW-08: PodcastPlayer の読み込み済み経路は、印ありで最新回 (0) と基準・動かした印を初期状態に戻してから自動開始の判断へ進む', () => {
+    const mountAt = podcastPlayer.indexOf('onMount(() => {')
+    const endAt = podcastPlayer.indexOf('onCleanup(() => {', mountAt)
+    assert.ok(mountAt >= 0 && endAt > mountAt, 'onMount の範囲が取れない')
+    const block = podcastPlayer.slice(mountAt, endAt)
+    const closedAt = block.indexOf('isSessionClosed(`podcast:${podcast.id}`)')
+    const laterAt = block.indexOf('later(() => {', closedAt)
+    assert.ok(closedAt >= 0, '印の判定が無い')
+    assert.ok(laterAt > closedAt, '自動開始判断の later が印の判定より後に無い')
+    // M-2: 位置だけでなく基準 (baseline) と動かした印 (moved) も初期状態に戻す。
+    // 戻し漏れがあると、進捗保存 effect が残っていた旧 index を見て moved になり、
+    // 0 への変更で永続進捗が 0 に上書きされてしまう
+    for (const reset of ['store.setCurrentEpisodeIndex(0)', 'baseline = 0', 'moved = false']) {
+      const at = block.indexOf(reset, closedAt)
+      assert.ok(at > closedAt && at < laterAt, `${reset} が印の判定より後・自動開始判断の later より前に無い`)
+    }
+  })
+})
+
+describe('リーダーの「閉じた」印: 明示的な再開で印を外す (SW-09〜SW-11)', () => {
+  test('SW-09: App openProgress の novel は data 検証の内側で、再開指定より前に印を外す', () => {
+    const caseAt = app.indexOf("case 'novel':")
+    const endAt = app.indexOf("case 'podcast':", caseAt)
+    assert.ok(caseAt >= 0 && endAt > caseAt, 'novel 分岐の範囲が取れない')
+    const block = app.slice(caseAt, endAt)
+    const guardAt = block.indexOf('progress.data?.authorId && progress.data?.fileId')
+    // S-1: 解除キーはリーダー側の判定 (selectedNovel.id) にそろえ data 側の id 優先
+    const clearAt = block.indexOf('clearSessionClosed(`novel:${progress.data?.id ?? progress.id}`)')
+    const resumeAt = block.indexOf('store.setResumeSectionIndex(progress.currentIndex)')
+    assert.ok(guardAt >= 0, 'data 検証 (authorId/fileId) が無い')
+    assert.ok(clearAt > guardAt, '印外しが data 検証の内側に無い')
+    assert.ok(resumeAt > clearAt, '印外しが再開指定 (setResumeSectionIndex) より前に無い')
+  })
+  test('SW-10: App openProgress の podcast は data 検証の内側で、再開指定より前に印を外す', () => {
+    const caseAt = app.indexOf("case 'podcast':")
+    const endAt = app.indexOf("case 'rss-article':", caseAt)
+    assert.ok(caseAt >= 0 && endAt > caseAt, 'podcast 分岐の範囲が取れない')
+    const block = app.slice(caseAt, endAt)
+    const guardAt = block.indexOf('progress.data?.feedUrl')
+    // S-1: 解除キーはリーダー側の判定 (selectedPodcast.id) にそろえ data 側の id 優先
+    const clearAt = block.indexOf('clearSessionClosed(`podcast:${progress.data?.id ?? progress.id}`)')
+    const resumeAt = block.indexOf('store.setResumeEpisodeIndex(progress.currentIndex)')
+    assert.ok(guardAt >= 0, 'data 検証 (feedUrl) が無い')
+    assert.ok(clearAt > guardAt, '印外しが data 検証の内側に無い')
+    assert.ok(resumeAt > clearAt, '印外しが再開指定 (setResumeEpisodeIndex) より前に無い')
+  })
+  test('SW-11: App openProgress の rss-article / 5ch-thread 分岐には印外しが無い', () => {
+    const rssAt = app.indexOf("case 'rss-article':")
+    const fiveAt = app.indexOf("case '5ch-thread':", rssAt)
+    const defaultAt = app.indexOf('default:', fiveAt)
+    assert.ok(rssAt >= 0 && fiveAt > rssAt && defaultAt > fiveAt, '分岐の範囲が取れない')
+    assert.ok(
+      !app.slice(rssAt, fiveAt).includes('clearSessionClosed'),
+      'rss-article 分岐で印を外している',
+    )
+    assert.ok(
+      !app.slice(fiveAt, defaultAt).includes('clearSessionClosed'),
+      '5ch-thread 分岐で印を外している',
+    )
+  })
+})
+
+describe('リーダーの「閉じた」印: キー形式と利用範囲 (SW-12〜SW-14)', () => {
+  test('SW-12: 印付け・判定・印外しの 3 ファイルで novel:${...} / podcast:${...} の形式が揃っている', () => {
+    for (const [name, src] of [
+      ['NovelReader.tsx', novelReader],
+      ['PodcastPlayer.tsx', podcastPlayer],
+      ['App.tsx', app],
+    ]) {
+      assert.ok(/`novel:\$\{/.test(src) || /`podcast:\$\{/.test(src), `${name} に種別プレフィックス付きキーが無い`)
+    }
+    assert.ok(/markSessionClosed\(`novel:\$\{/.test(novelReader), 'NovelReader の印付けキーの形式が違う')
+    assert.ok(/isSessionClosed\(`novel:\$\{/.test(novelReader), 'NovelReader の判定キーの形式が違う')
+    // S-1: App の印外しだけは data 側の id 優先 (data に id が無い壊れた記録では progress.id)。
+    // 印付け・判定はリーダー側で selected*.id 由来の形式のままであることと合わせて 3 点でそろう
+    assert.ok(
+      /clearSessionClosed\(`novel:\$\{progress\.data\?\.id \?\? progress\.id\}`\)/.test(app),
+      'App の小説の印外しキーが data.id 優先の形式になっていない',
+    )
+    assert.ok(/markSessionClosed\(`podcast:\$\{/.test(podcastPlayer), 'PodcastPlayer の印付けキーの形式が違う')
+    assert.ok(/isSessionClosed\(`podcast:\$\{/.test(podcastPlayer), 'PodcastPlayer の判定キーの形式が違う')
+    assert.ok(
+      /clearSessionClosed\(`podcast:\$\{progress\.data\?\.id \?\? progress\.id\}`\)/.test(app),
+      'App の Podcast の印外しキーが data.id 優先の形式になっていない',
+    )
+  })
+  test('SW-13: NovelReader / PodcastPlayer は位置メモリ (save/recall) を使わず、印の関数だけを使う', () => {
+    for (const [name, src] of [
+      ['NovelReader.tsx', novelReader],
+      ['PodcastPlayer.tsx', podcastPlayer],
+    ]) {
+      assert.ok(!src.includes('saveListPosition'), `${name} が saveListPosition を使っている`)
+      assert.ok(!src.includes('recallListPosition'), `${name} が recallListPosition を使っている`)
+      assert.ok(src.includes('markSessionClosed'), `${name} が印付けを使っていない`)
+      assert.ok(src.includes('isSessionClosed'), `${name} が印の判定を使っていない`)
+    }
+  })
+  test('SW-14: NovelReader の resumeCandidate 抑止条件に hasUsableNovelProgress が併記されたままである', () => {
+    const applyAt = novelReader.indexOf('const applyContent = ')
+    const endAt = novelReader.indexOf('onMount(() => {', applyAt)
+    assert.ok(applyAt >= 0 && endAt > applyAt, 'applyContent の範囲が取れない')
+    const block = novelReader.slice(applyAt, endAt)
+    assert.ok(
+      block.includes('closed || (stored && !hasUsableNovelProgress(stored, content.sections.length))'),
+      '使えない保存位置の抑止条件が印の条件と併記されていない',
+    )
+  })
+})
+
+describe('リーダーの「閉じた」印: 本文の再取得では印を外す (SW-15)', () => {
+  test('SW-15: NovelReader の reloadNovel は、再開指定を立てる前に「閉じた」印を外す', () => {
+    // M-1: 再取得は入場ではなく訪問中の操作なので、印が残っていると再開指定が
+    // applyContent 側で抑止され、今の区切りを保てない。印外しが再開指定より
+    // 前にあることを順序で固定する
+    const reloadAt = novelReader.indexOf('const reloadNovel = async () => {')
+    const endAt = novelReader.indexOf('const speakSection = (', reloadAt)
+    assert.ok(reloadAt >= 0 && endAt > reloadAt, 'reloadNovel の範囲が取れない')
+    const block = novelReader.slice(reloadAt, endAt)
+    const clearAt = block.indexOf('clearSessionClosed(`novel:${selectedNovel.id}`)')
+    const resumeAt = block.indexOf('store.setResumeSectionIndex(store.state.currentSectionIndex)', clearAt)
+    assert.ok(clearAt >= 0, 'reloadNovel 内に印外しが無い')
+    assert.ok(resumeAt > clearAt, '再開指定 (setResumeSectionIndex) が印外しより前に無い')
+  })
+  test('SW-15: NovelReader の reloadNovel は、印外しと再開指定を本文ありのガードの内側で行う', () => {
+    // ガードを外すと、本文が無いのに印を外し・再開指定を立ててしまう。
+    // 両者が if (store.state.novelContent) の波括弧の内側にあることを、
+    // ガードの開始位置と閉じ括弧の位置で挟んで固定する
+    const reloadAt = novelReader.indexOf('const reloadNovel = async () => {')
+    const endAt = novelReader.indexOf('const speakSection = (', reloadAt)
+    assert.ok(reloadAt >= 0 && endAt > reloadAt, 'reloadNovel の範囲が取れない')
+    const block = novelReader.slice(reloadAt, endAt)
+    const guardAt = block.indexOf('if (store.state.novelContent) {')
+    assert.ok(guardAt >= 0, 'reloadNovel 内に本文ありのガードが無い')
+    const guardEndAt = block.indexOf('\n    }', guardAt)
+    assert.ok(guardEndAt > guardAt, '本文ありのガードの閉じ括弧が取れない')
+    const clearAt = block.indexOf('clearSessionClosed(`novel:${selectedNovel.id}`)', guardAt)
+    const resumeAt = block.indexOf('store.setResumeSectionIndex(store.state.currentSectionIndex)', guardAt)
+    assert.ok(clearAt > guardAt && clearAt < guardEndAt, '印外しが本文ありのガードの内側に無い')
+    assert.ok(resumeAt > guardAt && resumeAt < guardEndAt, '再開指定が本文ありのガードの内側に無い')
+  })
+})
+
 describe('一覧の位置復元: 非対象画面は list-position を使わない (W-12)', () => {
+  // NovelReader.tsx / PodcastPlayer.tsx は #156 のフォローアップで「閉じた」印
+  // （markSessionClosed / isSessionClosed）のためだけに list-position を使う。
+  // 一覧の位置復元（saveListPosition / recallListPosition）は使わないので対象外から外した
   for (const name of [
     'HatenaEntryReader.tsx',
     'HatenaCommentReader.tsx',
     'FivechBoardList.tsx',
-    'NovelReader.tsx',
-    'PodcastPlayer.tsx',
     'AutoplayPlayer.tsx',
   ]) {
     test(`W-12: ${name} は list-position を import していない`, () => {

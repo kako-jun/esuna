@@ -16,7 +16,8 @@ function installStorage() {
 }
 installStorage()
 
-const { saveListPosition, recallListPosition } = await import('../src/lib/list-position.ts')
+const { saveListPosition, recallListPosition, markSessionClosed, isSessionClosed, clearSessionClosed } =
+  await import('../src/lib/list-position.ts')
 const libSource = fs.readFileSync(new URL('../src/lib/list-position.ts', import.meta.url), 'utf8')
 
 // モジュール内の Map にはリセット手段が無いので、テストごとに一意なキーを使う
@@ -188,6 +189,96 @@ describe('一覧の位置メモリ: キーの分離', () => {
   })
 })
 
+describe('リーダーの「閉じた」印: 基本 (SC-01〜SC-07)', () => {
+  // sessionClosed はモジュール内の Set でリセット手段が無いため、キー分離と同じく
+  // テストごとに一意なキーを使う (位置メモリ側の uniq と同じ流儀)
+  test('SC-01: mark したキーは isSessionClosed が true', () => {
+    const k = uniq('closed-marked')
+    markSessionClosed(k)
+    assert.equal(isSessionClosed(k), true)
+  })
+  test('SC-02: 一度も mark していないキーは false', () => {
+    assert.equal(isSessionClosed(uniq('closed-unmarked')), false)
+  })
+  test('SC-03: mark → clear で false に戻る', () => {
+    const k = uniq('closed-clear')
+    markSessionClosed(k)
+    assert.equal(isSessionClosed(k), true)
+    clearSessionClosed(k)
+    assert.equal(isSessionClosed(k), false)
+  })
+  test('SC-04: mark していないキーへの clear は例外なく false のまま', () => {
+    const k = uniq('closed-clear-unmarked')
+    assert.doesNotThrow(() => clearSessionClosed(k))
+    assert.equal(isSessionClosed(k), false)
+  })
+  test('SC-05: mark を 2 回しても true のまま (冪等)', () => {
+    const k = uniq('closed-mark-twice')
+    markSessionClosed(k)
+    markSessionClosed(k)
+    assert.equal(isSessionClosed(k), true)
+  })
+  test('SC-06: clear を 2 回しても例外なく false', () => {
+    const k = uniq('closed-clear-twice')
+    markSessionClosed(k)
+    clearSessionClosed(k)
+    assert.doesNotThrow(() => clearSessionClosed(k))
+    assert.equal(isSessionClosed(k), false)
+  })
+  test('SC-07: mark → clear → 再度 mark で true に戻る', () => {
+    const k = uniq('closed-remark')
+    markSessionClosed(k)
+    clearSessionClosed(k)
+    assert.equal(isSessionClosed(k), false)
+    markSessionClosed(k)
+    assert.equal(isSessionClosed(k), true)
+  })
+})
+
+describe('リーダーの「閉じた」印: キーの分離 (SC-08〜SC-11)', () => {
+  test('SC-08: novel:X と podcast:X は混ざらない (同じ ID でも種別が違えば別)', () => {
+    const id = uniq('closed-kind')
+    markSessionClosed(`novel:${id}`)
+    assert.equal(isSessionClosed(`novel:${id}`), true)
+    assert.equal(isSessionClosed(`podcast:${id}`), false)
+    markSessionClosed(`podcast:${id}`)
+    assert.equal(isSessionClosed(`podcast:${id}`), true)
+    assert.equal(isSessionClosed(`novel:${id}`), true)
+  })
+  test('SC-09: novel:A と novel:B は混ざらない (同じ種別でも ID が違えば別)', () => {
+    const a = `novel:${uniq('closed-a')}`
+    const b = `novel:${uniq('closed-b')}`
+    markSessionClosed(a)
+    assert.equal(isSessionClosed(a), true)
+    assert.equal(isSessionClosed(b), false)
+  })
+  test('SC-10: 大文字小文字・前後の空白が違うキーは別キー (完全一致。LP-21 と同型)', () => {
+    const k = uniq('closed-exact')
+    markSessionClosed(k)
+    assert.equal(isSessionClosed(k), true)
+    assert.equal(isSessionClosed(k.toUpperCase()), false)
+    assert.equal(isSessionClosed(`${k} `), false)
+    assert.equal(isSessionClosed(` ${k}`), false)
+  })
+  test('SC-11: 空キーでも例外なく mark・照会・clear できる (LP-22 と同型)', () => {
+    assert.doesNotThrow(() => markSessionClosed(''))
+    assert.equal(isSessionClosed(''), true)
+    assert.doesNotThrow(() => clearSessionClosed(''))
+    assert.equal(isSessionClosed(''), false)
+  })
+})
+
+describe('リーダーの「閉じた」印: 位置メモリと混線しない (SC-12)', () => {
+  test('SC-12: saveListPosition しても印は付かず、mark しても位置は保存されない', () => {
+    const saved = uniq('closed-vs-position-saved')
+    saveListPosition(saved, 2)
+    assert.equal(isSessionClosed(saved), false, '位置の保存で印が付いている')
+    const marked = uniq('closed-vs-position-marked')
+    markSessionClosed(marked)
+    assert.equal(recallListPosition(marked, 5), null, '印付けで位置が保存されている')
+  })
+})
+
 describe('一覧の位置メモリ: 永続化しないこと', () => {
   test('LP-23: lib は localStorage / sessionStorage へアクセスしていない (セッション内のみ)', () => {
     // コメント中の言及ではなく、実際のアクセスが無いことを固定する
@@ -195,5 +286,14 @@ describe('一覧の位置メモリ: 永続化しないこと', () => {
     assert.ok(!libSource.includes('sessionStorage.'), 'sessionStorage へアクセスしている')
     assert.ok(!libSource.includes('localStorage.getItem'), 'localStorage から読んでいる')
     assert.ok(!libSource.includes('sessionStorage.getItem'), 'sessionStorage から読んでいる')
+  })
+  test('SC-13: 「閉じた」印の 3 関数も LP-23 の検査対象ソース内にあり、永続化していない', () => {
+    // LP-23 は lib ソース全体を走査するので、印の 3 関数が同じソース内に定義されて
+    // いることを固定すれば、その検査が印の状態にも及んでいることが担保できる
+    for (const fn of ['markSessionClosed', 'isSessionClosed', 'clearSessionClosed']) {
+      assert.ok(libSource.includes(`export function ${fn}`), `${fn} が lib に定義されていない`)
+    }
+    assert.ok(!libSource.includes('localStorage.'), '印を含め localStorage へアクセスしている')
+    assert.ok(!libSource.includes('sessionStorage.'), '印を含め sessionStorage へアクセスしている')
   })
 })

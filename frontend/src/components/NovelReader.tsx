@@ -29,6 +29,7 @@ import {
   progressNotice,
   saveProgress,
 } from '../lib/progress'
+import { clearSessionClosed, isSessionClosed, markSessionClosed } from '../lib/list-position'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -97,8 +98,11 @@ export default function NovelReader(props: NovelReaderProps) {
       // 区切りの作り方が変わると別の場所を指すため、先頭から始める (progress.ts の判断メモ参照)
       const novelId = store.state.selectedNovel?.id
       const stored = novelId ? getProgress('novel', novelId) : null
+      // 「戻る」で閉じた作品は、再開指定が残っていても適用しない（#156）。
+      // 再開指定の消費（null に戻す）自体は従来どおり下で行う
+      const closed = novelId ? isSessionClosed(`novel:${novelId}`) : false
       const resumeCandidate =
-        stored && !hasUsableNovelProgress(stored, content.sections.length)
+        closed || (stored && !hasUsableNovelProgress(stored, content.sections.length))
           ? null
           : store.state.resumeSectionIndex
       resumed = clampResumeIndex(resumeCandidate, content.sections.length)
@@ -115,6 +119,14 @@ export default function NovelReader(props: NovelReaderProps) {
     if (!store.state.novelContent && store.state.selectedNovel) {
       loadNovel()
     } else if (store.state.novelContent) {
+      // 「戻る」で閉じた作品なら、残っている位置から始めない（#156）。
+      // 先頭に戻し、開いた時点の記録の基準も初期状態にしてから開始する
+      const novel = store.state.selectedNovel
+      if (novel && isSessionClosed(`novel:${novel.id}`)) {
+        store.setCurrentSectionIndex(0)
+        baseline = 0
+        moved = false
+      }
       // 本文が読み込み済みのまま入り直したときも、開いたら読み始める (#131)
       startLoadedNovel()
     }
@@ -193,8 +205,13 @@ export default function NovelReader(props: NovelReaderProps) {
     props.speech.speak('再読み込みします')
     setLoading(true)
     setError(null)
-    // 再読み込みでも今の区切りを保つ
-    if (store.state.novelContent) store.setResumeSectionIndex(store.state.currentSectionIndex)
+    // 再読み込みでも今の区切りを保つ。再取得は入場ではなく訪問中の操作で、利用者は
+    // いまこの作品を能動的に読み直しているので、「閉じた」印が残っていても外してから
+    // 再開指定を立てる（戻る経路では再び印が付くので、入場時の意味論は壊れない）
+    if (store.state.novelContent) {
+      clearSessionClosed(`novel:${selectedNovel.id}`)
+      store.setResumeSectionIndex(store.state.currentSectionIndex)
+    }
     store.setNovelContent(null)
     try {
       // later を通さない: 読み上げではなく取得前の待ちで、離れたあとは直後の stillSelected が結果を捨てる
@@ -296,16 +313,23 @@ export default function NovelReader(props: NovelReaderProps) {
     }
   }
 
+  // 閉じる処理。1 番「戻る」と GridSystem の onBack の両経路で共有し、
+  // 片方だけ直す事故を防ぐ。処理の内容と順序は従来どおり
+  const closeAndBack = () => {
+    props.speech.stop()
+    // 戻った作品はこのセッションでは閉じたものとする（#156）
+    const novel = store.state.selectedNovel
+    if (novel) markSessionClosed(`novel:${novel.id}`)
+    store.setNovelContent(null)
+    props.onBack()
+  }
+
   const actions = () => {
     // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=区切りの案内 6=本文を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
-        action: () => {
-          props.speech.stop()
-          store.setNovelContent(null)
-          props.onBack()
-        },
+        action: closeAndBack,
       },
       {
         label: '前の区切り',
@@ -343,5 +367,5 @@ export default function NovelReader(props: NovelReaderProps) {
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); store.setNovelContent(null); props.onBack(); }} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={closeAndBack} />
 }
