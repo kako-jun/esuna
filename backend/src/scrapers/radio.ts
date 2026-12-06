@@ -1001,7 +1001,9 @@ async function getRadikoStreamUrlViaRelay(
       ? (record.headers as Record<string, unknown>)
       : null;
   const authToken = headers?.["X-Radiko-AuthToken"];
-  if (!streamUrl || typeof authToken !== "string" || authToken === "") {
+  // 空白のみのトークンは欠落と同じ扱いにする。ただし採用するトークン
+  // 自体は元の文字列をそのまま使う（trim は空判定だけに使う）
+  if (!streamUrl || typeof authToken !== "string" || authToken.trim() === "") {
     throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
   }
 
@@ -1036,7 +1038,7 @@ export async function getStreamUrl(
       throw new Error(`Unknown radiko station: ${stationId}`);
     }
     const relayUrl = deps.radikoRelay?.url?.trim() ?? "";
-    const relaySecret = deps.radikoRelay?.secret ?? "";
+    const relaySecret = deps.radikoRelay?.secret?.trim() ?? "";
     if (relayUrl !== "" && relaySecret !== "") {
       return getRadikoStreamUrlViaRelay(
         stationId,
