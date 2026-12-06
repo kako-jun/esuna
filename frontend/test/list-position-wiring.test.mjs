@@ -493,6 +493,23 @@ describe('リーダーの「閉じた」印: 本文の再取得では印を外�
     assert.ok(clearAt >= 0, 'reloadNovel 内に印外しが無い')
     assert.ok(resumeAt > clearAt, '再開指定 (setResumeSectionIndex) が印外しより前に無い')
   })
+  test('SW-15: NovelReader の reloadNovel は、印外しと再開指定を本文ありのガードの内側で行う', () => {
+    // ガードを外すと、本文が無いのに印を外し・再開指定を立ててしまう。
+    // 両者が if (store.state.novelContent) の波括弧の内側にあることを、
+    // ガードの開始位置と閉じ括弧の位置で挟んで固定する
+    const reloadAt = novelReader.indexOf('const reloadNovel = async () => {')
+    const endAt = novelReader.indexOf('const speakSection = (', reloadAt)
+    assert.ok(reloadAt >= 0 && endAt > reloadAt, 'reloadNovel の範囲が取れない')
+    const block = novelReader.slice(reloadAt, endAt)
+    const guardAt = block.indexOf('if (store.state.novelContent) {')
+    assert.ok(guardAt >= 0, 'reloadNovel 内に本文ありのガードが無い')
+    const guardEndAt = block.indexOf('\n    }', guardAt)
+    assert.ok(guardEndAt > guardAt, '本文ありのガードの閉じ括弧が取れない')
+    const clearAt = block.indexOf('clearSessionClosed(`novel:${selectedNovel.id}`)', guardAt)
+    const resumeAt = block.indexOf('store.setResumeSectionIndex(store.state.currentSectionIndex)', guardAt)
+    assert.ok(clearAt > guardAt && clearAt < guardEndAt, '印外しが本文ありのガードの内側に無い')
+    assert.ok(resumeAt > guardAt && resumeAt < guardEndAt, '再開指定が本文ありのガードの内側に無い')
+  })
 })
 
 describe('一覧の位置復元: 非対象画面は list-position を使わない (W-12)', () => {
