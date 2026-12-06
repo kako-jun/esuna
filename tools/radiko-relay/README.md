@@ -55,18 +55,17 @@ sudo emerge -av net-libs/nodejs
 node --version
 ```
 
-Volta で入れた場合、node は `/usr/bin/node` に無く、`volta-shim` 経由では `VOLTA_HOME` が要るためデーモンから使いにくくなります。実バイナリ（`~/.volta/tools/image/node/<ver>/bin/node`）を使います。次のどちらかにします。
+Volta で入れた場合、node は `/usr/bin/node` に無く、`volta-shim` 経由では `VOLTA_HOME` が要るためデーモンから使いにくくなります。実バイナリの**絶対パス**を指定します。
 
-```bash
-# A. 実バイナリを /usr/local/bin/node に symlink し、デーモン側の設定も
-#    そのパスに合わせる
-sudo ln -s ~/.volta/tools/image/node/<ver>/bin/node /usr/local/bin/node
-#    OpenRC なら /etc/conf.d/radiko-relay の RADIKO_RELAY_NODE を
-#    /usr/local/bin/node にする（既定の /usr/bin/node のままだと起動しない。
-#    systemd なら ExecStart の node のパスを /usr/local/bin/node に書き換える）
-# B. symlink は張らず、OpenRC なら /etc/conf.d/radiko-relay の
-#    RADIKO_RELAY_NODE に実パスを書く（systemd なら ExecStart を書き換える）
-```
+- OpenRC: `/etc/conf.d/radiko-relay` の `RADIKO_RELAY_NODE` に書きます（例: `RADIKO_RELAY_NODE="/home/pi/.volta/tools/image/node/<ver>/bin/node"`）。
+- systemd: `radiko-relay.service` の `ExecStart` の node のパスを同じ絶対パスに書き換えます。
+
+注意点:
+
+- `<ver>` は実際のバージョン（`ls ~/.volta/tools/image/node/` で確認）への置換が必要なプレースホルダーです。
+- conf.d は source されるだけなので `~` は展開されません。必ず絶対パスで書きます。パスにスペースを含めないでください（supervise-daemon が分割して失敗します）。
+- デーモンは `RADIKO_RELAY_USER` で動くため、そのユーザーが `.volta` を持つユーザーと一致している必要があります。
+- Volta が node を更新・uninstall すると `<ver>` ディレクトリが消え、パスがリンク切れになって再起動後に起動しません。更新したらパスを書き直して再起動してください。
 
 ### 2. このパッケージを Pi に置く
 
@@ -96,7 +95,7 @@ curl -H "Authorization: Bearer <シークレット>" http://127.0.0.1:8791/radik
 
 同梱の `radiko-relay.initd`（supervise-daemon を使用）と `radiko-relay.confd`（設定例）を使います。設定は `/etc/conf.d/radiko-relay` に置きます。
 
-デーモンは root では動かしません。実行ユーザーは `/etc/conf.d/radiko-relay` の `RADIKO_RELAY_USER` で指定します（設定例では `pi`）。設置先ディレクトリ（`RADIKO_RELAY_HOME`）の所有者など、実環境のユーザー名に書き換えてください。そのユーザーが設置先のファイルを読める必要があります。実行する node のパスは `RADIKO_RELAY_NODE`（既定 `/usr/bin/node`）で切り替えられます（Volta 等は「1. Node.js」参照）。また、異常終了時は supervise-daemon が5秒後に再起動します（systemd 側の `Restart=on-failure` / `RestartSec=5` と同じ挙動です）。
+デーモンは root では動かしません。実行ユーザーは `/etc/conf.d/radiko-relay` の `RADIKO_RELAY_USER` で指定します（設定例では `pi`）。設置先ディレクトリ（`RADIKO_RELAY_HOME`）の所有者など、実環境のユーザー名に書き換えてください。そのユーザーが設置先のファイルを読める必要があります。実行する node のパスは `RADIKO_RELAY_NODE`（既定 `/usr/bin/node`）で切り替えられます（絶対パス・スペースなし。Volta 等は「1. Node.js」参照）。また、異常終了時は supervise-daemon が5秒後に再起動します（systemd 側の `Restart=on-failure` / `RestartSec=5` と同じ挙動です）。
 
 ```bash
 cd /home/pi/esuna-radiko-relay
@@ -105,9 +104,7 @@ sudo chmod +x /etc/init.d/radiko-relay
 sudo cp radiko-relay.confd /etc/conf.d/radiko-relay
 sudo chmod 600 /etc/conf.d/radiko-relay
 # /etc/conf.d/radiko-relay を編集し、RADIKO_RELAY_SECRET と
-# RADIKO_RELAY_HOME（設置場所）を実環境に合わせる。node のパスが
-# 既定の /usr/bin/node と違う場合（「1. Node.js」の A・B）は
-# RADIKO_RELAY_NODE も実環境に合わせる
+# RADIKO_RELAY_HOME（設置場所）を実環境に合わせる
 sudo rc-update add radiko-relay default
 sudo rc-service radiko-relay start
 sudo rc-service radiko-relay status
