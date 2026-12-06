@@ -20,13 +20,21 @@ export default function FavoritesList(props: FavoritesListProps) {
   const [favorites, setFavorites] = createSignal<Favorite[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
-  createEffect(() => saveListPosition('favorites', currentIndex()));
+  // 復元が済むまでは保存しない。save 用 createEffect の初回実行は onMount より先に
+  // 走る（どちらも createEffect で、登録順に実行される）ため、無条件に保存すると
+  // 初期値 0 が復元前の保存位置を上書きしてしまう
+  let restoreDone = false;
+  createEffect(() => {
+    const index = currentIndex();
+    if (restoreDone) saveListPosition('favorites', index);
+  });
 
   onMount(() => {
     const allFavorites = getFavorites();
     setFavorites(allFavorites);
     // 開いた項目から戻ってきたときは、前回いた項目から始める（セッション内のみ）
     const restored = recallListPosition('favorites', allFavorites.length);
+    restoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allFavorites.length === 0) { props.speech.speak('お気に入りはまだ登録されていません。青空文庫の作品一覧、Podcast の番組一覧、RSS のフィード一覧、ラジオ局一覧の6番で追加できます'); }
