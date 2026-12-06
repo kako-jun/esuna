@@ -84,4 +84,12 @@ export interface SnsPost {
 
 export interface Env {
   CORS_ORIGINS: string;
+  /**
+   * radiko 中継サーバー（自宅 Raspberry Pi）の公開 URL。
+   * RADIKO_RELAY_SECRET と両方そろった場合だけ中継経由で解決する。
+   * シークレットとして `wrangler secret put` で設定する（wrangler.toml の [vars] には書かない）。
+   */
+  RADIKO_RELAY_URL?: string;
+  /** radiko 中継サーバーとの共有シークレット。`wrangler secret put` で設定する */
+  RADIKO_RELAY_SECRET?: string;
 }

@@ -5,3 +5,12 @@ compatibility_flags = ["nodejs_compat"]
 
 [vars]
 CORS_ORIGINS = "https://esuna.llll-ll.com,http://localhost:5173"
+
+# radiko 中継サーバー（自宅 Raspberry Pi、tools/radiko-relay）を使う場合に
+# 設定する環境変数。実値はここには書かないこと。
+#   RADIKO_RELAY_URL    : 中継の公開 URL（Cloudflare Tunnel のホスト名）
+#   RADIKO_RELAY_SECRET : 中継と共有するシークレット
+# どちらもシークレットとして `npx wrangler secret put <名前>` で入れる
+# （[vars] には書かない）。両方そろった場合だけ中継経由で radiko を解決し、
+# 片方だけの場合は設定不完全としてエラーになる。両方とも未設定の場合は
+# 従来の直接解決になる。

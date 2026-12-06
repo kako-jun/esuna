@@ -899,11 +899,122 @@ async function getRadikoStreamUrl(stationId: string): Promise<RadioStreamData> {
 }
 
 /**
+ * radiko 中継サーバー（自宅 Raspberry Pi）の設定。
+ * Worker の egress は radiko にエリア外と判定されるため、設定がある場合は
+ * 認証・エリア判定・プレイリスト解決を日本の家庭内ネットワークにある
+ * 中継（tools/radiko-relay）経由で行う。
+ */
+export interface RadikoRelayConfig {
+  url?: string;
+  secret?: string;
+}
+
+export interface GetStreamUrlDeps {
+  radikoRelay?: RadikoRelayConfig;
+  fetchFn?: typeof fetch;
+}
+
+const RADIKO_RELAY_UNAVAILABLE_MESSAGE =
+  "radiko の中継サーバーに接続できませんでした。しばらく待ってからもう一度試してください。";
+
+const RADIKO_RELAY_CONFIG_INCOMPLETE_MESSAGE =
+  "radiko の中継サーバーの設定が不完全です。設定を確認してください。";
+
+/**
+ * radiko を中継サーバー経由で解決する。
+ * 中継の失敗時はエリア外になる直接経路へ黙ってフォールバックせず、
+ * 読み上げ可能なエラー文で throw する。エリア外だけは中継からの
+ * 理由文で RadikoAreaError を throw し、現行ルートの 403 経路を使う。
+ */
+async function getRadikoStreamUrlViaRelay(
+  stationId: string,
+  relay: { url: string; secret: string },
+  fetchFn: typeof fetch
+): Promise<RadioStreamData> {
+  const baseUrl = relay.url.replace(/\/+$/, "");
+  let response: Response;
+  try {
+    response = await fetchFn(
+      `${baseUrl}/stream-url/${encodeURIComponent(stationId)}`,
+      {
+        signal: AbortSignal.timeout(30_000),
+        headers: {
+          "X-Radiko-Relay-Secret": relay.secret,
+        },
+      }
+    );
+  } catch {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  if (response.status === 403) {
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      (body as Record<string, unknown>).code === "RADIKO_AREA_ERROR"
+    ) {
+      const reason = (body as Record<string, unknown>).error;
+      throw new RadikoAreaError(
+        typeof reason === "string" && reason !== ""
+          ? reason
+          : RADIKO_AREA_ERROR_MESSAGE
+      );
+    }
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  if (!response.ok) {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+  if (typeof body !== "object" || body === null) {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+  const record = body as Record<string, unknown>;
+  // 中継の応答も直接解決と同じ検証を通したものだけを採用する
+  const streamUrl =
+    typeof record.streamUrl === "string"
+      ? normalizeStreamUrlWithHostSuffix(
+          record.streamUrl,
+          ".smartstream.ne.jp"
+        )
+      : null;
+  const headers =
+    typeof record.headers === "object" && record.headers !== null
+      ? (record.headers as Record<string, unknown>)
+      : null;
+  const authToken = headers?.["X-Radiko-AuthToken"];
+  if (!streamUrl || typeof authToken !== "string" || authToken === "") {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  return {
+    streamUrl,
+    format: "hls",
+    expiresAt: null,
+    headers: { "X-Radiko-AuthToken": authToken },
+  };
+}
+
+/**
  * ラジオのストリーミングURLを取得
  */
 export async function getStreamUrl(
   service: string,
-  stationId: string
+  stationId: string,
+  deps: GetStreamUrlDeps = {}
 ): Promise<RadioStreamData> {
   if (service === "nhk") {
     const streamUrl = await getNhkStreamUrl(stationId);
@@ -915,6 +1026,23 @@ export async function getStreamUrl(
   }
 
   if (service === "radiko") {
+    // 未知局チェックは中継経由でも Worker 側で先に行う
+    if (!Object.hasOwn(RADIKO_STATION_IDS, stationId)) {
+      throw new Error(`Unknown radiko station: ${stationId}`);
+    }
+    const relayUrl = deps.radikoRelay?.url?.trim() ?? "";
+    const relaySecret = deps.radikoRelay?.secret ?? "";
+    if (relayUrl !== "" && relaySecret !== "") {
+      return getRadikoStreamUrlViaRelay(
+        stationId,
+        { url: relayUrl, secret: relaySecret },
+        deps.fetchFn ?? fetch
+      );
+    }
+    if (relayUrl !== "" || relaySecret !== "") {
+      // 片方だけの設定は不完全として、黙って直接経路にしない
+      throw new Error(RADIKO_RELAY_CONFIG_INCOMPLETE_MESSAGE);
+    }
     return getRadikoStreamUrl(stationId);
   }
 
