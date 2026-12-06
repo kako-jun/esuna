@@ -1,0 +1,124 @@
+/**
+ * radiko 中継サーバー
+ *
+ * 自宅（日本）の Raspberry Pi 上で radiko の認証・エリア判定・プレイリスト
+ * 解決を行い、Cloudflare Worker へ結果だけを返す。Worker の egress は
+ * radiko にエリア外（OUT）と判定されるため、この中継を経由する。
+ *
+ * エンドポイントは1つだけ: GET /stream-url/:stationId
+ * 全リクエストに共有シークレット（X-Radiko-Relay-Secret ヘッダー）が必須。
+ * 環境変数 RADIKO_RELAY_SECRET が未設定・空なら起動を拒否して終了する。
+ */
+import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
+import {
+  getRadikoStreamUrl,
+  RadikoAreaError,
+  RADIKO_STATION_IDS,
+} from "./radiko.mjs";
+
+const secret = process.env.RADIKO_RELAY_SECRET ?? "";
+if (secret === "") {
+  console.error(
+    "RADIKO_RELAY_SECRET が設定されていません。中継サーバーは起動しません。"
+  );
+  process.exit(1);
+}
+
+const host = process.env.RADIKO_RELAY_HOST || "127.0.0.1";
+const portText = process.env.RADIKO_RELAY_PORT || "8791";
+const port = Number.parseInt(portText, 10);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`RADIKO_RELAY_PORT が不正です: ${portText}`);
+  process.exit(1);
+}
+
+/** 定数時間でシークレットを比較する（長さが違う場合は即座に不一致） */
+function secretMatches(provided) {
+  if (typeof provided !== "string" || provided === "") {
+    return false;
+  }
+  const expected = Buffer.from(secret, "utf8");
+  const actual = Buffer.from(provided, "utf8");
+  if (expected.length !== actual.length) {
+    return false;
+  }
+  return timingSafeEqual(expected, actual);
+}
+
+function sendJson(res, status, body) {
+  const text = JSON.stringify(body);
+  res.writeHead(status, {
+    "Content-Type": "application/json; charset=utf-8",
+    "Content-Length": Buffer.byteLength(text),
+  });
+  res.end(text);
+}
+
+/**
+ * リクエストハンドラ。テストから差し替えられるよう、radiko 解決関数を
+ * 注入可能にしている（本番は radiko.mjs の getRadikoStreamUrl）。
+ */
+export function createRelayHandler(resolveStreamUrl = getRadikoStreamUrl) {
+  return async (req, res) => {
+    try {
+      if (!secretMatches(req.headers["x-radiko-relay-secret"])) {
+        sendJson(res, 401, {
+          error: "中継サーバーの認証に失敗しました。",
+          code: "RADIKO_RELAY_UNAUTHORIZED",
+        });
+        return;
+      }
+
+      const url = new URL(req.url ?? "", "http://localhost");
+      const match =
+        req.method === "GET"
+          ? url.pathname.match(/^\/stream-url\/([^/]+)$/)
+          : null;
+      if (!match) {
+        sendJson(res, 404, {
+          error: "指定された中継エンドポイントが見つかりません。",
+          code: "RADIKO_RELAY_NOT_FOUND",
+        });
+        return;
+      }
+      const stationId = decodeURIComponent(match[1]);
+
+      if (!Object.hasOwn(RADIKO_STATION_IDS, stationId)) {
+        sendJson(res, 400, {
+          error: `Unknown radiko station: ${stationId}`,
+          code: "RADIKO_UNKNOWN_STATION",
+        });
+        return;
+      }
+
+      const streamData = await resolveStreamUrl(stationId);
+      sendJson(res, 200, streamData);
+    } catch (e) {
+      if (e instanceof RadikoAreaError) {
+        sendJson(res, 403, {
+          error: e.message,
+          code: "RADIKO_AREA_ERROR",
+        });
+        return;
+      }
+      const message =
+        e instanceof Error
+          ? e.message
+          : "radiko の解決に失敗しました。しばらく待ってからもう一度試してください。";
+      console.error("radiko relay error:", e);
+      sendJson(res, 502, { error: message, code: "RADIKO_RELAY_ERROR" });
+    }
+  };
+}
+
+// 直接起動された場合だけサーバーを listen する（テストの import では起動しない）
+const isMain =
+  process.argv[1] &&
+  new URL(import.meta.url).pathname === process.argv[1];
+if (isMain) {
+  const server = createServer(createRelayHandler());
+  server.listen(port, host, () => {
+    console.log(`radiko relay listening on http://${host}:${port}`);
+  });
+}

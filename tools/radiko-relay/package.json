@@ -1,0 +1,1 @@
+{"description":"esuna の radiko 同時配信を自宅の Raspberry Pi から解決する中継サーバー","engines":{"node":">=18"},"name":"esuna-radiko-relay","private":true,"scripts":{"start":"node src/server.mjs","test":"node --test test/"},"type":"module","version":"1.0.0"}

@@ -1,0 +1,18 @@
+[Unit]
+Description=esuna radiko relay
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# User とパスは設置環境に合わせて書き換えること（README 参照）
+User=pi
+WorkingDirectory=/home/pi/esuna-radiko-relay
+ExecStart=/usr/bin/node /home/pi/esuna-radiko-relay/src/server.mjs
+# RADIKO_RELAY_SECRET 等はこのファイルに書く（ファイル自体は公開しないこと）
+EnvironmentFile=/home/pi/esuna-radiko-relay/radiko-relay.env
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
