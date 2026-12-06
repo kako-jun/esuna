@@ -48,9 +48,15 @@ export default function TimerManager(props: TimerManagerProps) {
   const [presetIndex, setPresetIndex] = createSignal(
     recallListPosition('timer-preset', PRESET_TIMERS.length) ?? 0,
   );
+  // プリセットは signal の初期値で復元済みなので、そのまま保存してよい
+  createEffect(() => saveListPosition('timer-preset', presetIndex()));
+  // タイマー一覧は loadTimers（onMount）で復元する。save 用 createEffect の初回実行は
+  // onMount より先に走る（どちらも createEffect で、登録順に実行される）ため、
+  // 復元が済むまでは保存しない。無条件に保存すると初期値 0 が保存位置を上書きする
+  let timerRestoreDone = false;
   createEffect(() => {
-    saveListPosition('timer-list', currentIndex());
-    saveListPosition('timer-preset', presetIndex());
+    const index = currentIndex();
+    if (timerRestoreDone) saveListPosition('timer-list', index);
   });
   const [mode, setMode] = createSignal<'list' | 'preset'>('list');
   let intervalRef: ReturnType<typeof setInterval> | null = null;
@@ -67,6 +73,7 @@ export default function TimerManager(props: TimerManagerProps) {
     setTimers(allTimers);
     // 画面を離れて戻ってきたときは、前回いたタイマーから始める（セッション内のみ）
     const restored = recallListPosition('timer-list', allTimers.length);
+    timerRestoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allTimers.length === 0) { props.speech.speak('タイマーはまだ設定されていません。タイマーを作るボタンから設定できます'); }
