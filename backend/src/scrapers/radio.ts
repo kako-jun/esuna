@@ -15,13 +15,21 @@ import type { RadioStreamData, NowPlayingData } from "../types";
  *   https://www.nhk.or.jp/radio/config/config_web.xml
  * の東京エリア（<area>tokyo</area>）の <r1hls> / <r2hls> / <fmhls>。
  * ストリームのホストは局ごとに異なり、第1・FM は `simul2.drdi.st.nhk`、
- * 第2 は `simul.drdi.st.nhk`（2026-12-05 取得の config 時点）。
+ * 第2 は config 上は `simul.drdi.st.nhk`（2026-12-05 取得の config 時点）。
+ * ただし第2 の旧ホストは後述の3. のとおり応答しなくなったため、採用時に
+ * `simul2.drdi.st.nhk` へ移行する（下記 normalizeNhkStreamUrl 参照）。
  *
- * ハードコードした URL が腐敗した履歴が2度ある:
+ * ハードコードした URL が腐敗した履歴が3度ある:
  * 1. 旧 `radio-stream.nhk.jp` ホストが NXDOMAIN 化した。
  * 2. その移行先として3局とも `simul.drdi.st.nhk` に統一したが、config の
  *    実物では第1・FM は `simul2` であり、「config では simul への移行が
  *    反映されている」という当時の読みは第1・FM については誤りだった。
+ * 3. config の第2 の項目は今も旧ホスト `simul.drdi.st.nhk` を指しているが、
+ *    そのホストは TLS ハンドシェイクは完了するものの HTTP 応答を返さなく
+ *    なった（2026-12-06 実測）。同じパスは `simul2.drdi.st.nhk` 上に存在
+ *    するため、採用する URL のホストが旧ホストと完全一致する場合だけ
+ *    `simul2` へ書き換える。パスは引き続き config 由来とし、NHK が
+ *    config を修正すればこの移行は自動的に no-op になる。
  *
  * そのため本実装では config XML を動的取得して URL を解決し、
  * ハードコード定数はフォールバック専用とする:
@@ -47,10 +55,13 @@ const NHK_CONFIG_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
  */
 const NHK_CONFIG_RETRY_AFTER_FAILURE_MS = 60_000;
 
-/** フォールバック用ハードコード URL（東京エリア、2026-12-05 の config 時点） */
+/**
+ * フォールバック用ハードコード URL（東京エリア、パスは 2026-12-05 の
+ * config 時点。第2 は旧ホストが応答しないため simul2 へ移行済み）
+ */
 export const NHK_FALLBACK_STREAM_URLS: Record<string, string> = {
   "nhk-r1": "https://simul2.drdi.st.nhk/live/3/joined/master.m3u8",
-  "nhk-r2": "https://simul.drdi.st.nhk/live/4/joined/master.m3u8",
+  "nhk-r2": "https://simul2.drdi.st.nhk/live/4/joined/master.m3u8",
   "nhk-fm": "https://simul2.drdi.st.nhk/live/5/joined/master.m3u8",
 };
 
@@ -148,11 +159,33 @@ function normalizeStreamUrlWithHostSuffix(
   return url.href;
 }
 
+/** NHK 第2 の旧ストリームホスト（config が今も指すが HTTP 応答しない） */
+const NHK_LEGACY_STREAM_HOST = "simul.drdi.st.nhk";
+
+/** NHK ストリームの現行ホスト（第1・FM が使い、第2 も同じパスで配信する） */
+const NHK_CURRENT_STREAM_HOST = "simul2.drdi.st.nhk";
+
 /**
  * NHK 国内局用: ホストが `.nhk` で終わる URL だけを採用する。
+ *
+ * 検証は先に normalizeStreamUrlWithHostSuffix で従来どおり行い（https のみ・
+ * `.nhk` サフィックス・userinfo / fragment なし）、検証を通った URL の
+ * ホストが旧ホスト `simul.drdi.st.nhk` と完全一致する場合だけ
+ * `simul2.drdi.st.nhk` へ書き換える。旧ホストは HTTP 応答を返さなくなった
+ * 一方、同じパスは simul2 上に存在するためである（ヘッダーコメントの 3.
+ * 参照）。それ以外のホストは書き換えず、検証済みの href をそのまま返す。
  */
 function normalizeNhkStreamUrl(value: string): string | null {
-  return normalizeStreamUrlWithHostSuffix(value, ".nhk");
+  const normalized = normalizeStreamUrlWithHostSuffix(value, ".nhk");
+  if (!normalized) {
+    return null;
+  }
+  const url = new URL(normalized);
+  if (url.hostname === NHK_LEGACY_STREAM_HOST) {
+    url.hostname = NHK_CURRENT_STREAM_HOST;
+    return url.href;
+  }
+  return normalized;
 }
 
 /**
