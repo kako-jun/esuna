@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js'
+import { createEffect, createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
+import { recallListPosition, saveListPosition } from '../lib/list-position'
 import { fetchSNSPosts } from '../lib/api-client'
 import { SpeechManager } from '../lib/speech'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
@@ -26,6 +27,9 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   // 表示先は SNS ハブで選んだサイト (props.platform)。ハブで選び直すたびに、そのサイトの投稿を取り直す
   const platformName = () => (props.platform === 'bluesky' ? 'Bluesky' : 'Mastodon')
 
+  // 位置はサイトごとに覚える。ハブでサイトを選び直したら、先頭から始める
+  createEffect(() => saveListPosition(`sns:${props.platform}`, store.state.currentSNSPostIndex))
+
   onMount(() => {
     loadPosts()
   })
@@ -35,6 +39,10 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
     try {
       const posts = await fetchSNSPosts(props.platform, undefined, 20)
       store.setSNSPosts(posts)
+      // 取得のたびに setter が位置を 0 に戻すので、同じサイトへの入り直しでは
+      // 前回いた投稿へ戻す（セッション内のみ）。再取得（6 番）でも今の投稿を保つ
+      const restored = recallListPosition(`sns:${props.platform}`, posts.length)
+      if (restored !== null) store.setCurrentSNSPostIndex(restored)
       props.speech.speak(
         `${platformName()} の投稿を${posts.length}件読み込みました。`,
       )
