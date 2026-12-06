@@ -186,11 +186,25 @@ describe('プレイヤーの配線（ソース突合）', () => {
     )
   })
 
-  test('F-P3: RadioPlayer は headers 有りなら xhrSetup 付きで全ヘッダーを付け、無しなら従来生成になる', () => {
+  test('F-P3: RadioPlayer は headers 有りならプレイリスト限定の xhrSetup を渡し、無しなら従来生成になる', () => {
     assert.match(radioPlayer, /const \{ streamUrl, headers \} = await getStreamUrl\(props\.station\.id\)/)
-    assert.match(radioPlayer, /const hls = headers\s*\? new Hls\(\{\s*xhrSetup: \(xhr\) => \{/)
-    assert.match(radioPlayer, /for \(const \[name, value\] of Object\.entries\(headers\)\) \{\s*xhr\.setRequestHeader\(name, value\)/)
-    assert.match(radioPlayer, /\}\)\s*: new Hls\(\)/)
+    assert.match(radioPlayer, /import \{[^}]*\bcreatePlaylistOnlyXhrSetup\b[^}]*\} from '\.\.\/lib\/radio'/)
+    assert.match(
+      radioPlayer,
+      /const hls = headers\s*\? new Hls\(\{ xhrSetup: createPlaylistOnlyXhrSetup\(headers\) \}\)\s*: new Hls\(\)/,
+    )
+    // ヘッダーを全リクエストに付ける旧来のインライン xhrSetup は残っていない
+    assert.doesNotMatch(radioPlayer, /xhrSetup: \(xhr\) =>/)
+    assert.doesNotMatch(radioPlayer, /Object\.entries\(headers\)/)
+  })
+
+  test('F-P3b: lib/radio の createPlaylistOnlyXhrSetup が全ヘッダーを付けるループを持つ', () => {
+    const radioLib = readSource('../src/lib/radio.ts')
+    assert.match(radioLib, /export function createPlaylistOnlyXhrSetup\(/)
+    assert.match(
+      radioLib,
+      /for \(const \[name, value\] of Object\.entries\(headers\)\) \{\s*xhr\.setRequestHeader\(name, value\);?\s*\}/,
+    )
   })
 
   test('F-P5: RadioPlayer は headers 有りで hls.js が使えない場合、再生を試みず専用案内を出す', () => {
@@ -206,11 +220,150 @@ describe('プレイヤーの配線（ソース突合）', () => {
     assert.match(autoplayPlayer, /if \(headers && !Hls\.isSupported\(\)\) \{\s*\/\/ radiko は[\s\S]*?fail\(\);\s*return;/)
   })
 
-  test('F-P4: AutoplayPlayer も headers 有りなら xhrSetup 付き、無しなら従来生成になる', () => {
+  test('F-P4: AutoplayPlayer も headers 有りならプレイリスト限定の xhrSetup を渡し、無しなら従来生成になる', () => {
     assert.match(autoplayPlayer, /const \{ streamUrl, headers \} = await getStreamUrl\(station\.id\)/)
-    assert.match(autoplayPlayer, /const hls = headers\s*\? new Hls\(\{\s*xhrSetup: \(xhr\) => \{/)
-    assert.match(autoplayPlayer, /for \(const \[name, value\] of Object\.entries\(headers\)\) \{\s*xhr\.setRequestHeader\(name, value\)/)
-    assert.match(autoplayPlayer, /\}\)\s*: new Hls\(\);/)
+    assert.match(autoplayPlayer, /import \{[^}]*\bcreatePlaylistOnlyXhrSetup\b[^}]*\} from '\.\.\/lib\/radio';/)
+    assert.match(
+      autoplayPlayer,
+      /const hls = headers\s*\? new Hls\(\{ xhrSetup: createPlaylistOnlyXhrSetup\(headers\) \}\)\s*: new Hls\(\);/,
+    )
+    // ヘッダーを全リクエストに付ける旧来のインライン xhrSetup は残っていない
+    assert.doesNotMatch(autoplayPlayer, /xhrSetup: \(xhr\) =>/)
+    assert.doesNotMatch(autoplayPlayer, /Object\.entries\(headers\)/)
+  })
+
+  test('F-P7: RadioPlayer の致命的エラーの案内（従来どおり）は変わっていない', () => {
+    // 致命的でないエラーは無視する
+    assert.match(radioPlayer, /if \(!data\.fatal\) return/)
+    // 最初の MEDIA_ERROR は recoverMediaError で復旧を試みる
+    assert.match(
+      radioPlayer,
+      /if \(!mediaErrorRecovered && data\.type === Hls\.ErrorTypes\.MEDIA_ERROR\) \{\s*mediaErrorRecovered = true\s*hls\.recoverMediaError\(\)/,
+    )
+    // media playlist の 4xx は放送休止の可能性として案内する
+    assert.match(radioPlayer, /httpCode && httpCode >= 400 && httpCode < 500/)
+    assert.ok(radioPlayer.includes('現在放送休止中の可能性があります'))
+    // それ以外の致命的エラーは汎用の HLS 失敗文で案内する
+    assert.ok(radioPlayer.includes('HLS ストリーミングの読み込みに失敗しました'))
+  })
+
+  test('F-P8: RadioPlayer の再生開始の見張り（#153）は MANIFEST_PARSED でだけ張られ、15秒で失敗を案内する', () => {
+    // arm / clear の定義と 15 秒の間隔がある
+    assert.match(radioPlayer, /const clearPlaybackWatchdog = \(\) => \{/)
+    assert.match(radioPlayer, /const armPlaybackWatchdog = \(\) => \{/)
+    assert.match(radioPlayer, /\}, 15000\)/)
+    // arm の中では張る前に既存の見張りを消す（先行クリア）
+    const armStart = radioPlayer.indexOf('const armPlaybackWatchdog')
+    const armSection = radioPlayer.slice(armStart, radioPlayer.indexOf('}, 15000)', armStart))
+    assert.ok(armSection.includes('clearPlaybackWatchdog()'), 'arm 内の先行クリアが無い')
+    // 発火時のガードと案内（表示・読み上げ・ローディング解除）
+    assert.ok(armSection.includes('if (!mounted || isPlaying() || error()) return'), '発火時ガードが無い')
+    assert.ok(armSection.includes('setIsLoading(false)'), '発火時にローディングを解除していない')
+    assert.ok(
+      armSection.includes("'音声の再生に失敗しました。再生が始まりませんでした。'"),
+      '発火時の表示文が無い',
+    )
+    assert.ok(
+      armSection.includes(
+        "'音声の再生に失敗しました。再生が始まりませんでした。5番で再生を試みるか、1番で戻ってください。'",
+      ),
+      '発火時の読み上げ文が無い',
+    )
+    // 張るのはちょうど1回だけ
+    assert.equal((radioPlayer.match(/armPlaybackWatchdog\(\)/g) ?? []).length, 1, 'arm の呼び出しが1回でない')
+    // その1回は MANIFEST_PARSED ハンドラの中、audio.play() より前にある
+    const manifestStart = radioPlayer.indexOf('hls.on(Hls.Events.MANIFEST_PARSED')
+    const canplayStart = radioPlayer.indexOf("audio.addEventListener('canplay'")
+    assert.ok(manifestStart >= 0 && canplayStart > manifestStart, 'MANIFEST_PARSED / canplay ハンドラが見つからない')
+    const manifestSection = radioPlayer.slice(manifestStart, canplayStart)
+    const armIdx = manifestSection.indexOf('armPlaybackWatchdog()')
+    const playIdx = manifestSection.indexOf('.play()')
+    assert.ok(armIdx >= 0, 'MANIFEST_PARSED ハンドラで見張りを張っていない')
+    assert.ok(playIdx > armIdx, '見張りが audio.play() より前に張られていない')
+    // canplay ハンドラでは張らない
+    const canplaySection = radioPlayer.slice(canplayStart, radioPlayer.indexOf("audio.addEventListener('error'", canplayStart))
+    assert.doesNotMatch(canplaySection, /armPlaybackWatchdog/)
+    // clearPlaybackWatchdog は定義・arm 内の先行クリアを含めて全部で10回現れる
+    // （定義1 + 先行クリア1 + 呼び出し8: 致命的エラー / play 成功・失敗（HLS・canplay）/
+    //   audio error / 初期化 catch / onCleanup）
+    assert.equal((radioPlayer.match(/clearPlaybackWatchdog/g) ?? []).length, 10, 'clearPlaybackWatchdog の出現回数が変わっている')
+    // 致命的エラーのハンドラで消す
+    const fatalStart = radioPlayer.indexOf('hls.on(Hls.Events.ERROR')
+    const fatalSection = radioPlayer.slice(fatalStart, manifestStart)
+    assert.ok(fatalSection.includes('clearPlaybackWatchdog()'), '致命的エラーのハンドラで見張りを消していない')
+    // onCleanup（アンマウント）で消す
+    const cleanupStart = radioPlayer.indexOf('mounted = false')
+    assert.ok(cleanupStart >= 0, 'onCleanup が見つからない')
+    const cleanupSection = radioPlayer.slice(cleanupStart, radioPlayer.indexOf('const togglePlay', cleanupStart))
+    assert.ok(cleanupSection.includes('clearPlaybackWatchdog()'), 'onCleanup で見張りを消していない')
+  })
+
+  test('F-P9: AutoplayPlayer には再生開始の見張りが無い', () => {
+    assert.doesNotMatch(autoplayPlayer, /Watchdog/)
+    assert.doesNotMatch(autoplayPlayer, /15000/)
+  })
+})
+
+describe('createPlaylistOnlyXhrSetup（#153）: ヘッダーはプレイリストだけに付く', () => {
+  const HEADER_FIXTURE = { 'X-Radiko-AuthToken': 'token-abc', 'X-Test-Second': 'second-value' }
+  const EXPECTED_PAIRS = [
+    ['X-Radiko-AuthToken', 'token-abc'],
+    ['X-Test-Second', 'second-value'],
+  ]
+  /** setRequestHeader の呼び出しを [name, value] の列で記録する偽 xhr */
+  const makeFakeXhr = () => {
+    const recorded = []
+    return {
+      recorded,
+      setRequestHeader(name, value) {
+        recorded.push([name, value])
+      },
+    }
+  }
+  const runSetup = (headers, url) => {
+    const xhr = makeFakeXhr()
+    radio.createPlaylistOnlyXhrSetup(headers)(xhr, url)
+    return xhr.recorded
+  }
+
+  test('F-H1: マスタープレイリスト（pathname が .m3u8 で終わる）には全ヘッダーが順序どおり付く', () => {
+    assert.deepEqual(
+      runSetup(HEADER_FIXTURE, 'https://example.test/so/playlist.m3u8?station_id=MRO'),
+      EXPECTED_PAIRS,
+    )
+  })
+
+  test('F-H2: メディアプレイリスト（/medialist を含み .m3u8 を含まない）にも全ヘッダーが付く', () => {
+    const url = 'https://example.test/medialist?session=session-abc'
+    assert.ok(!url.includes('.m3u8'), '前提: URL に .m3u8 が含まれていてはならない')
+    assert.deepEqual(runSetup(HEADER_FIXTURE, url), EXPECTED_PAIRS)
+  })
+
+  test('F-H3: セグメント（.aac）にはヘッダーが付かない', () => {
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'https://example.test/segments/20261206/12345.aac?session=session-abc'), [])
+  })
+
+  test('F-H4: パスの途中に .m3u8 があるだけのセグメント URL にはヘッダーが付かない', () => {
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'https://example.test/chunks/list.m3u8/0001.aac'), [])
+  })
+
+  test('F-H5: クエリにだけ .m3u8 があるセグメント URL にはヘッダーが付かない', () => {
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'https://example.test/segments/0001.aac?next=list.m3u8'), [])
+  })
+
+  test('F-H6: URL として解釈できない文字列は .m3u8 の有無で判定する（フォールバック）', () => {
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'playlist.m3u8'), EXPECTED_PAIRS)
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'segment.aac'), [])
+  })
+
+  test('F-H7: ヘッダーが空ならプレイリストでも何も付かず、例外も出ない', () => {
+    for (const url of [
+      'https://example.test/so/playlist.m3u8?station_id=MRO',
+      'https://example.test/medialist?session=session-abc',
+      'https://example.test/segments/20261206/12345.aac?session=session-abc',
+    ]) {
+      assert.deepEqual(runSetup({}, url), [], url)
+    }
   })
 })
 
