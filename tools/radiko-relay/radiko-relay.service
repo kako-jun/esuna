@@ -6,6 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 # User とパスは設置環境に合わせて書き換えること（README 参照）
+# node のパス（ExecStart）も環境に合わせて書き換えること
 User=pi
 WorkingDirectory=/home/pi/esuna-radiko-relay
 ExecStart=/usr/bin/node /home/pi/esuna-radiko-relay/src/server.mjs

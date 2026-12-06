@@ -10,6 +10,11 @@ RADIKO_RELAY_HOME="/home/pi/esuna-radiko-relay"
 # the files under RADIKO_RELAY_HOME.
 RADIKO_RELAY_USER="pi"
 
+# node 実行ファイルのパス。Volta 等で node が /usr/bin/node に無い場合に変える。
+# 例: /usr/local/bin/node、または ~/.volta/tools/image/node/<ver>/bin/node の実パス。
+# volta-shim は VOLTA_HOME が要るので避ける。
+RADIKO_RELAY_NODE="/usr/bin/node"
+
 # Shared secret with the Worker (required; the server refuses to start without it)
 RADIKO_RELAY_SECRET=""
 
