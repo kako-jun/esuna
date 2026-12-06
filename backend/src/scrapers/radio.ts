@@ -969,8 +969,10 @@ async function getRadikoStreamUrlViaRelay(
       (body as Record<string, unknown>).code === "RADIKO_AREA_ERROR"
     ) {
       const reason = (body as Record<string, unknown>).error;
+      // 空白のみの理由文は欠落と同じ扱いにし、既定のエリア外文面に倒す
+      // （中継トークンの空白判定と揃える。採用する文面自体は元の文字列）
       throw new RadikoAreaError(
-        typeof reason === "string" && reason !== ""
+        typeof reason === "string" && reason.trim() !== ""
           ? reason
           : RADIKO_AREA_ERROR_MESSAGE
       );
@@ -1005,9 +1007,20 @@ async function getRadikoStreamUrlViaRelay(
       ? (record.headers as Record<string, unknown>)
       : null;
   const authToken = headers?.["X-Radiko-AuthToken"];
+  // 中継は要求した局ごとに URL を組み立てる前提なので、streamUrl の
+  // クエリ station_id が要求した局と一致しない応答は不正として扱う
+  // （station_id が無い場合も一致しないものとして扱う）
+  const streamStationId = streamUrl
+    ? new URL(streamUrl).searchParams.get("station_id")
+    : null;
   // 空白のみのトークンは欠落と同じ扱いにする。ただし採用するトークン
   // 自体は元の文字列をそのまま使う（trim は空判定だけに使う）
-  if (!streamUrl || typeof authToken !== "string" || authToken.trim() === "") {
+  if (
+    !streamUrl ||
+    streamStationId !== stationId ||
+    typeof authToken !== "string" ||
+    authToken.trim() === ""
+  ) {
     throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
   }
 

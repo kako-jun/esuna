@@ -29,12 +29,20 @@ const UNAVAILABLE_ERROR =
   'radiko の中継サーバーに接続できませんでした。しばらく待ってからもう一度試してください。';
 const AREA_ERROR_MESSAGE =
   '今の接続は radiko の石川県エリアの対象外と判定されました。MROラジオやエフエム石川などの石川県の局を聴くには、石川県エリアからの接続が必要です。';
-const VALID_STREAM_URL = 'https://radiko.smartstream.ne.jp/MRO/playlist.m3u8';
+const VALID_STREAM_URL =
+  'https://radiko.smartstream.ne.jp/MRO/playlist.m3u8?station_id=MRO';
 const RELAY_TOKEN = 'relay-auth-token';
 
-/** 中継の正常応答 body（余分なフィールドを持ち込まないことの検証用に混ぜる） */
-const validRelayBody = () => ({
-  streamUrl: VALID_STREAM_URL,
+/**
+ * 中継の正常応答 body（余分なフィールドを持ち込まないことの検証用に混ぜる）。
+ * streamUrl は要求した局に合わせ、クエリ station_id を含む形にする
+ * （Worker 側が station_id の一致を検証するようになったため）
+ */
+const validRelayBody = (stationId = 'MRO') => ({
+  streamUrl:
+    stationId === 'MRO'
+      ? VALID_STREAM_URL
+      : `https://radiko.smartstream.ne.jp/${stationId}/playlist.m3u8?station_id=${stationId}`,
   format: 'hls',
   expiresAt: null,
   headers: { 'X-Radiko-AuthToken': RELAY_TOKEN, 'X-Other-Header': 'must-not-leak' },
@@ -71,7 +79,8 @@ const withBothFetches = async (relayHandler, run) => {
   }
 };
 
-const okRelay = async () => jsonResponse(200, validRelayBody());
+const okRelay = async (url) =>
+  jsonResponse(200, validRelayBody(String(url).split('/').pop()));
 
 /** 汎用エラー（UNAVAILABLE）で reject し、RadikoAreaError でないことを固定する */
 const assertUnavailable = async (promise) => {
