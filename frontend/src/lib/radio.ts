@@ -40,47 +40,19 @@ export const NHK_STATIONS: RadioStation[] = [
 ];
 
 /**
- * radiko（主要局のみ）
+ * radiko（石川エリアの局のみ）
  */
 export const RADIKO_STATIONS: RadioStation[] = [
   {
-    id: 'TBS',
-    name: 'TBSラジオ',
+    id: 'MRO',
+    name: 'MROラジオ',
     description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,
   },
   {
-    id: 'QRR',
-    name: '文化放送',
-    description: 'radiko 経由で聴けます。',
-    service: 'radiko',
-    requiresBackend: true,
-  },
-  {
-    id: 'LFR',
-    name: 'ニッポン放送',
-    description: 'radiko 経由で聴けます。',
-    service: 'radiko',
-    requiresBackend: true,
-  },
-  {
-    id: 'INT',
-    name: 'interfm',
-    description: 'radiko 経由で聴けます。',
-    service: 'radiko',
-    requiresBackend: true,
-  },
-  {
-    id: 'FMT',
-    name: 'TOKYO FM',
-    description: 'radiko 経由で聴けます。',
-    service: 'radiko',
-    requiresBackend: true,
-  },
-  {
-    id: 'FMJ',
-    name: 'J-WAVE',
+    id: 'HELLOFIVE',
+    name: 'エフエム石川',
     description: 'radiko 経由で聴けます。',
     service: 'radiko',
     requiresBackend: true,

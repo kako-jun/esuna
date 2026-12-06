@@ -12,8 +12,9 @@
  *   2. partialkey = base64(公式 playerCommon.js 内のフルキーの ASCII
  *      バイト列を [keyoffset, keyoffset+keylength) でスライスしたもの)
  *   3. auth2: GET https://radiko.jp/v2/api/auth2
- *      ボディ先頭フィールドがエリア ID（例 `JP13,東京都`、エリア外は `OUT`）。
- * 対象6局はすべて東京（JP13）エリアの局で、無料の同時配信はエリア一致が前提。
+ *      ボディ先頭フィールドがエリア ID、 第2フィールドがエリア名
+ *      （例 `JP17,石川県`、エリア外は `OUT`）。
+ * 対象2局はすべて石川（JP17）エリアの局で、無料の同時配信はエリア一致が前提。
  * トークンの有効期限が不明なため、認証は再生開始のたびに実行し跨ぎキャッシュしない。
  */
 
@@ -23,20 +24,18 @@ const RADIKO_PLAYER_COMMON_URL = "https://radiko.jp/apps/js/playerCommon.js";
 const RADIKO_STREAM_XML_BASE_URL =
   "https://radiko.jp/v3/station/stream/pc_html5";
 
-/** radiko の対象エリア（対象6局はすべて東京の局） */
-const RADIKO_TARGET_AREA_ID = "JP13";
+/** radiko の対象エリア（対象2局はすべて石川の局）。エリア ID とエリア名は対で持つ */
+export const RADIKO_TARGET_AREA = { id: "JP17", name: "石川県" };
+
+const RADIKO_TARGET_AREA_ID = RADIKO_TARGET_AREA.id;
 
 /**
  * 対応する radiko 局（stationId は利用者入力のため、この集合以外は未知局として弾く）。
  * backend/src/scrapers/radio.ts の RADIKO_STATION_IDS と一致させること。
  */
 export const RADIKO_STATION_IDS = {
-  TBS: "TBSラジオ",
-  QRR: "文化放送",
-  LFR: "ニッポン放送",
-  INT: "interfm",
-  FMT: "TOKYO FM",
-  FMJ: "J-WAVE",
+  MRO: "MROラジオ",
+  HELLOFIVE: "エフエム石川",
 };
 
 /**
@@ -56,7 +55,9 @@ export class RadikoAreaError extends Error {
 }
 
 const RADIKO_AREA_ERROR_MESSAGE =
-  "今の接続は radiko の東京エリアの対象外と判定されました。TBSラジオや文化放送などの東京の局を聴くには、東京エリアからの接続が必要です。";
+  `今の接続は radiko の${RADIKO_TARGET_AREA.name}エリアの対象外と判定されました。` +
+  `${Object.values(RADIKO_STATION_IDS).join("や")}などの${RADIKO_TARGET_AREA.name}の局を聴くには、` +
+  `${RADIKO_TARGET_AREA.name}エリアからの接続が必要です。`;
 
 /** キー取得結果のキャッシュ保持期間（6時間）。radio.ts の NHK_CONFIG_CACHE_TTL_MS と同じ */
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
@@ -440,18 +441,20 @@ export async function authenticateRadiko(deps = {}) {
       "radiko の認証に失敗しました。しばらく待ってからもう一度試してください。"
     );
   }
-  const areaId = (await auth2Response.text()).split(",")[0]?.trim() ?? "";
+  const auth2Fields = (await auth2Response.text()).split(",");
+  const areaId = auth2Fields[0]?.trim() ?? "";
+  const areaName = auth2Fields[1]?.trim() ?? "";
   if (!areaId) {
     throw new Error(
       "radiko のエリア判定に失敗しました。しばらく待ってからもう一度試してください。"
     );
   }
-  return { authToken, areaId };
+  return { authToken, areaId, areaName };
 }
 
 /**
  * radiko の同時配信ストリームを取得する。
- * エリアが東京（JP13）でなければ RadikoAreaError を throw する。
+ * エリアが石川（JP17）でなければ RadikoAreaError を throw する。
  * 戻り値は Worker が現在返すのと同じ形。
  */
 export async function getRadikoStreamUrl(stationId, deps = {}) {
