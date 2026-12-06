@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js'
+import { createEffect, createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
+import { recallListPosition, saveListPosition } from '../lib/list-position'
 import { POPULAR_NOVELS } from '../lib/novels'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
@@ -19,7 +20,11 @@ export default function NovelList(props: NovelListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
-  const [currentIndex, setCurrentIndex] = createSignal(0)
+  // 本文画面から戻ってきたときは、前回いた作品から始める（セッション内のみ）
+  const [currentIndex, setCurrentIndex] = createSignal(
+    recallListPosition('novel-list', POPULAR_NOVELS.length) ?? 0,
+  )
+  createEffect(() => saveListPosition('novel-list', currentIndex()))
   // 追加・解除のたびに、ラベルを今の状態へ合わせる
   const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const isFavoriteNow = () => {

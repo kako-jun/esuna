@@ -1,6 +1,7 @@
-import { createSignal, onMount } from 'solid-js'
+import { createEffect, createSignal, onMount } from 'solid-js'
 import { RSSReader } from '../lib/rss'
 import { useAppStore } from '../lib/store'
+import { recallListPosition, saveListPosition } from '../lib/list-position'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
@@ -19,10 +20,14 @@ export default function RSSFeedList(props: RSSFeedListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore()
-  const [currentIndex, setCurrentIndex] = createSignal(0)
-  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const rssReader = new RSSReader()
   const defaultFeeds = rssReader.getDefaultFeeds()
+  // 記事画面から戻ってきたときは、前回いたフィードから始める（セッション内のみ）
+  const [currentIndex, setCurrentIndex] = createSignal(
+    recallListPosition('rss-feeds', defaultFeeds.length) ?? 0,
+  )
+  createEffect(() => saveListPosition('rss-feeds', currentIndex()))
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
 
   onMount(() => {
     setTimeout(() => {

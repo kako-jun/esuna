@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js';
+import { createEffect, createSignal, onMount } from 'solid-js';
 import { useAppStore } from '../lib/store';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { POPULAR_PODCASTS } from '../lib/podcasts';
 import { SpeechManager } from '../lib/speech';
 import GridSystem, { GridAction } from './GridSystem';
@@ -19,7 +20,11 @@ export default function PodcastList(props: PodcastListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
   const store = useAppStore();
-  const [currentIndex, setCurrentIndex] = createSignal(0);
+  // エピソード画面から戻ってきたときは、前回いた番組から始める（セッション内のみ）
+  const [currentIndex, setCurrentIndex] = createSignal(
+    recallListPosition('podcast-list', POPULAR_PODCASTS.length) ?? 0,
+  );
+  createEffect(() => saveListPosition('podcast-list', currentIndex()));
   // 追加・解除のたびに、ラベルを今の状態へ合わせる
   const [favoriteVersion, setFavoriteVersion] = createSignal(0);
   const isFavoriteNow = () => {

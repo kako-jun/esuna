@@ -12,6 +12,7 @@ import {
   shouldClearRSSResumeLocator,
 } from '../lib/progress'
 import { SpeechManager } from '../lib/speech'
+import { recallListPosition, saveListPosition } from '../lib/list-position'
 import { useAutoNavigation } from '../lib/useAutoNavigation'
 import GridSystem, { GridAction } from './GridSystem'
 import {
@@ -93,6 +94,8 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (!currentFeed || items.length === 0) return
     const article = items[index]
     if (!article) return
+    // フィードごとに、セッション内の位置も覚える（フィード一覧から入り直したときに使う）
+    saveListPosition(`rss-articles:${currentFeed.url}`, index)
     const decision = decideProgressSave(
       index,
       baseline,
@@ -169,12 +172,23 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       // 続きから開いたときは、保存した記事へ移る。フィードは並び替わるのでリンク優先、
       // 無ければ番号を範囲内に丸める。再取得 (6 番) では再開指定は無いので今いる記事を保つが、
       // フィードが縮んでいたら末尾へ丸める (lib/progress.ts の computeRSSStartIndex)
+      // 再開指定（前回の続き・お気に入り経由）があればそれを最優先する。無いときは、
+      // 同じフィードへの入り直しに備えたセッション内の位置を再開指定の形で渡す
+      // （番号のみ。リンク優先の判断は従来の再開指定だけが持つ）。どちらも無ければ
+      // 今いる記事を保つ（再取得でフィードが縮んだら末尾へ丸める）
+      const hasResumeLocator =
+        store.state.resumeArticleIndex !== null || store.state.resumeArticleLink !== null
       const { startIndex, resumed } = computeRSSStartIndex(
         rssFeed.items,
-        {
-          index: store.state.resumeArticleIndex,
-          link: store.state.resumeArticleLink,
-        },
+        hasResumeLocator
+          ? {
+              index: store.state.resumeArticleIndex,
+              link: store.state.resumeArticleLink,
+            }
+          : {
+              index: recallListPosition(`rss-articles:${selectedFeed.url}`, rssFeed.items.length),
+              link: null,
+            },
         currentIndex(),
       )
       const start = rssFeed.items[startIndex]

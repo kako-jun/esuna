@@ -1,6 +1,7 @@
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import { setUpdateBusy } from '../lib/pwa-update';
 import { startRecorderSafely, stopRecorderSafely } from '../lib/recorder-stop';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -43,9 +44,34 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     if (currentAudioUrlRef) { URL.revokeObjectURL(currentAudioUrlRef); currentAudioUrlRef = null; }
   });
 
+  // 復元が済むまでは保存しない。loadMemos の recall は await の後にあるため、
+  // save 用 createEffect の初回実行（初期値 0 の保存）が必ず先に走り、無条件に
+  // 保存すると復元前の保存位置を上書きしてしまう
+  let restoreDone = false;
+  createEffect(() => {
+    const index = currentIndex();
+    if (restoreDone) saveListPosition('voice-memos', index);
+  });
+
   const loadMemos = async () => {
-    const allMemos = await getAllMemos();
+    let allMemos: VoiceMemo[];
+    try {
+      allMemos = await getAllMemos();
+    } catch (err) {
+      console.error('Failed to load memos:', err);
+      // 読み込みに失敗しても復元済みとして扱い、保存の抑止を解く。restoreDone が
+      // false のままだと、この画面を開いている間ずっと位置が保存されなくなる
+      restoreDone = true;
+      return;
+    }
     setMemos(allMemos);
+    // 画面を離れて戻ってきたときは、前回いたメモから始める（セッション内のみ）
+    // 前提: 保存 effect が現在位置を常時ミラーしているため、loadMemos の再実行時の
+    // この recall は実質 no-op で、件数が縮んだときの clamp だけが効く。保存 effect の
+    // 保存条件が変わるとこの前提が崩れ、再読込で位置が跳ぶので注意
+    const restored = recallListPosition('voice-memos', allMemos.length);
+    restoreDone = true;
+    if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。6番で録音を開始できます'); }
       else { props.speech.speak(`音声メモ、${allMemos.length}件が保存されています`); if (allMemos.length > 0) { setTimeout(() => speakMemo(), 2000); } }
