@@ -478,7 +478,7 @@ app.onError((err, c) => {
 ## 技術的負債管理
 
 ### 現在の負債
-1. **radikoのエリア判定と中継**: 同時配信は実装済み（auth1/auth2 認証・石川（JP17）エリア判定、対象は MROラジオ / エフエム石川の2局）。2026-12-06 の本番実地確認で、Worker の egress は radiko にエリア外（OUT）と判定されることが確定した。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）を構築済みで、公開経路は既存の `pi.llll-ll.com`（Cloudflare Tunnel）+ nginx のパスルーティング（`/radiko-relay/*` → 中継のローカルポート、認証は Bearer）に相乗りする。Worker は `RADIKO_RELAY_URL`（`https://pi.llll-ll.com/radiko-relay`）/ `RADIKO_RELAY_SECRET` が両方設定されている場合にその中継経由で解決する。中継を使うには Pi のセットアップ（既存トンネルの復活を含む）と Worker への環境変数設定が必要で、未設定の間は本番の radiko はエリア外エラーになる
+1. **radikoのエリア判定と中継**: 同時配信は実装済み（auth1/auth2 認証・石川（JP17）エリア判定、対象は MROラジオ / エフエム石川の2局）。2026-12-06 の本番実地確認で、Worker の egress は radiko にエリア外（OUT）と判定されることが確定した。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）のコードが用意されており、公開経路は既存の `pi.llll-ll.com`（Cloudflare Tunnel）+ nginx のパスルーティング（`/radiko-relay/*` → 中継のローカルポート、認証は Bearer）に相乗りする。Worker は `RADIKO_RELAY_URL`（`https://pi.llll-ll.com/radiko-relay`）/ `RADIKO_RELAY_SECRET` が両方設定されている場合にその中継経由で解決する。中継を使うには Pi のセットアップ（既存トンネルの復活を含む）と Worker への環境変数設定が必要で、未設定の間は本番の radiko はエリア外エラーになる
 2. **5ch未対応**: HTTP 530 が返る
 3. **IndexedDB未使用**: LocalStorageの容量制限
 4. **テストコード不足**: 自動テストがほぼない
