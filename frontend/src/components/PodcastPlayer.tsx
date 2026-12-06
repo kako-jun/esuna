@@ -24,6 +24,7 @@ import {
   progressNotice,
   saveProgress,
 } from '../lib/progress'
+import { isSessionClosed, markSessionClosed } from '../lib/list-position'
 
 interface PodcastPlayerProps {
   speech: SpeechManager
@@ -123,6 +124,11 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       // この画面の退出経路 (1 番・GridSystem の戻る) はどちらもエピソードを空にするので、
       // 入り直しの時点で残っているのは同じ番組のエピソードだけであり、番組の取り違えは起きない
       const podcast = store.state.selectedPodcast
+      // 「戻る」で閉じた番組なら、残っている位置から始めない（#156）。
+      // 最新の回（番号 0）に戻してから、従来の自動開始の判断に進む
+      if (isSessionClosed(`podcast:${podcast.id}`)) {
+        store.setCurrentEpisodeIndex(0)
+      }
       later(() => {
         if (!stillSelected(podcast.id)) return
         // 案内は言う時点の状態で決め直す (#135 レビュー S-1)。案内までの間に前/次などを
@@ -167,7 +173,11 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       let resumed: number | null = null
       infoReadState.reset()
       batch(() => {
-        resumed = clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
+        // 「戻る」で閉じた番組は、再開指定が残っていても適用しない（#156）。
+        // 再開指定の消費（null に戻す）自体は従来どおり下で行う
+        resumed = isSessionClosed(`podcast:${selectedPodcast.id}`)
+          ? null
+          : clampResumeIndex(store.state.resumeEpisodeIndex, episodes.length)
         baseline = resumed ?? 0
         moved = false
         // 自動開始の判断は読み込みが終わった時点から。取得中に触った操作では消さない
@@ -488,6 +498,9 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         label: '戻る',
         action: () => {
           props.speech.stop()
+          // 戻った番組はこのセッションでは閉じたものとする（#156）
+          const podcast = store.state.selectedPodcast
+          if (podcast) markSessionClosed(`podcast:${podcast.id}`)
           releaseAudio()
           store.setPodcastEpisodes([])
           props.onBack()
@@ -540,5 +553,5 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); releaseAudio(); store.setPodcastEpisodes([]); props.onBack(); }} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); const podcast = store.state.selectedPodcast; if (podcast) markSessionClosed(`podcast:${podcast.id}`); releaseAudio(); store.setPodcastEpisodes([]); props.onBack(); }} />
 }
