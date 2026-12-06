@@ -115,6 +115,38 @@ export interface StreamUrlResult {
 }
 
 /**
+ * hls.js の xhrSetup を作る。認証ヘッダー（radiko の X-Radiko-AuthToken 等）は
+ * プレイリストのリクエストにだけ付ける（#153）。
+ *
+ * radiko のセグメント URL は CORS プリフライトで Access-Control-Allow-Headers を
+ * 返さないため、セグメントにもカスタムヘッダーを付けるとブラウザがプリフライトで
+ * 全セグメントを遮断し、再生が無言で始まらなくなる。セグメント自体はトークンなしで
+ * 取得できる（認可はメディアプレイリストのセッションパラメータが担う）ので、
+ * ヘッダーはプレイリストに限る。
+ *
+ * プレイリストの判定: URL の pathname が .m3u8 で終わる、または URL に
+ * /medialist を含む（radiko のメディアプレイリストは .m3u8 の接尾辞を持たない）。
+ */
+export function createPlaylistOnlyXhrSetup(
+  headers: Record<string, string>,
+): (xhr: XMLHttpRequest, url: string) => void {
+  return (xhr, url) => {
+    let isPlaylist = url.includes('/medialist');
+    if (!isPlaylist) {
+      try {
+        isPlaylist = new URL(url).pathname.endsWith('.m3u8');
+      } catch {
+        isPlaylist = url.includes('.m3u8');
+      }
+    }
+    if (!isPlaylist) return;
+    for (const [name, value] of Object.entries(headers)) {
+      xhr.setRequestHeader(name, value);
+    }
+  };
+}
+
+/**
  * ラジオのストリーミングURLを取得
  */
 export async function getStreamUrl(stationId: string): Promise<StreamUrlResult> {

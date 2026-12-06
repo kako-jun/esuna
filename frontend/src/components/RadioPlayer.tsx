@@ -1,7 +1,7 @@
 import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import Hls from 'hls.js'
-import { RadioStation, getStreamUrl, ServerReasonError } from '../lib/radio'
+import { RadioStation, getStreamUrl, ServerReasonError, createPlaylistOnlyXhrSetup } from '../lib/radio'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
@@ -27,6 +27,33 @@ export default function RadioPlayer(props: RadioPlayerProps) {
   let audioRef: HTMLAudioElement | null = null
   let hlsRef: Hls | null = null
   let mounted = true
+
+  // 再生開始の見張り（#153）。MANIFEST_PARSED で play() を呼んでも、セグメントが
+  // 届かないと play() の Promise が解決も拒否もされず、致命的エラーも出ないまま
+  // 「一時停止中」に留まり続けることがある。ライブ HLS のセグメントは約 5 秒
+  // なので、その数本分にあたる 15 秒待っても再生が始まらなければ、無言で
+  // 留まらず失敗として案内する
+  let playbackWatchdog: ReturnType<typeof setTimeout> | null = null
+  const clearPlaybackWatchdog = () => {
+    if (playbackWatchdog) {
+      clearTimeout(playbackWatchdog)
+      playbackWatchdog = null
+    }
+  }
+  const armPlaybackWatchdog = () => {
+    clearPlaybackWatchdog()
+    playbackWatchdog = setTimeout(() => {
+      playbackWatchdog = null
+      if (!mounted || isPlaying() || error()) return
+      setIsLoading(false)
+      setError(
+        '音声の再生に失敗しました。再生が始まりませんでした。',
+      )
+      props.speech.speak(
+        '音声の再生に失敗しました。再生が始まりませんでした。5番で再生を試みるか、1番で戻ってください。',
+      )
+    }, 15000)
+  }
 
   onMount(async () => {
     try {
@@ -61,16 +88,11 @@ export default function RadioPlayer(props: RadioPlayerProps) {
 
       if (isHls && Hls.isSupported()) {
         // Chrome / Firefox / Edge: hls.js で再生（MSE ベース）
-        // radiko は全リクエストに認証トークンのヘッダーが必要なので、headers が
-        // ある場合は xhrSetup で付ける
+        // radiko の認証トークンのヘッダーはプレイリストにだけ必要で、セグメントに
+        // 付けると CORS プリフライトで遮断されるため、headers がある場合は
+        // プレイリスト限定の xhrSetup を付ける（#153。判定は lib/radio.ts）
         const hls = headers
-          ? new Hls({
-              xhrSetup: (xhr) => {
-                for (const [name, value] of Object.entries(headers)) {
-                  xhr.setRequestHeader(name, value)
-                }
-              },
-            })
+          ? new Hls({ xhrSetup: createPlaylistOnlyXhrSetup(headers) })
           : new Hls()
         hlsRef = hls
         hls.loadSource(streamUrl)
@@ -84,6 +106,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
             return
           }
           if (!mounted) return
+          clearPlaybackWatchdog()
           setIsLoading(false)
           // NHK ラジオ第2 等は時間帯によって放送休止する。
           // hls.js が media playlist 取得で 4xx を受けた場合は壊れているのではなく
@@ -112,12 +135,16 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           playStarted = true
           setIsLoading(false)
           props.speech.speak(`${props.station.name} の再生を開始します`)
+          // play() が解決も拒否もされないまま固まる場合に備えて見張りを張る（#153）
+          armPlaybackWatchdog()
           audio
             .play()
             .then(() => {
+              clearPlaybackWatchdog()
               setIsPlaying(true)
             })
             .catch((err) => {
+              clearPlaybackWatchdog()
               console.error('Play error:', err)
               setError(
                 '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
@@ -141,9 +168,11 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         audio
           .play()
           .then(() => {
+            clearPlaybackWatchdog()
             setIsPlaying(true)
           })
           .catch((err) => {
+            clearPlaybackWatchdog()
             console.error('Play error:', err)
             setError(
               '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
@@ -155,6 +184,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       })
       audio.addEventListener('error', () => {
         if (!mounted) return
+        clearPlaybackWatchdog()
         setIsLoading(false)
         setError(
           'ストリーミングの読み込みに失敗しました。この局は現在利用できないか、ブラウザが対応していません。',
@@ -169,6 +199,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       })
     } catch (err) {
       console.error('Init error:', err)
+      clearPlaybackWatchdog()
       setIsLoading(false)
       // サーバ由来の理由（radiko のエリア外など）があれば、汎用文に潰さず
       // その理由をエラー表示と読み上げに含める。理由文は ServerReasonError
@@ -193,6 +224,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
 
   onCleanup(() => {
     mounted = false
+    clearPlaybackWatchdog()
     props.speech.stop()
     if (hlsRef) {
       hlsRef.destroy()
