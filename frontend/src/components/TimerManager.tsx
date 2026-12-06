@@ -1,4 +1,5 @@
-import { createSignal, onMount, onCleanup } from 'solid-js';
+import { createEffect, createSignal, onMount, onCleanup } from 'solid-js';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { SpeechManager } from '../lib/speech';
 import { getAllTimers, createTimer, startTimer, pauseTimer, updateTimerRemaining, Timer, formatTime } from '../lib/timer';
 import { isTimerGroupPaused, removeFromTimerGroup, toggleAllTimers as toggleTimerGroup } from '../lib/timer-group';
@@ -43,7 +44,14 @@ export default function TimerManager(props: TimerManagerProps) {
   });
   const [timers, setTimers] = createSignal<Timer[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
-  const [presetIndex, setPresetIndex] = createSignal(0);
+  // 画面を離れて戻ってきたときは、前回いたプリセットから始める（セッション内のみ）
+  const [presetIndex, setPresetIndex] = createSignal(
+    recallListPosition('timer-preset', PRESET_TIMERS.length) ?? 0,
+  );
+  createEffect(() => {
+    saveListPosition('timer-list', currentIndex());
+    saveListPosition('timer-preset', presetIndex());
+  });
   const [mode, setMode] = createSignal<'list' | 'preset'>('list');
   let intervalRef: ReturnType<typeof setInterval> | null = null;
 
@@ -57,6 +65,9 @@ export default function TimerManager(props: TimerManagerProps) {
   const loadTimers = () => {
     const allTimers = getAllTimers();
     setTimers(allTimers);
+    // 画面を離れて戻ってきたときは、前回いたタイマーから始める（セッション内のみ）
+    const restored = recallListPosition('timer-list', allTimers.length);
+    if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allTimers.length === 0) { props.speech.speak('タイマーはまだ設定されていません。タイマーを作るボタンから設定できます'); }
       else { props.speech.speak(`タイマー、${allTimers.length}件が設定されています`); if (allTimers.length > 0) { setTimeout(() => speakTimer(), 2000); } }

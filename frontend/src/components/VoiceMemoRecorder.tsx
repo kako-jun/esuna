@@ -1,6 +1,7 @@
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import { setUpdateBusy } from '../lib/pwa-update';
 import { startRecorderSafely, stopRecorderSafely } from '../lib/recorder-stop';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { SpeechManager } from '../lib/speech';
 import { saveMemo, getAllMemos, deleteMemo, VoiceMemo, blobToBase64, base64ToBlob } from '../lib/voice-memo';
 import GridSystem, { GridAction } from './GridSystem';
@@ -43,9 +44,14 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     if (currentAudioUrlRef) { URL.revokeObjectURL(currentAudioUrlRef); currentAudioUrlRef = null; }
   });
 
+  createEffect(() => saveListPosition('voice-memos', currentIndex()));
+
   const loadMemos = async () => {
     const allMemos = await getAllMemos();
     setMemos(allMemos);
+    // 画面を離れて戻ってきたときは、前回いたメモから始める（セッション内のみ）
+    const restored = recallListPosition('voice-memos', allMemos.length);
+    if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。6番で録音を開始できます'); }
       else { props.speech.speak(`音声メモ、${allMemos.length}件が保存されています`); if (allMemos.length > 0) { setTimeout(() => speakMemo(), 2000); } }

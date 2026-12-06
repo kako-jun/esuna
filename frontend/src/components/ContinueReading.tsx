@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js';
+import { createEffect, createSignal, onMount } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { getRecentProgress, Progress, ProgressType } from '../lib/progress';
 import GridSystem, { GridAction } from './GridSystem';
 import { getFormalProgressTypeName } from '../lib/service-copy';
@@ -19,13 +20,18 @@ export default function ContinueReading(props: ContinueReadingProps) {
   const [progressList, setProgressList] = createSignal<Progress[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
+  createEffect(() => saveListPosition('continue-reading', currentIndex()));
+
   onMount(() => {
     const recent = getRecentProgress(20);
     setProgressList(recent);
+    // 開いた項目から戻ってきたときは、前回いた項目から始める（セッション内のみ）
+    const restored = recallListPosition('continue-reading', recent.length) ?? 0;
+    if (restored > 0) setCurrentIndex(restored);
     if (recent.length === 0) {
       props.speech.speak('前回の続きはまだありません');
     } else {
-      props.speech.speakQueue([`前回の続きの一覧、${recent.length}件あります`, speakProgressText(recent[0])]);
+      props.speech.speakQueue([`前回の続きの一覧、${recent.length}件あります`, speakProgressText(recent[restored])]);
     }
   });
 

@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js'
+import { createEffect, createSignal, onMount } from 'solid-js'
 import { getAllStations, RadioStation } from '../lib/radio'
+import { recallListPosition, saveListPosition } from '../lib/list-position'
 import { SpeechManager } from '../lib/speech'
 import GridSystem, { GridAction } from './GridSystem'
 import { FORMAL_SERVICE_NAMES } from '../lib/service-copy'
@@ -17,9 +18,13 @@ interface RadioStationListProps {
 export default function RadioStationList(props: RadioStationListProps) {
   const pauseResume = createPauseResumeAction(props.speech);
   const sleepTimer = createSleepTimerAction(props.speech);
-  const [currentIndex, setCurrentIndex] = createSignal(0)
-  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
   const allStations = getAllStations()
+  // プレイヤーから戻ってきたときは、前回いた局から始める（セッション内のみ）
+  const [currentIndex, setCurrentIndex] = createSignal(
+    recallListPosition('radio-stations', allStations.length) ?? 0,
+  )
+  createEffect(() => saveListPosition('radio-stations', currentIndex()))
+  const [favoriteVersion, setFavoriteVersion] = createSignal(0)
 
   const isFavoriteNow = () => {
     favoriteVersion()

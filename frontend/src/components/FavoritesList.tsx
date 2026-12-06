@@ -1,5 +1,6 @@
-import { createSignal, onMount } from 'solid-js';
+import { createEffect, createSignal, onMount } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
+import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { getFavorites, removeFavorite, Favorite, FavoriteType } from '../lib/favorites';
 import GridSystem, { GridAction } from './GridSystem';
 import { centerTitle, getFormalProgressTypeName } from '../lib/service-copy';
@@ -19,9 +20,14 @@ export default function FavoritesList(props: FavoritesListProps) {
   const [favorites, setFavorites] = createSignal<Favorite[]>([]);
   const [currentIndex, setCurrentIndex] = createSignal(0);
 
+  createEffect(() => saveListPosition('favorites', currentIndex()));
+
   onMount(() => {
     const allFavorites = getFavorites();
     setFavorites(allFavorites);
+    // 開いた項目から戻ってきたときは、前回いた項目から始める（セッション内のみ）
+    const restored = recallListPosition('favorites', allFavorites.length);
+    if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allFavorites.length === 0) { props.speech.speak('お気に入りはまだ登録されていません。青空文庫の作品一覧、Podcast の番組一覧、RSS のフィード一覧、ラジオ局一覧の6番で追加できます'); }
       else { props.speech.speak(`お気に入り、${allFavorites.length}件が登録されています`); setTimeout(() => speakFavorite(), 2000); }
