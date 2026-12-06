@@ -98,6 +98,8 @@ sudo rc-service radiko-relay start
 sudo rc-service radiko-relay status
 ```
 
+`rc-service radiko-relay start` の出力に警告が出ていないこともあわせて確認してください。
+
 環境変数（`/etc/conf.d/radiko-relay` で設定）:
 
 | 名前 | 既定値 | 説明 |

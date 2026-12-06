@@ -34,7 +34,6 @@ command="/usr/bin/node"
 command_args="${RADIKO_RELAY_HOME}/src/server.mjs"
 command_user="${RADIKO_RELAY_USER}"
 directory="${RADIKO_RELAY_HOME}"
-command_background="yes"
 respawn_delay=5
 
 depend() {
