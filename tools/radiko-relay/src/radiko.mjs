@@ -443,6 +443,8 @@ export async function authenticateRadiko(deps = {}) {
   }
   const auth2Fields = (await auth2Response.text()).split(",");
   const areaId = auth2Fields[0]?.trim() ?? "";
+  // areaName は現行の本番経路では未使用だが、auth2 応答の検証要素であり、
+  // エリア名を使う文面への将来利用と radio.ts 側とのパリティのため保持する
   const areaName = auth2Fields[1]?.trim() ?? "";
   if (!areaId) {
     throw new Error(

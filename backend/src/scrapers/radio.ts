@@ -788,7 +788,11 @@ function randomHex32(): string {
 export interface RadikoAuthResult {
   authToken: string;
   areaId: string;
-  /** auth2 応答の第2フィールド（エリア名、例: 石川県）。無ければ空文字 */
+  /**
+   * auth2 応答の第2フィールド（エリア名、例: 石川県）。無ければ空文字。
+   * 現行の本番経路では未使用だが、auth2 応答の検証要素であり、エリア名を
+   * 使う文面への将来利用と中継側（radiko.mjs）とのパリティのため保持する
+   */
   areaName: string;
 }
 
