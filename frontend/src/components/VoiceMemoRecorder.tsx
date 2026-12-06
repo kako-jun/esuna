@@ -44,13 +44,21 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     if (currentAudioUrlRef) { URL.revokeObjectURL(currentAudioUrlRef); currentAudioUrlRef = null; }
   });
 
-  createEffect(() => saveListPosition('voice-memos', currentIndex()));
+  // 復元が済むまでは保存しない。loadMemos の recall は await の後にあるため、
+  // save 用 createEffect の初回実行（初期値 0 の保存）が必ず先に走り、無条件に
+  // 保存すると復元前の保存位置を上書きしてしまう
+  let restoreDone = false;
+  createEffect(() => {
+    const index = currentIndex();
+    if (restoreDone) saveListPosition('voice-memos', index);
+  });
 
   const loadMemos = async () => {
     const allMemos = await getAllMemos();
     setMemos(allMemos);
     // 画面を離れて戻ってきたときは、前回いたメモから始める（セッション内のみ）
     const restored = recallListPosition('voice-memos', allMemos.length);
+    restoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
       if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。6番で録音を開始できます'); }
