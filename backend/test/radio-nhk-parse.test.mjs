@@ -49,7 +49,7 @@ describe('NHK_FALLBACK_STREAM_URLS: フォールバック定数', () => {
   test('A1: 定数全体が想定値と完全一致する（キーは3局のみ）', () => {
     assert.deepEqual(NHK_FALLBACK_STREAM_URLS, {
       'nhk-r1': 'https://simul2.drdi.st.nhk/live/3/joined/master.m3u8',
-      'nhk-r2': 'https://simul.drdi.st.nhk/live/4/joined/master.m3u8',
+      'nhk-r2': 'https://simul2.drdi.st.nhk/live/4/joined/master.m3u8',
       'nhk-fm': 'https://simul2.drdi.st.nhk/live/5/joined/master.m3u8',
     });
     assert.deepEqual(Object.keys(NHK_FALLBACK_STREAM_URLS).sort(), [
@@ -59,10 +59,10 @@ describe('NHK_FALLBACK_STREAM_URLS: フォールバック定数', () => {
     ]);
   });
 
-  test('A2: 局ごとのホスト回帰（r1・fm は simul2、r2 のみ simul）', () => {
+  test('A2: 局ごとのホスト回帰（3局とも simul2）', () => {
     const expected = {
       'nhk-r1': { hostname: 'simul2.drdi.st.nhk', pathname: '/live/3/joined/master.m3u8' },
-      'nhk-r2': { hostname: 'simul.drdi.st.nhk', pathname: '/live/4/joined/master.m3u8' },
+      'nhk-r2': { hostname: 'simul2.drdi.st.nhk', pathname: '/live/4/joined/master.m3u8' },
       'nhk-fm': { hostname: 'simul2.drdi.st.nhk', pathname: '/live/5/joined/master.m3u8' },
     };
     for (const station of STATIONS) {
@@ -359,6 +359,100 @@ describe('parseNhkConfigXml: URL 検証', () => {
     for (const station of STATIONS) {
       for (const makeAbnormal of abnormalities) {
         const url = makeAbnormal(TOKYO_URLS[station]);
+        assert.equal(parseNhkConfigXml(xmlWithStationUrl(station, url)), null, `${station}: ${url}`);
+      }
+    }
+  });
+});
+
+describe('parseNhkConfigXml: 旧ホスト simul から simul2 への移行', () => {
+  test('B24: 実物型の東京ブロックで旧ホストの r2 だけが simul2 へ書き換わり、パスは完全保持、r1/fm は不変', () => {
+    // 2026-12-05 取得の実物 config 相当: r1/fm は simul2、r2 だけ旧ホスト。
+    const urls = {
+      'nhk-r1': 'https://simul2.drdi.st.nhk/live/3/joined/master.m3u8',
+      'nhk-r2': 'https://simul.drdi.st.nhk/live/4/joined/master.m3u8',
+      'nhk-fm': 'https://simul2.drdi.st.nhk/live/5/joined/master.m3u8',
+    };
+    const parsed = parseNhkConfigXml(makeConfigXml(dataBlock({ urls })));
+    assert.deepEqual(parsed, {
+      'nhk-r1': 'https://simul2.drdi.st.nhk/live/3/joined/master.m3u8',
+      'nhk-r2': 'https://simul2.drdi.st.nhk/live/4/joined/master.m3u8',
+      'nhk-fm': 'https://simul2.drdi.st.nhk/live/5/joined/master.m3u8',
+    });
+    // r1/fm は入力とバイト同一（書き換え対象外）
+    assert.equal(parsed['nhk-r1'], urls['nhk-r1']);
+    assert.equal(parsed['nhk-fm'], urls['nhk-fm']);
+  });
+
+  test('B25: 移行は局に依存しない（r1hls / fmhls が旧ホストでも書き換わる）', () => {
+    for (const station of STATIONS) {
+      const legacyUrl = TOKYO_URLS[station].replace(
+        new URL(TOKYO_URLS[station]).hostname,
+        'simul.drdi.st.nhk'
+      );
+      const expectedUrl = legacyUrl.replace('simul.drdi.st.nhk', 'simul2.drdi.st.nhk');
+      const parsed = parseNhkConfigXml(xmlWithStationUrl(station, legacyUrl));
+      assert.deepEqual(
+        parsed,
+        { ...TOKYO_URLS, [station]: expectedUrl },
+        `${station}: ${legacyUrl}`
+      );
+    }
+  });
+
+  test('B26: パス・クエリ・ポートは保持され、変わるのはホスト名だけ', () => {
+    const xml = xmlWithStationUrl(
+      'nhk-r2',
+      'https://simul.drdi.st.nhk:8443/live/104/joined/master.m3u8?token=abc'
+    );
+    const parsed = parseNhkConfigXml(xml);
+    assert.deepEqual(parsed, {
+      ...TOKYO_URLS,
+      'nhk-r2': 'https://simul2.drdi.st.nhk:8443/live/104/joined/master.m3u8?token=abc',
+    });
+  });
+
+  test('B27: 大文字スキーム/ホストの旧ホスト URL は正規化された上で移行される', () => {
+    const xml = xmlWithStationUrl(
+      'nhk-r2',
+      'HTTPS://SIMUL.DRDI.ST.NHK/live/104/joined/master.m3u8'
+    );
+    const parsed = parseNhkConfigXml(xml);
+    assert.deepEqual(parsed, {
+      ...TOKYO_URLS,
+      'nhk-r2': 'https://simul2.drdi.st.nhk/live/104/joined/master.m3u8',
+    });
+  });
+
+  test('B28: 旧ホストに似たホストは書き換わらず、そのまま採用される', () => {
+    const lookalikes = [
+      'https://xsimul.drdi.st.nhk/live/104/joined/master.m3u8', // 前方に余分な文字
+      'https://foo.simul.drdi.st.nhk/live/104/joined/master.m3u8', // サブドメインとして内包
+    ];
+    for (const url of lookalikes) {
+      const parsed = parseNhkConfigXml(xmlWithStationUrl('nhk-r2', url));
+      assert.deepEqual(parsed, { ...TOKYO_URLS, 'nhk-r2': url }, url);
+    }
+  });
+
+  test('B29: 冪等性（既に simul2 の r2 はそのまま返る）', () => {
+    const urls = {
+      ...TOKYO_URLS,
+      'nhk-r2': 'https://simul2.drdi.st.nhk/live/104/joined/master.m3u8',
+    };
+    assert.deepEqual(parseNhkConfigXml(makeConfigXml(dataBlock({ urls }))), urls);
+  });
+
+  test('B30: 旧ホストでも検証が先行する（userinfo・fragment・http は移行されず全体 null）', () => {
+    // 移行は検証を通った URL にだけ適用される。旧ホストであっても
+    // 検証 NG の URL は書き換えの対象にならず全体 null になる。
+    const rejected = [
+      'https://user:pass@simul.drdi.st.nhk/live/104/joined/master.m3u8', // userinfo
+      'https://simul.drdi.st.nhk/live/104/joined/master.m3u8#fragment', // fragment
+      'http://simul.drdi.st.nhk/live/104/joined/master.m3u8', // http
+    ];
+    for (const station of STATIONS) {
+      for (const url of rejected) {
         assert.equal(parseNhkConfigXml(xmlWithStationUrl(station, url)), null, `${station}: ${url}`);
       }
     }

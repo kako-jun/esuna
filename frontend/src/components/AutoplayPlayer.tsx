@@ -5,7 +5,7 @@ import { generateRandomPlaylist, loadAutoplaySettings, AutoplayItem, getContentT
 import { decideAutoplayTick, decideAutoplayRoundEnd } from '../lib/autoplay-tick';
 import { SpeechManager } from '../lib/speech';
 import { fetchHatenaHot, fetchNovelContent, fetchPodcastEpisodes } from '../lib/api-client';
-import { getStreamUrl, type RadioStation } from '../lib/radio';
+import { getStreamUrl, createPlaylistOnlyXhrSetup, type RadioStation } from '../lib/radio';
 import { RSSReader, type RSSItem } from '../lib/rss';
 import type { Novel } from '../lib/novels';
 import type { Podcast } from '../lib/podcasts';
@@ -260,14 +260,10 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         return;
       }
       if (isHls && Hls.isSupported()) {
+        // 認証ヘッダーはプレイリストにだけ付ける。セグメントに付けると CORS
+        // プリフライトで遮断され再生が始まらない（#153。判定は lib/radio.ts）
         const hls = headers
-          ? new Hls({
-              xhrSetup: (xhr) => {
-                for (const [name, value] of Object.entries(headers)) {
-                  xhr.setRequestHeader(name, value);
-                }
-              },
-            })
+          ? new Hls({ xhrSetup: createPlaylistOnlyXhrSetup(headers) })
           : new Hls();
         hlsRef = hls;
         hls.loadSource(streamUrl);
