@@ -358,6 +358,22 @@ describe('DT-W2: 中継応答の変換', () => {
     );
   });
 
+  test('W2-3c: 403・同 code・error が空白のみなら既定の石川エリア外文面になる（N1）', async () => {
+    await withBothFetches(
+      async () => jsonResponse(403, { error: ' ', code: 'RADIKO_AREA_ERROR' }),
+      async ({ fetchFn }) => {
+        await assert.rejects(
+          getStreamUrl('radiko', 'MRO', { radikoRelay: RELAY_CONFIG, fetchFn }),
+          (err) => {
+            assert.ok(err instanceof RadikoAreaError, 'RadikoAreaError でない');
+            assert.equal(err.message, AREA_ERROR_MESSAGE);
+            return true;
+          }
+        );
+      }
+    );
+  });
+
   test('W2-3b: 403・同 code・error が非文字列なら既定の石川エリア外文面になる', async () => {
     await withBothFetches(
       async () => jsonResponse(403, { error: 403, code: 'RADIKO_AREA_ERROR' }),
@@ -535,6 +551,35 @@ describe('DT-W2: 中継応答の変換', () => {
         await assertUnavailable(
           getStreamUrl('radiko', 'MRO', { radikoRelay: RELAY_CONFIG, fetchFn })
         );
+      }
+    );
+  });
+
+  test('W2-8g: 200・streamUrl の station_id が要求局と不一致なら汎用エラー（Q-b）', async () => {
+    await withBothFetches(
+      // MRO を要求したのに HELLOFIVE の station_id を含む URL が返るケース
+      async () => jsonResponse(200, validRelayBody('HELLOFIVE')),
+      async ({ fetchFn, globalCalls }) => {
+        await assertUnavailable(
+          getStreamUrl('radiko', 'MRO', { radikoRelay: RELAY_CONFIG, fetchFn })
+        );
+        assert.equal(globalCalls.length, 0);
+      }
+    );
+  });
+
+  test('W2-8h: 200・streamUrl に station_id が欠落していれば汎用エラー（Q-b）', async () => {
+    await withBothFetches(
+      async () =>
+        jsonResponse(200, {
+          ...validRelayBody(),
+          streamUrl: 'https://radiko.smartstream.ne.jp/MRO/playlist.m3u8',
+        }),
+      async ({ fetchFn, globalCalls }) => {
+        await assertUnavailable(
+          getStreamUrl('radiko', 'MRO', { radikoRelay: RELAY_CONFIG, fetchFn })
+        );
+        assert.equal(globalCalls.length, 0);
       }
     );
   });
