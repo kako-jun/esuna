@@ -16,6 +16,15 @@
  * 位置を 0 に戻す意味論が既にある。セッション位置は「画面」単位の関心事で、
  * ローカル signal の画面・store の画面のどちらからも同じ形で使えるよう、
  * 小さな専用モジュールに分けた。
+ *
+ * もう1つの関心事: リーダー画面（小説・Podcast）の「閉じた」印。
+ * リーダーで「戻る」を押した作品・番組は、そのセッションでは閉じたものと
+ * する。一覧から開き直しても、保存済みの進捗（lib/progress.ts の永続記録）
+ * があるというだけでは途中から始まらず、先頭から始まる。戻ったということ
+ * は、もう途中から聞くこともない、という利用者の判断として扱うため。
+ * 明示的な再開（メインの「前回の続きから」「前回の続きの一覧」）だけが
+ * この印を外して途中から再開する。永続の進捗記録自体は消さない。
+ * これもセッション内だけの状態で、永続化しない。
  */
 
 import { clampResumeIndex } from './progress.ts'
@@ -36,4 +45,28 @@ export function saveListPosition(key: string, index: number): void {
  */
 export function recallListPosition(key: string, count: number): number | null {
   return clampResumeIndex(positions.get(key), count)
+}
+
+const sessionClosed = new Set<string>()
+
+/**
+ * 作品・番組を、このセッションでは「閉じた」と印付ける。
+ * キーは呼び出し側で `novel:${id}` / `podcast:${id}` の形にする。
+ * リーダー画面の「戻る」経路で呼ぶ
+ */
+export function markSessionClosed(key: string): void {
+  sessionClosed.add(key)
+}
+
+/** 「閉じた」印が付いているか */
+export function isSessionClosed(key: string): boolean {
+  return sessionClosed.has(key)
+}
+
+/**
+ * 「閉じた」印を外す。明示的な再開（「前回の続きから」）の経路でだけ呼ぶ。
+ * 印が優先して再開が先頭からになってしまうのを防ぐ
+ */
+export function clearSessionClosed(key: string): void {
+  sessionClosed.delete(key)
 }
