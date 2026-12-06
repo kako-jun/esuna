@@ -27,7 +27,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   // 表示先は SNS ハブで選んだサイト (props.platform)。ハブで選び直すたびに、そのサイトの投稿を取り直す
   const platformName = () => (props.platform === 'bluesky' ? 'Bluesky' : 'Mastodon')
 
-  // 位置はサイトごとに覚える。ハブでサイトを選び直したら、先頭から始める
+  // 位置はサイトごとに覚える。同じサイトに入り直したら前回いた投稿へ戻り、初めて開くサイトは先頭から始める
   // 復元が済むまでは保存しない。マウント直後の初回実行では store の位置が切替前の
   // サイトのもののままなので、無条件に保存すると切替先のキーへ切替前の位置を書いて
   // 切替先の保存位置を潰してしまう

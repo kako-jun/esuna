@@ -66,6 +66,9 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     }
     setMemos(allMemos);
     // 画面を離れて戻ってきたときは、前回いたメモから始める（セッション内のみ）
+    // 前提: 保存 effect が現在位置を常時ミラーしているため、loadMemos の再実行時の
+    // この recall は実質 no-op で、件数が縮んだときの clamp だけが効く。保存 effect の
+    // 保存条件が変わるとこの前提が崩れ、再読込で位置が跳ぶので注意
     const restored = recallListPosition('voice-memos', allMemos.length);
     restoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
