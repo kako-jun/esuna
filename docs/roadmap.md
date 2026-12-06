@@ -48,7 +48,7 @@ Issue 一覧: https://github.com/kako-jun/esuna/issues
 ### radiko（#8）
 
 同時配信（ライブ）は実装済み（auth1/auth2 認証・東京（JP13）エリア判定・同時配信のみ。hls.js でブラウザ直接再生し、認証トークンはヘッダーで付与）。
-ただし Worker の egress が radiko にどのエリアと判定されるかはデプロイ後に実地確認が必要で、国外判定なら国内固定 IP 中継が別途必要。
+2026-12-06 の本番実地確認で、Worker の egress は radiko にエリア外（OUT）と判定されることが確定した。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）を構築済みで、Worker は `RADIKO_RELAY_URL` / `RADIKO_RELAY_SECRET` が両方設定されている場合にその中継経由で解決する。中継を使うには Pi のセットアップと Worker への環境変数設定が必要で、未設定の間は本番の radiko はエリア外エラーになる。
 タイムフリー（過去1週間の再生）は未実装で、残課題である。
 
 ### 5ちゃんねる スレッド / レス（#17 に含む）

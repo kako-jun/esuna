@@ -478,7 +478,7 @@ app.onError((err, c) => {
 ## 技術的負債管理
 
 ### 現在の負債
-1. **radikoのエリア判定の実地確認**: 同時配信は実装済み（auth1/auth2 認証・東京エリア判定）。ただし Worker の egress が radiko にどのエリアと判定されるかはデプロイ後に実地確認が必要で、国外判定なら国内固定 IP 中継が別途必要
+1. **radikoのエリア判定と中継**: 同時配信は実装済み（auth1/auth2 認証・東京エリア判定）。2026-12-06 の本番実地確認で、Worker の egress は radiko にエリア外（OUT）と判定されることが確定した。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）を構築済みで、Worker は `RADIKO_RELAY_URL` / `RADIKO_RELAY_SECRET` が両方設定されている場合にその中継経由で解決する。中継を使うには Pi のセットアップと Worker への環境変数設定が必要で、未設定の間は本番の radiko はエリア外エラーになる
 2. **5ch未対応**: HTTP 530 が返る
 3. **IndexedDB未使用**: LocalStorageの容量制限
 4. **テストコード不足**: 自動テストがほぼない
