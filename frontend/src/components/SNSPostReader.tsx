@@ -28,7 +28,14 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   const platformName = () => (props.platform === 'bluesky' ? 'Bluesky' : 'Mastodon')
 
   // 位置はサイトごとに覚える。ハブでサイトを選び直したら、先頭から始める
-  createEffect(() => saveListPosition(`sns:${props.platform}`, store.state.currentSNSPostIndex))
+  // 復元が済むまでは保存しない。マウント直後の初回実行では store の位置が切替前の
+  // サイトのもののままなので、無条件に保存すると切替先のキーへ切替前の位置を書いて
+  // 切替先の保存位置を潰してしまう
+  let restoreDone = false
+  createEffect(() => {
+    const index = store.state.currentSNSPostIndex
+    if (restoreDone) saveListPosition(`sns:${props.platform}`, index)
+  })
 
   onMount(() => {
     loadPosts()
@@ -38,10 +45,14 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
     setLoading(true)
     try {
       const posts = await fetchSNSPosts(props.platform, undefined, 20)
-      store.setSNSPosts(posts)
-      // 取得のたびに setter が位置を 0 に戻すので、同じサイトへの入り直しでは
-      // 前回いた投稿へ戻す（セッション内のみ）。再取得（6 番）でも今の投稿を保つ
+      // recall は setSNSPosts より先に取る。取得のたびに setter が位置を 0 に戻し、
+      // その変更で保存用 effect が同期で走るため（復元済みの再取得時）、先に保存位置を
+      // 読んでおかないと 0 で潰れたあとの値しか読めない
       const restored = recallListPosition(`sns:${props.platform}`, posts.length)
+      store.setSNSPosts(posts)
+      // 同じサイトへの入り直しでは前回いた投稿へ戻す（セッション内のみ）。
+      // 再取得（6 番）でも今の投稿を保つ
+      restoreDone = true
       if (restored !== null) store.setCurrentSNSPostIndex(restored)
       props.speech.speak(
         `${platformName()} の投稿を${posts.length}件読み込みました。`,
