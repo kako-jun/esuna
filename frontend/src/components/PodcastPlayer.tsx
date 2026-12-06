@@ -125,9 +125,15 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       // 入り直しの時点で残っているのは同じ番組のエピソードだけであり、番組の取り違えは起きない
       const podcast = store.state.selectedPodcast
       // 「戻る」で閉じた番組なら、残っている位置から始めない（#156）。
-      // 最新の回（番号 0）に戻してから、従来の自動開始の判断に進む
+      // 最新の回（番号 0）に戻してから、従来の自動開始の判断に進む。
+      // 進捗保存の createEffect は onMount より先に走るため、基準（baseline）と
+      // 動かした印（moved）も初期状態に戻しておかないと、残っていた旧 index を
+      // 見て moved になり、0 への変更で永続進捗が 0 に上書きされてしまう。
+      // 小説側の読み込み済み分岐と対称にする
       if (isSessionClosed(`podcast:${podcast.id}`)) {
         store.setCurrentEpisodeIndex(0)
+        baseline = 0
+        moved = false
       }
       later(() => {
         if (!stillSelected(podcast.id)) return
