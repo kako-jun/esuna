@@ -34,7 +34,11 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   let restoreDone = false
   createEffect(() => {
     const index = store.state.currentSNSPostIndex
-    if (restoreDone) saveListPosition(`sns:${props.platform}`, index)
+    // 投稿が空の間は保存しない（RSS の保存 effect と同じガード）。取得成功でも
+    // 0 件のときは restored が null で復元セットされず、setSNSPosts が位置を 0 に
+    // 戻すだけなので、無条件に保存すると保存済み位置が 0 で上書きされてしまう
+    if (restoreDone && store.state.snsPosts.length > 0)
+      saveListPosition(`sns:${props.platform}`, index)
   })
 
   onMount(() => {
