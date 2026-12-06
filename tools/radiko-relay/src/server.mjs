@@ -11,7 +11,7 @@
  * RADIKO_RELAY_BASE_PATH（既定: /radiko-relay）のプレフィックス付きで
  * 届く。プレフィックスがあれば剥がしてからルーティングする。
  * 全リクエストに共有シークレット（Authorization: Bearer <シークレット>）が必須。
- * 環境変数 RADIKO_RELAY_SECRET が未設定・空なら起動を拒否して終了する。
+ * 環境変数 RADIKO_RELAY_SECRET が未設定・空・空白のみなら起動を拒否して終了する。
  */
 import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
@@ -21,7 +21,10 @@ import {
   RADIKO_STATION_IDS,
 } from "./radiko.mjs";
 
-const secret = process.env.RADIKO_RELAY_SECRET ?? "";
+// Worker 側の設定判定と同じく、値は trim してから使う。前後空白付きで
+// 設定すると Bearer 比較が永久に一致せず 401 になり続けるため、trim 後の
+// 値を保持して比較にも使う。trim 後に空なら未設定・空文字と同じく起動拒否。
+const secret = (process.env.RADIKO_RELAY_SECRET ?? "").trim();
 if (secret === "") {
   console.error(
     "RADIKO_RELAY_SECRET が設定されていません。中継サーバーは起動しません。"
@@ -29,10 +32,18 @@ if (secret === "") {
   process.exit(1);
 }
 
-const basePath = (process.env.RADIKO_RELAY_BASE_PATH || "/radiko-relay").replace(
-  /\/+$/,
-  ""
-);
+// 空文字は既定値に戻す（Q8）。"/" 単体は末尾スラッシュ除去で "" になり
+// プレフィックス無しとして扱う。それ以外は先頭が "/" で空白・?・# を
+// 含まない形式だけを許可し、不正な形式は黙って全リクエスト 404 にせず
+// 理由を出して起動を拒否する（PORT/SECRET の起動時検証と同じ流儀）。
+const basePathRaw = process.env.RADIKO_RELAY_BASE_PATH || "/radiko-relay";
+if (!/^\/[^\s?#]*$/.test(basePathRaw)) {
+  console.error(
+    `RADIKO_RELAY_BASE_PATH が不正です: ${basePathRaw}（先頭は / で、空白や ? # を含まないパスにしてください）`
+  );
+  process.exit(1);
+}
+const basePath = basePathRaw.replace(/\/+$/, "");
 
 const host = process.env.RADIKO_RELAY_HOST || "127.0.0.1";
 const portText = process.env.RADIKO_RELAY_PORT || "8791";
