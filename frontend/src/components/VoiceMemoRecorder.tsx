@@ -54,7 +54,16 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
   });
 
   const loadMemos = async () => {
-    const allMemos = await getAllMemos();
+    let allMemos: VoiceMemo[];
+    try {
+      allMemos = await getAllMemos();
+    } catch (err) {
+      console.error('Failed to load memos:', err);
+      // 読み込みに失敗しても復元済みとして扱い、保存の抑止を解く。restoreDone が
+      // false のままだと、この画面を開いている間ずっと位置が保存されなくなる
+      restoreDone = true;
+      return;
+    }
     setMemos(allMemos);
     // 画面を離れて戻ってきたときは、前回いたメモから始める（セッション内のみ）
     const restored = recallListPosition('voice-memos', allMemos.length);
