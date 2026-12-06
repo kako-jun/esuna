@@ -58,8 +58,12 @@ node --version
 Volta で入れた場合、node は `/usr/bin/node` に無く、`volta-shim` 経由では `VOLTA_HOME` が要るためデーモンから使いにくくなります。実バイナリ（`~/.volta/tools/image/node/<ver>/bin/node`）を使います。次のどちらかにします。
 
 ```bash
-# A. 実バイナリを /usr/local/bin/node に symlink する
+# A. 実バイナリを /usr/local/bin/node に symlink し、デーモン側の設定も
+#    そのパスに合わせる
 sudo ln -s ~/.volta/tools/image/node/<ver>/bin/node /usr/local/bin/node
+#    OpenRC なら /etc/conf.d/radiko-relay の RADIKO_RELAY_NODE を
+#    /usr/local/bin/node にする（既定の /usr/bin/node のままだと起動しない。
+#    systemd なら ExecStart の node のパスを /usr/local/bin/node に書き換える）
 # B. symlink は張らず、OpenRC なら /etc/conf.d/radiko-relay の
 #    RADIKO_RELAY_NODE に実パスを書く（systemd なら ExecStart を書き換える）
 ```
@@ -101,7 +105,9 @@ sudo chmod +x /etc/init.d/radiko-relay
 sudo cp radiko-relay.confd /etc/conf.d/radiko-relay
 sudo chmod 600 /etc/conf.d/radiko-relay
 # /etc/conf.d/radiko-relay を編集し、RADIKO_RELAY_SECRET と
-# RADIKO_RELAY_HOME（設置場所）を実環境に合わせる
+# RADIKO_RELAY_HOME（設置場所）を実環境に合わせる。node のパスが
+# 既定の /usr/bin/node と違う場合（「1. Node.js」の A・B）は
+# RADIKO_RELAY_NODE も実環境に合わせる
 sudo rc-update add radiko-relay default
 sudo rc-service radiko-relay start
 sudo rc-service radiko-relay status
