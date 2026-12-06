@@ -35,7 +35,7 @@ const backup = await import('../src/lib/data-backup.ts')
  */
 const API_BASE = 'https://api.example.test'
 const AREA_REASON =
-  '今の接続は radiko の東京エリアの対象外と判定されました。TBSラジオや文化放送などの東京の局を聴くには、東京エリアからの接続が必要です。'
+  '今の接続は radiko の石川県エリアの対象外と判定されました。MROラジオやエフエム石川などの石川県の局を聴くには、石川県エリアからの接続が必要です。'
 
 beforeEach(() => {
   storage.removeItem('esuna')
@@ -74,13 +74,13 @@ describe('getStreamUrl（フロント）: DT-6', () => {
     // 現行カタログに streamUrl を持つ局は無いため、カタログ局オブジェクトに
     // 一時的に streamUrl を付け、直接解決の分岐そのものを検証する（finally で復元）。
     const station = radio.RADIKO_STATIONS[0]
-    station.streamUrl = 'https://direct.example.test/tbs.m3u8'
+    station.streamUrl = 'https://direct.example.test/mro.m3u8'
     try {
       await withStubbedFetch(
         async () => new Response('{}', { status: 200 }),
         async (calls) => {
           const result = await radio.getStreamUrl(station.id)
-          assert.deepEqual(result, { streamUrl: 'https://direct.example.test/tbs.m3u8' })
+          assert.deepEqual(result, { streamUrl: 'https://direct.example.test/mro.m3u8' })
           assert.equal(result.headers, undefined)
           assert.equal(calls.length, 0)
         },
@@ -99,10 +99,10 @@ describe('getStreamUrl（フロント）: DT-6', () => {
           { status: 200 },
         ),
       async (calls) => {
-        const result = await radio.getStreamUrl('TBS')
+        const result = await radio.getStreamUrl('MRO')
         assert.deepEqual(result, { streamUrl: 'https://example.test/pl.m3u8', headers })
         assert.equal(calls.length, 1)
-        assert.equal(calls[0].url, `${API_BASE}/api/radio/stream-url/radiko/TBS`)
+        assert.equal(calls[0].url, `${API_BASE}/api/radio/stream-url/radiko/MRO`)
       },
     )
   })
@@ -111,7 +111,7 @@ describe('getStreamUrl（フロント）: DT-6', () => {
     await withStubbedFetch(
       async () => new Response(JSON.stringify({ error: AREA_REASON }), { status: 403 }),
       async () => {
-        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+        await assert.rejects(radio.getStreamUrl('MRO'), (err) => {
           assert.ok(err instanceof radio.ServerReasonError, 'ServerReasonError でない')
           assert.equal(err.reason, AREA_REASON)
           assert.equal(err.message, AREA_REASON)
@@ -129,7 +129,7 @@ describe('getStreamUrl（フロント）: DT-6', () => {
     ]
     for (const handler of handlers) {
       await withStubbedFetch(handler, async () => {
-        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+        await assert.rejects(radio.getStreamUrl('MRO'), (err) => {
           assert.equal(err.message, 'Failed to get stream URL: 500')
           assert.ok(!(err instanceof radio.ServerReasonError), '理由文が無いのに ServerReasonError になっている')
           return true
@@ -142,7 +142,7 @@ describe('getStreamUrl（フロント）: DT-6', () => {
     await withStubbedFetch(
       async () => new Response(JSON.stringify({ error: 'radiko の認証に失敗しました。しばらく待ってからもう一度試してください。' }), { status: 500 }),
       async () => {
-        await assert.rejects(radio.getStreamUrl('TBS'), (err) => {
+        await assert.rejects(radio.getStreamUrl('MRO'), (err) => {
           assert.ok(err instanceof radio.ServerReasonError, 'ServerReasonError でない')
           assert.equal(err.reason, 'radiko の認証に失敗しました。しばらく待ってからもう一度試してください。')
           return true
@@ -157,7 +157,7 @@ describe('getStreamUrl（フロント）: DT-6', () => {
         throw new Error('network down')
       },
       async () => {
-        await assert.rejects(radio.getStreamUrl('TBS'), /network down/)
+        await assert.rejects(radio.getStreamUrl('MRO'), /network down/)
       },
     )
   })
@@ -236,8 +236,8 @@ describe('isPlayableStation: DT-8 追加行と実カタログ', () => {
     assert.equal(autoplay.isPlayableStation(station({ service: 'radiko' })), false)
   })
 
-  test('F-A2: 実カタログの radiko 6局と nhk-world はすべて再生できる', () => {
-    for (const id of ['TBS', 'QRR', 'LFR', 'INT', 'FMT', 'FMJ', 'nhk-world']) {
+  test('F-A2: 実カタログの radiko 2局と nhk-world はすべて再生できる', () => {
+    for (const id of ['MRO', 'HELLOFIVE', 'nhk-world']) {
       const s = radio.getStationById(id)
       assert.ok(s, `カタログに ${id} が無い`)
       assert.equal(autoplay.isPlayableStation(s), true, id)
@@ -252,9 +252,9 @@ describe('isPlayableStation: DT-8 追加行と実カタログ', () => {
 })
 
 describe('data-backup 往復: radiko 局のお気に入り', () => {
-  test('F-D1: radiko 局（TBSラジオ）のお気に入りは書き出し→取り込みの往復で元の形のまま残る', () => {
-    const station = radio.getStationById('TBS')
-    assert.ok(station, 'カタログに TBS が無い')
+  test('F-D1: radiko 局（MROラジオ）のお気に入りは書き出し→取り込みの往復で元の形のまま残る', () => {
+    const station = radio.getStationById('MRO')
+    assert.ok(station, 'カタログに MRO が無い')
     const favorite = {
       id: 'radio_1',
       type: 'radio',
@@ -274,14 +274,34 @@ describe('data-backup 往復: radiko 局のお気に入り', () => {
       type: 'radio',
       title: station.name,
       description: station.description,
-      data: { id: 'TBS', name: station.name, description: station.description, service: 'radiko', requiresBackend: true },
+      data: { id: 'MRO', name: station.name, description: station.description, service: 'radiko', requiresBackend: true },
       addedAt: '2026-01-01T00:00:00.000Z',
     }])
     // 取り込んだ data の id からカタログの局を引き直せる
-    assert.equal(radio.getStationById(parsed.data.favorites[0].data.id)?.id, 'TBS')
+    assert.equal(radio.getStationById(parsed.data.favorites[0].data.id)?.id, 'MRO')
     // 取り込みまで通す
     storage.removeItem('esuna')
     assert.equal(backup.applyBackup(parsed.data), true)
     assert.deepEqual(JSON.parse(storage.getItem('esuna')).favorites, parsed.data.favorites)
+  })
+})
+
+describe('RADIKO_STATIONS: 石川エリア2局（#8）', () => {
+  test('F-1: RADIKO_STATIONS は MRO・HELLOFIVE の2件で、id/name/順序が正しい', () => {
+    assert.equal(radio.RADIKO_STATIONS.length, 2)
+    assert.deepEqual(
+      radio.RADIKO_STATIONS.map((s) => ({ id: s.id, name: s.name, service: s.service, requiresBackend: s.requiresBackend })),
+      [
+        { id: 'MRO', name: 'MROラジオ', service: 'radiko', requiresBackend: true },
+        { id: 'HELLOFIVE', name: 'エフエム石川', service: 'radiko', requiresBackend: true },
+      ],
+    )
+  })
+
+  test('F-2: 旧東京6局の id はカタログに残っていない', () => {
+    for (const id of ['TBS', 'QRR', 'LFR', 'INT', 'FMT', 'FMJ']) {
+      assert.ok(!radio.RADIKO_STATIONS.some((s) => s.id === id), id)
+      assert.equal(radio.getStationById(id), undefined, id)
+    }
   })
 })

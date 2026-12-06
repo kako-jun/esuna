@@ -476,8 +476,9 @@ async function getNhkStreamUrl(stationId: string): Promise<string> {
  *   2. partialkey = base64(公式 playerCommon.js 内のフルキーの ASCII
  *      バイト列を [keyoffset, keyoffset+keylength) でスライスしたもの)
  *   3. auth2: GET https://radiko.jp/v2/api/auth2
- *      ボディ先頭フィールドがエリア ID（例 `JP13,東京都`、エリア外は `OUT`）。
- * 対象6局はすべて東京（JP13）エリアの局で、無料の同時配信はエリア一致が前提。
+ *      ボディ先頭フィールドがエリア ID、 第2フィールドがエリア名
+ *      （例 `JP17,石川県`、エリア外は `OUT`）。
+ * 対象2局はすべて石川（JP17）エリアの局で、無料の同時配信はエリア一致が前提。
  * トークンの有効期限が不明なため、認証は再生開始のたびに実行し跨ぎキャッシュしない。
  *
  * プレイリスト: 局別配信 XML の同時配信行（areafree="0" timefree="0"）の
@@ -490,17 +491,15 @@ const RADIKO_PLAYER_COMMON_URL = "https://radiko.jp/apps/js/playerCommon.js";
 const RADIKO_STREAM_XML_BASE_URL =
   "https://radiko.jp/v3/station/stream/pc_html5";
 
-/** radiko の対象エリア（対象6局はすべて東京の局） */
-const RADIKO_TARGET_AREA_ID = "JP13";
+/** radiko の対象エリア（対象2局はすべて石川の局）。エリア ID とエリア名は対で持つ */
+export const RADIKO_TARGET_AREA = { id: "JP17", name: "石川県" } as const;
+
+const RADIKO_TARGET_AREA_ID = RADIKO_TARGET_AREA.id;
 
 /** 対応する radiko 局（stationId は利用者入力のため、この集合以外は未知局として弾く） */
 export const RADIKO_STATION_IDS: Record<string, string> = {
-  TBS: "TBSラジオ",
-  QRR: "文化放送",
-  LFR: "ニッポン放送",
-  INT: "interfm",
-  FMT: "TOKYO FM",
-  FMJ: "J-WAVE",
+  MRO: "MROラジオ",
+  HELLOFIVE: "エフエム石川",
 };
 
 /**
@@ -519,7 +518,9 @@ export class RadikoAreaError extends Error {
 }
 
 const RADIKO_AREA_ERROR_MESSAGE =
-  "今の接続は radiko の東京エリアの対象外と判定されました。TBSラジオや文化放送などの東京の局を聴くには、東京エリアからの接続が必要です。";
+  `今の接続は radiko の${RADIKO_TARGET_AREA.name}エリアの対象外と判定されました。` +
+  `${Object.values(RADIKO_STATION_IDS).join("や")}などの${RADIKO_TARGET_AREA.name}の局を聴くには、` +
+  `${RADIKO_TARGET_AREA.name}エリアからの接続が必要です。`;
 
 /**
  * playerCommon.js のテキストから40桁 hex のフルキーを抽出する。
@@ -787,6 +788,12 @@ function randomHex32(): string {
 export interface RadikoAuthResult {
   authToken: string;
   areaId: string;
+  /**
+   * auth2 応答の第2フィールド（エリア名、例: 石川県）。無ければ空文字。
+   * 現行の本番経路では未使用だが、auth2 応答の検証要素であり、エリア名を
+   * 使う文面への将来利用と中継側（radiko.mjs）とのパリティのため保持する
+   */
+  areaName: string;
 }
 
 /**
@@ -856,18 +863,20 @@ export async function authenticateRadiko(
       "radiko の認証に失敗しました。しばらく待ってからもう一度試してください。"
     );
   }
-  const areaId = (await auth2Response.text()).split(",")[0]?.trim() ?? "";
+  const auth2Fields = (await auth2Response.text()).split(",");
+  const areaId = auth2Fields[0]?.trim() ?? "";
+  const areaName = auth2Fields[1]?.trim() ?? "";
   if (!areaId) {
     throw new Error(
       "radiko のエリア判定に失敗しました。しばらく待ってからもう一度試してください。"
     );
   }
-  return { authToken, areaId };
+  return { authToken, areaId, areaName };
 }
 
 /**
  * radiko の同時配信ストリームを取得する。
- * エリアが東京（JP13）でなければ RadikoAreaError を throw する。
+ * エリアが石川（JP17）でなければ RadikoAreaError を throw する。
  */
 async function getRadikoStreamUrl(stationId: string): Promise<RadioStreamData> {
   // stationId はルートパラメータ経由の利用者入力。NHK と同じく
@@ -899,11 +908,141 @@ async function getRadikoStreamUrl(stationId: string): Promise<RadioStreamData> {
 }
 
 /**
+ * radiko 中継サーバー（自宅 Raspberry Pi）の設定。
+ * Worker の egress は radiko にエリア外と判定されるため、設定がある場合は
+ * 認証・エリア判定・プレイリスト解決を日本の家庭内ネットワークにある
+ * 中継（tools/radiko-relay）経由で行う。
+ */
+export interface RadikoRelayConfig {
+  url?: string;
+  secret?: string;
+}
+
+export interface GetStreamUrlDeps {
+  radikoRelay?: RadikoRelayConfig;
+  fetchFn?: typeof fetch;
+}
+
+const RADIKO_RELAY_UNAVAILABLE_MESSAGE =
+  "radiko の中継サーバーに接続できませんでした。しばらく待ってからもう一度試してください。";
+
+const RADIKO_RELAY_CONFIG_INCOMPLETE_MESSAGE =
+  "radiko の中継サーバーの設定が不完全です。設定を確認してください。";
+
+/**
+ * radiko を中継サーバー経由で解決する。
+ * 中継の失敗時はエリア外になる直接経路へ黙ってフォールバックせず、
+ * 読み上げ可能なエラー文で throw する。エリア外だけは中継からの
+ * 理由文で RadikoAreaError を throw し、現行ルートの 403 経路を使う。
+ */
+async function getRadikoStreamUrlViaRelay(
+  stationId: string,
+  relay: { url: string; secret: string },
+  fetchFn: typeof fetch
+): Promise<RadioStreamData> {
+  const baseUrl = relay.url.replace(/\/+$/, "");
+  let response: Response;
+  try {
+    response = await fetchFn(
+      `${baseUrl}/stream-url/${encodeURIComponent(stationId)}`,
+      {
+        // 中継側はコールドキャッシュ時に playerCommon 取得→auth1→auth2→
+        // 配信 XML 取得を各10秒上限で逐次処理するため、最悪で約40秒かかる。
+        // それより短いと正常な解決を Worker 側が先に打ち切ってしまうため、
+        // 余裕を見て45秒にする。
+        signal: AbortSignal.timeout(45_000),
+        headers: {
+          Authorization: `Bearer ${relay.secret}`,
+        },
+      }
+    );
+  } catch {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  if (response.status === 403) {
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    if (
+      typeof body === "object" &&
+      body !== null &&
+      (body as Record<string, unknown>).code === "RADIKO_AREA_ERROR"
+    ) {
+      const reason = (body as Record<string, unknown>).error;
+      // 空白のみの理由文は欠落と同じ扱いにし、既定のエリア外文面に倒す
+      // （中継トークンの空白判定と揃える。採用する文面自体は元の文字列）
+      throw new RadikoAreaError(
+        typeof reason === "string" && reason.trim() !== ""
+          ? reason
+          : RADIKO_AREA_ERROR_MESSAGE
+      );
+    }
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  if (!response.ok) {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+  if (typeof body !== "object" || body === null) {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+  const record = body as Record<string, unknown>;
+  // 中継の応答も直接解決と同じ検証を通したものだけを採用する
+  const streamUrl =
+    typeof record.streamUrl === "string"
+      ? normalizeStreamUrlWithHostSuffix(
+          record.streamUrl,
+          ".smartstream.ne.jp"
+        )
+      : null;
+  const headers =
+    typeof record.headers === "object" && record.headers !== null
+      ? (record.headers as Record<string, unknown>)
+      : null;
+  const authToken = headers?.["X-Radiko-AuthToken"];
+  // 中継は要求した局ごとに URL を組み立てる前提なので、streamUrl の
+  // クエリ station_id が要求した局と一致しない応答は不正として扱う
+  // （station_id が無い場合も一致しないものとして扱う）
+  const streamStationId = streamUrl
+    ? new URL(streamUrl).searchParams.get("station_id")
+    : null;
+  // 空白のみのトークンは欠落と同じ扱いにする。ただし採用するトークン
+  // 自体は元の文字列をそのまま使う（trim は空判定だけに使う）
+  if (
+    !streamUrl ||
+    streamStationId !== stationId ||
+    typeof authToken !== "string" ||
+    authToken.trim() === ""
+  ) {
+    throw new Error(RADIKO_RELAY_UNAVAILABLE_MESSAGE);
+  }
+
+  return {
+    streamUrl,
+    format: "hls",
+    expiresAt: null,
+    headers: { "X-Radiko-AuthToken": authToken },
+  };
+}
+
+/**
  * ラジオのストリーミングURLを取得
  */
 export async function getStreamUrl(
   service: string,
-  stationId: string
+  stationId: string,
+  deps: GetStreamUrlDeps = {}
 ): Promise<RadioStreamData> {
   if (service === "nhk") {
     const streamUrl = await getNhkStreamUrl(stationId);
@@ -915,6 +1054,23 @@ export async function getStreamUrl(
   }
 
   if (service === "radiko") {
+    // 未知局チェックは中継経由でも Worker 側で先に行う
+    if (!Object.hasOwn(RADIKO_STATION_IDS, stationId)) {
+      throw new Error(`Unknown radiko station: ${stationId}`);
+    }
+    const relayUrl = deps.radikoRelay?.url?.trim() ?? "";
+    const relaySecret = deps.radikoRelay?.secret?.trim() ?? "";
+    if (relayUrl !== "" && relaySecret !== "") {
+      return getRadikoStreamUrlViaRelay(
+        stationId,
+        { url: relayUrl, secret: relaySecret },
+        deps.fetchFn ?? fetch
+      );
+    }
+    if (relayUrl !== "" || relaySecret !== "") {
+      // 片方だけの設定は不完全として、黙って直接経路にしない
+      throw new Error(RADIKO_RELAY_CONFIG_INCOMPLETE_MESSAGE);
+    }
     return getRadikoStreamUrl(stationId);
   }
 

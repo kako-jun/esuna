@@ -254,7 +254,12 @@ app.get("/api/radio/stream-url/:service/:stationId", async (c) => {
   const stationId = c.req.param("stationId");
 
   try {
-    const streamData = await getStreamUrl(service, stationId);
+    const streamData = await getStreamUrl(service, stationId, {
+      radikoRelay: {
+        url: c.env.RADIKO_RELAY_URL,
+        secret: c.env.RADIKO_RELAY_SECRET,
+      },
+    });
     return c.json(streamData);
   } catch (e) {
     // radiko のエリア外は、理由の文をそのまま 403 で返す（フロントが読み上げる）
