@@ -108,7 +108,22 @@ sudo rc-service radiko-relay status
 
 ## systemd での常駐化（代替）
 
-systemd 環境では同梱の `radiko-relay.service` を使えます。ユニット内の `User` とパス（`/home/pi/esuna-radiko-relay`）は設置環境に合わせて書き換えてください。環境ファイル（`radiko-relay.env`）には `RADIKO_RELAY_SECRET` 等を書きます。
+systemd 環境では同梱の `radiko-relay.service` を使えます。ユニット内の `User` とパス（`/home/pi/esuna-radiko-relay`）は設置環境に合わせて書き換えてください。
+
+ユニットは `EnvironmentFile=/home/pi/esuna-radiko-relay/radiko-relay.env` を必須指定（行頭に `-` の無い指定）しているため、このファイルが無いと起動に失敗します。`enable --now` の前に、設置場所に環境ファイルを作成してください。シークレットを含むので権限は `600` にします。
+
+```bash
+cd /home/pi/esuna-radiko-relay
+cat > radiko-relay.env <<'EOF'
+RADIKO_RELAY_SECRET=<手順3で生成したシークレット>
+RADIKO_RELAY_HOST=127.0.0.1
+RADIKO_RELAY_PORT=8791
+RADIKO_RELAY_BASE_PATH=/radiko-relay
+EOF
+chmod 600 radiko-relay.env
+```
+
+そのうえでユニットを登録して起動します。
 
 ```bash
 sudo cp radiko-relay.service /etc/systemd/system/
