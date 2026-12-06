@@ -3,6 +3,8 @@ import { beforeEach, describe, test } from 'node:test';
 
 const {
   RADIKO_FALLBACK_AUTH_KEY,
+  RADIKO_STATION_IDS,
+  RADIKO_TARGET_AREA,
   RadikoAreaError,
   authenticateRadiko,
   getStreamUrl,
@@ -28,7 +30,7 @@ const PLAYER_COMMON_URL = 'https://radiko.jp/apps/js/playerCommon.js';
 const AUTH_TOKEN = 'test-auth-token-0123456789';
 const AUTH_ERROR = /radiko の認証に失敗しました/;
 const AREA_ERROR_MESSAGE =
-  '今の接続は radiko の東京エリアの対象外と判定されました。TBSラジオや文化放送などの東京の局を聴くには、東京エリアからの接続が必要です。';
+  '今の接続は radiko の石川県エリアの対象外と判定されました。MROラジオやエフエム石川などの石川県の局を聴くには、石川県エリアからの接続が必要です。';
 
 /** playerCommon.js のスタブ本文（フォールバックキーと同じ値を含む） */
 const PLAYER_COMMON_JS = `var dummy = "${RADIKO_FALLBACK_AUTH_KEY}";`;
@@ -54,7 +56,7 @@ const radikoFetch = (overrides = {}) => {
   const handlers = {
     [PLAYER_COMMON_URL]: async () => new Response(PLAYER_COMMON_JS, { status: 200 }),
     [AUTH1_URL]: async () => auth1Response(),
-    [AUTH2_URL]: async () => new Response('JP13,東京都', { status: 200 }),
+    [AUTH2_URL]: async () => new Response('JP17,石川県', { status: 200 }),
     ...overrides,
   };
   const fetchFn = (url, init) => {
@@ -95,7 +97,7 @@ describe('authenticateRadiko: partialkey の既知ベクトル', () => {
     const { fetchFn, calls } = radikoFetch();
     const result = await authenticateRadiko({ fetchFn });
     assert.equal(result.authToken, AUTH_TOKEN);
-    assert.equal(result.areaId, 'JP13');
+    assert.equal(result.areaId, 'JP17');
     const auth2 = callsTo(calls, AUTH2_URL);
     assert.equal(auth2.length, 1);
     assert.equal(auth2[0].init.headers['X-Radiko-Partialkey'], 'YjM1MmUxZWYyZmQ2NmMzMg==');
@@ -131,7 +133,7 @@ describe('authenticateRadiko: partialkey の既知ベクトル', () => {
         auth1Response({ 'x-radiko-keyoffset': '0', 'x-radiko-keylength': '1' }),
     });
     const result = await authenticateRadiko({ fetchFn });
-    assert.equal(result.areaId, 'JP13');
+    assert.equal(result.areaId, 'JP17');
     const auth2 = callsTo(calls, AUTH2_URL);
     assert.equal(auth2[0].init.headers['X-Radiko-Partialkey'], 'Yg==');
   });
@@ -144,7 +146,7 @@ describe('authenticateRadiko: partialkey の既知ベクトル', () => {
         auth1Response({ 'x-radiko-keyoffset': '1', 'x-radiko-keylength': '40' }),
     });
     const result = await authenticateRadiko({ fetchFn });
-    assert.equal(result.areaId, 'JP13');
+    assert.equal(result.areaId, 'JP17');
     const auth2 = callsTo(calls, AUTH2_URL);
     assert.equal(auth2.length, 1, 'auth2 が実行されていない');
     const expected = Buffer.from(RADIKO_FALLBACK_AUTH_KEY, 'ascii')
@@ -260,12 +262,31 @@ describe('authenticateRadiko: auth2 とエリア判定（DT-1）', () => {
     });
   });
 
-  test('R-A15: auth2 ボディ "JP13,東京都" は日本語混在でも先頭フィールドで判定される', async () => {
+  test('R-A15: auth2 ボディ "JP17,石川県" は日本語混在でも先頭フィールドで判定される', async () => {
     const { fetchFn } = radikoFetch({
-      [AUTH2_URL]: async () => new Response('JP13,東京都', { status: 200 }),
+      [AUTH2_URL]: async () => new Response('JP17,石川県', { status: 200 }),
     });
     const result = await authenticateRadiko({ fetchFn });
-    assert.equal(result.areaId, 'JP13');
+    assert.equal(result.areaId, 'JP17');
+    assert.equal(result.areaName, '石川県');
+  });
+
+  test('R-A15b: auth2 ボディに第2フィールドが無ければ areaName は空文字になる', async () => {
+    const { fetchFn } = radikoFetch({
+      [AUTH2_URL]: async () => new Response('JP17', { status: 200 }),
+    });
+    const result = await authenticateRadiko({ fetchFn });
+    assert.equal(result.areaId, 'JP17');
+    assert.equal(result.areaName, '');
+  });
+
+  test('R-A15c: auth2 ボディの第3フィールド以降は areaId/areaName に影響しない', async () => {
+    const { fetchFn } = radikoFetch({
+      [AUTH2_URL]: async () => new Response('JP17,石川県,extra,fields', { status: 200 }),
+    });
+    const result = await authenticateRadiko({ fetchFn });
+    assert.equal(result.areaId, 'JP17');
+    assert.equal(result.areaName, '石川県');
   });
 });
 
@@ -273,7 +294,7 @@ describe('getStreamUrl(radiko): 全段モック成功', () => {
   test('R-A1/R-A2/R-A3: プレイリスト URL のクエリ4点と headers のトークンが正しい', async () => {
     const { fetchFn, calls } = radikoFetch();
     await withStubbedFetch(fetchFn, async () => {
-      const result = await getStreamUrl('radiko', 'TBS');
+      const result = await getStreamUrl('radiko', 'MRO');
       assert.equal(result.format, 'hls');
       assert.equal(result.expiresAt, null);
       // R-A2: headers のトークンは auth1 が発行した分と一致する
@@ -281,7 +302,7 @@ describe('getStreamUrl(radiko): 全段モック成功', () => {
 
       const url = new URL(result.streamUrl);
       assert.equal(url.origin + url.pathname, 'https://radiko.smartstream.ne.jp/test/playlist.m3u8');
-      assert.equal(url.searchParams.get('station_id'), 'TBS');
+      assert.equal(url.searchParams.get('station_id'), 'MRO');
       assert.equal(url.searchParams.get('l'), '15');
       assert.equal(url.searchParams.get('type'), 'b');
       // R-A3: lsid は32桁の [0-9a-f]
@@ -294,8 +315,8 @@ describe('getStreamUrl(radiko): 全段モック成功', () => {
   test('R-A17: 2回呼ぶと認証が毎回2段とも走り、lsid は毎回違う', async () => {
     const { fetchFn, calls } = radikoFetch();
     await withStubbedFetch(fetchFn, async () => {
-      const first = await getStreamUrl('radiko', 'TBS');
-      const second = await getStreamUrl('radiko', 'TBS');
+      const first = await getStreamUrl('radiko', 'MRO');
+      const second = await getStreamUrl('radiko', 'MRO');
       // トークンは跨ぎキャッシュしない: auth1/auth2 は2回ずつ
       assert.equal(callsTo(calls, AUTH1_URL).length, 2);
       assert.equal(callsTo(calls, AUTH2_URL).length, 2);
@@ -312,7 +333,7 @@ describe('getStreamUrl(radiko): エリア外（DT-1）', () => {
       [AUTH2_URL]: async () => new Response('OUT', { status: 200 }),
     });
     await withStubbedFetch(fetchFn, async () => {
-      await assert.rejects(getStreamUrl('radiko', 'TBS'), (err) => {
+      await assert.rejects(getStreamUrl('radiko', 'MRO'), (err) => {
         assert.ok(err instanceof RadikoAreaError, 'RadikoAreaError でない');
         assert.equal(err.message, AREA_ERROR_MESSAGE);
         return true;
@@ -320,12 +341,12 @@ describe('getStreamUrl(radiko): エリア外（DT-1）', () => {
     });
   });
 
-  test('R-E2: auth2 が JP27（東京以外）を返したら RadikoAreaError で reject する', async () => {
+  test('R-E2: auth2 が JP27（石川以外）を返したら RadikoAreaError で reject する', async () => {
     const { fetchFn } = radikoFetch({
       [AUTH2_URL]: async () => new Response('JP27,大阪府', { status: 200 }),
     });
     await withStubbedFetch(fetchFn, async () => {
-      await assert.rejects(getStreamUrl('radiko', 'QRR'), (err) => {
+      await assert.rejects(getStreamUrl('radiko', 'HELLOFIVE'), (err) => {
         assert.ok(err instanceof RadikoAreaError, 'RadikoAreaError でない');
         assert.equal(err.message, AREA_ERROR_MESSAGE);
         return true;
@@ -357,8 +378,8 @@ describe('getStreamUrl(radiko): 未知局', () => {
     });
   });
 
-  test('R-U3: 対応6局すべてが認証段まで進み、プレイリスト URL が返る', async () => {
-    for (const station of ['TBS', 'QRR', 'LFR', 'INT', 'FMT', 'FMJ']) {
+  test('R-U3: 対応2局すべてが認証段まで進み、プレイリスト URL が返る', async () => {
+    for (const station of ['MRO', 'HELLOFIVE']) {
       resetRadikoAuthKeyStateForTest();
       resetRadikoStreamStateForTest();
       const { fetchFn, calls } = radikoFetch();
@@ -373,5 +394,29 @@ describe('getStreamUrl(radiko): 未知局', () => {
         assert.equal(callsTo(calls, AUTH2_URL).length, 1, station);
       });
     }
+  });
+});
+
+describe('getStreamUrl(radiko): 旧東京局と対象エリア定数（#8）', () => {
+  test('E-8: 旧東京6局は未知局として fetch 0回で reject される', async () => {
+    const { fetchFn, calls } = radikoFetch();
+    await withStubbedFetch(fetchFn, async () => {
+      for (const station of ['TBS', 'QRR', 'LFR', 'INT', 'FMT', 'FMJ']) {
+        await assert.rejects(
+          getStreamUrl('radiko', station),
+          new RegExp(`Unknown radiko station: ${station}`),
+          station
+        );
+      }
+      assert.equal(calls.length, 0);
+    });
+  });
+
+  test('E-9: RADIKO_TARGET_AREA は JP17/石川県 の対で、対応局は MRO と HELLOFIVE の2局のみ', () => {
+    assert.deepEqual(RADIKO_TARGET_AREA, { id: 'JP17', name: '石川県' });
+    assert.deepEqual(RADIKO_STATION_IDS, {
+      MRO: 'MROラジオ',
+      HELLOFIVE: 'エフエム石川',
+    });
   });
 });

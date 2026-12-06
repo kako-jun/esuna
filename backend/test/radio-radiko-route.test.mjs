@@ -29,7 +29,12 @@ const route = indexSource.slice(routeStart, routeEnd);
 
 describe('ルート /api/radio/stream-url: ステータスマッピング（ソース突合）', () => {
   test('R-E6: 成功時は getStreamUrl の結果（headers 含む）をそのまま 200 で返す', () => {
-    assert.match(route, /const streamData = await getStreamUrl\(service, stationId\);/);
+    // #8: 中継設定は env の RADIKO_RELAY_URL / RADIKO_RELAY_SECRET が
+    // それぞれ url / secret に対応する形で getStreamUrl に渡される
+    assert.match(
+      route,
+      /const streamData = await getStreamUrl\(service, stationId, \{\s*radikoRelay: \{\s*url: c\.env\.RADIKO_RELAY_URL,\s*secret: c\.env\.RADIKO_RELAY_SECRET,?\s*\},\s*\}\);/
+    );
     // streamData を丸ごと c.json に渡すため、headers も欠けずに返る
     assert.match(route, /return c\.json\(streamData\);/);
   });
