@@ -29,7 +29,7 @@ import {
   progressNotice,
   saveProgress,
 } from '../lib/progress'
-import { isSessionClosed, markSessionClosed } from '../lib/list-position'
+import { clearSessionClosed, isSessionClosed, markSessionClosed } from '../lib/list-position'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -205,8 +205,13 @@ export default function NovelReader(props: NovelReaderProps) {
     props.speech.speak('再読み込みします')
     setLoading(true)
     setError(null)
-    // 再読み込みでも今の区切りを保つ
-    if (store.state.novelContent) store.setResumeSectionIndex(store.state.currentSectionIndex)
+    // 再読み込みでも今の区切りを保つ。再取得は入場ではなく訪問中の操作で、利用者は
+    // いまこの作品を能動的に読み直しているので、「閉じた」印が残っていても外してから
+    // 再開指定を立てる（戻る経路では再び印が付くので、入場時の意味論は壊れない）
+    if (store.state.novelContent) {
+      clearSessionClosed(`novel:${selectedNovel.id}`)
+      store.setResumeSectionIndex(store.state.currentSectionIndex)
+    }
     store.setNovelContent(null)
     try {
       // later を通さない: 読み上げではなく取得前の待ちで、離れたあとは直後の stillSelected が結果を捨てる
