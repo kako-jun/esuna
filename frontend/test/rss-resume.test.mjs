@@ -328,3 +328,22 @@ describe('取り込み時の RSS feed 検査 (#142 レビュー S-5 / N-1 / N-2)
     assert.equal('feed' in parsed.data.progress[0].data, false)
   })
 })
+
+describe('RSS 記事画面の開始位置: セッション位置 (一覧の位置メモリ) からの復元', () => {
+  const c = prog.computeRSSStartIndex
+  test('R-01: 再開指定なし+セッション位置 2 (4 件) はその番号から始める', () => {
+    // RSSArticleReader は再開指定が無いとき {index: セッション位置, link: null} を渡す
+    assert.deepEqual(c(items, { index: 2, link: null }, 0), { startIndex: 2, resumed: 2 })
+  })
+  test('R-03: セッション位置 99 (4 件) は末尾へ丸め、resumed も末尾になる (案内は「N番目から」側)', () => {
+    assert.deepEqual(c(items, { index: 99, link: null }, 0), { startIndex: 3, resumed: 3 })
+  })
+  test('R-04: locator が {index: null, link: null} のときは従来どおり現在位置の保持/末尾丸めで resumed は null', () => {
+    assert.deepEqual(c(items, { index: null, link: null }, 2), { startIndex: 2, resumed: null })
+    assert.deepEqual(c(items, { index: null, link: null }, 99), { startIndex: 3, resumed: null })
+  })
+  test('R-05: セッション復元はリンクでなく番号で戻る (link: null なら現在位置より番号が勝つ)', () => {
+    // セッション位置はリンクを持たないので、記事の並びが変わっても保存した番号の位置へ戻る
+    assert.deepEqual(c(items, { index: 1, link: null }, 3), { startIndex: 1, resumed: 1 })
+  })
+})
