@@ -135,6 +135,15 @@ describe('一覧の位置復元: onMount / ロード関数で復元し、復元�
     const setAt = voiceMemo.indexOf('if (restored !== null) setCurrentIndex(restored)', recallAt)
     assert.ok(setAt > recallAt, '復元値が null のとき位置を移さない分岐が無い')
   })
+  test('S-1: VoiceMemoRecorder の loadMemos は getAllMemos の失敗を握り、失敗時も restoreDone を立てる', () => {
+    const loadAt = voiceMemo.indexOf('const loadMemos = async () => {')
+    const awaitAt = voiceMemo.indexOf('await getAllMemos()', loadAt)
+    const catchAt = voiceMemo.indexOf('} catch (err) {', loadAt)
+    assert.ok(loadAt >= 0 && awaitAt > loadAt && catchAt > awaitAt, 'getAllMemos が try/catch で囲まれていない')
+    // 失敗パスで restoreDone が立たないと、そのマウント中ずっと保存が無効になる
+    const catchBlock = voiceMemo.slice(catchAt, voiceMemo.indexOf('setMemos(allMemos)', catchAt))
+    assert.ok(catchBlock.includes('restoreDone = true'), '失敗パスで restoreDone を立てていない')
+  })
   test('W-08: VoiceMemoRecorder の保存 effect は restoreDone フラグでゲートされている', () => {
     assert.ok(voiceMemo.includes('let restoreDone = false'), 'restoreDone フラグが無い')
     assert.ok(
@@ -165,9 +174,14 @@ describe('一覧の位置復元: SNSPostReader (W-09 / S-02 / S-03)', () => {
     assert.ok(loadAt >= 0 && recallAt > loadAt, 'loadPosts 内で recall していない')
     assert.ok(setAt > recallAt, 'recall が setSNSPosts より後にある (setter の 0 リセットで保存位置が潰れる)')
     assert.ok(sns.includes('let restoreDone = false'), 'restoreDone フラグが無い')
+    // 保存は restoreDone でゲートされている (M-1 で空ガードが条件に加わった形)
     assert.ok(
-      sns.includes('if (restoreDone) saveListPosition(`sns:${props.platform}`, index)'),
+      sns.includes('if (restoreDone && store.state.snsPosts.length > 0)'),
       '保存が restoreDone でゲートされていない',
+    )
+    assert.ok(
+      sns.includes('saveListPosition(`sns:${props.platform}`, index)'),
+      'sns:${props.platform} への保存が無い',
     )
     const doneAt = sns.indexOf('restoreDone = true', recallAt)
     assert.ok(doneAt > recallAt, 'restoreDone が recall の後に立っていない')
@@ -179,6 +193,18 @@ describe('一覧の位置復元: SNSPostReader (W-09 / S-02 / S-03)', () => {
     const catchBlock = sns.slice(catchAt, finallyAt)
     assert.ok(!catchBlock.includes('recallListPosition'), '失敗時に recall している')
     assert.ok(!catchBlock.includes('setCurrentSNSPostIndex'), '失敗時に現在位置を移している')
+  })
+  test('M-1: 保存 effect は投稿が空の間は保存しない (0 件取得で保存済み位置を 0 で上書きしない)', () => {
+    // RSS の保存 effect と同種の空ガード。取得成功でも 0 件だと restored が null で
+    // 復元セットされず、setSNSPosts が位置を 0 に戻すだけなので、ガードが無いと
+    // restoreDone=true 済みの保存 effect が sns:<platform> に 0 を保存してしまう
+    assert.ok(
+      sns.includes('store.state.snsPosts.length > 0'),
+      '保存 effect に投稿が空の間のガードが無い',
+    )
+    const guardAt = sns.indexOf('if (restoreDone && store.state.snsPosts.length > 0)')
+    const saveAt = sns.indexOf('saveListPosition(`sns:${props.platform}`, index)', guardAt)
+    assert.ok(guardAt >= 0 && saveAt > guardAt, '保存が空ガード付きの条件でゲートされていない')
   })
   test('S-03: 保存 effect は store.state.currentSNSPostIndex を追跡している (再取得でも位置を保持する根拠)', () => {
     assert.ok(
