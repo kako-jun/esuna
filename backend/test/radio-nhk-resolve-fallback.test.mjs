@@ -266,3 +266,68 @@ describe('resolveNhkStreamUrls: 返り値はコピー（定数・キャッシュ
     assert.deepEqual(second, DYNAMIC_URLS, 'キャッシュが返却値の書き換えで汚染された');
   });
 });
+
+/** 旧ホストを含む config（r2 だけ simul.drdi.st.nhk、r1/fm は simul2） */
+const LEGACY_HOST_URLS = {
+  'nhk-r1': 'https://simul2.drdi.st.nhk/live/103/joined/master.m3u8',
+  'nhk-r2': 'https://simul.drdi.st.nhk/live/104/joined/master.m3u8',
+  'nhk-fm': 'https://simul2.drdi.st.nhk/live/105/joined/master.m3u8',
+};
+
+/** LEGACY_HOST_URLS の r2 が simul2 へ移行された解決結果 */
+const MIGRATED_URLS = {
+  ...LEGACY_HOST_URLS,
+  'nhk-r2': 'https://simul2.drdi.st.nhk/live/104/joined/master.m3u8',
+};
+
+const LEGACY_FIXTURE_XML =
+  `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n` +
+  `<data><area>tokyo</area>` +
+  `<r1hls>${cdata(LEGACY_HOST_URLS['nhk-r1'])}</r1hls>` +
+  `<r2hls>${cdata(LEGACY_HOST_URLS['nhk-r2'])}</r2hls>` +
+  `<fmhls>${cdata(LEGACY_HOST_URLS['nhk-fm'])}</fmhls></data>\n</config>`;
+
+describe('resolveNhkStreamUrls: 旧ホストの移行（動的パス・stale パス）', () => {
+  test('C12: 旧ホスト config を取得すると r2 は simul2 で返り、TTL 内の再呼び出しはキャッシュの移行済み URL を返す', async () => {
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    const { fetchFn, calls } = recordingFetch(
+      async () => new Response(LEGACY_FIXTURE_XML, { status: 200 })
+    );
+
+    const first = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(first, MIGRATED_URLS);
+    assert.equal(calls.length, 1);
+
+    // TTL 内の2回目は再取得せず、キャッシュから移行済み URL が返る。
+    // 移行が「成功」として扱われ通常のキャッシュが作られたことの確認でもある
+    // （失敗扱いならフォールバックが返るか、再試行抑制の対象になっていた）。
+    t += 60_000;
+    const second = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(second, MIGRATED_URLS);
+    assert.equal(calls.length, 1, 'TTL 内なのに再取得された（移行が成功扱いされていない疑い）');
+  });
+
+  test('C13: TTL 切れ後に取得が失敗しても、stale キャッシュの r2 は移行済みのまま（旧ホストは復活しない）', async () => {
+    let t = 1_700_000_000_000;
+    const now = () => t;
+    let behavior = 'success';
+    const { fetchFn, calls } = recordingFetch(async () => {
+      if (behavior === 'reject') throw new Error('network down');
+      return new Response(LEGACY_FIXTURE_XML, { status: 200 });
+    });
+
+    // 移行済み config でキャッシュを作る
+    const first = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.deepEqual(first, MIGRATED_URLS);
+    assert.equal(calls.length, 1);
+
+    // TTL を過ぎてから取得を失敗させる → stale が返るが r2 は simul2 のまま
+    behavior = 'reject';
+    t += 6 * 60 * 60 * 1000;
+    const stale = await resolveNhkStreamUrls({ fetchFn, now });
+    assert.equal(calls.length, 2, 'TTL 経過後に再取得が試みられていない');
+    assert.deepEqual(stale, MIGRATED_URLS);
+    assert.equal(new URL(stale['nhk-r2']).hostname, 'simul2.drdi.st.nhk');
+  });
+});
