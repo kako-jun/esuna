@@ -122,6 +122,26 @@ describe('起動条件: ベースパス', () => {
     assert.match(result.stderr, /RADIKO_RELAY_BASE_PATH/);
   });
 
+  test('B-7b: RADIKO_RELAY_BASE_PATH が空白を含む値なら終了コード 1 で起動を拒否する', () => {
+    const result = runRefused({
+      RADIKO_RELAY_SECRET: SECRET,
+      RADIKO_RELAY_BASE_PATH: '/radio relay',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /RADIKO_RELAY_BASE_PATH/);
+  });
+
+  test('B-7c: RADIKO_RELAY_BASE_PATH が ? または # を含む値なら終了コード 1 で起動を拒否する', () => {
+    for (const basePath of ['/radiko-relay?foo=bar', '/radiko-relay#frag']) {
+      const result = runRefused({
+        RADIKO_RELAY_SECRET: SECRET,
+        RADIKO_RELAY_BASE_PATH: basePath,
+      });
+      assert.equal(result.status, 1);
+      assert.match(result.stderr, /RADIKO_RELAY_BASE_PATH/);
+    }
+  });
+
   test('B-8: RADIKO_RELAY_BASE_PATH="/" は正常起動し、プレフィックス無しパスで応答する（N2）', async () => {
     const child = await startServer({
       RADIKO_RELAY_SECRET: SECRET,
