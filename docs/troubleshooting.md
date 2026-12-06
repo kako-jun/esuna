@@ -278,8 +278,8 @@
 - **対処法**: ストリーム URL はバックエンド（`backend/src/scrapers/radio.ts`）が NHK 公式 config XML から動的に取得しており、通常は URL の変更に自動で追随する。動的取得に失敗した場合は同ファイルのフォールバック定数（`NHK_FALLBACK_STREAM_URLS`）が使われるため、URL が変わった場合は公式 config の内容を確認し、必要に応じてフォールバック定数を最新の URL に更新する
 
 **2. radikoでエリア外と判定される**
-- **確認方法**: radiko局を選ぶと「今の接続は radiko の東京エリアの対象外と判定されました」という理由が読み上げられる、または API が `403` を返す
-- **対処法**: radiko の無料の同時配信は接続元のエリアが前提で、対象局（TBSラジオ・文化放送・ニッポン放送・interfm・TOKYO FM・J-WAVE）は東京エリアからの接続が必要。なお、バックエンド（Worker）の egress は 2026-12-06 の本番実地確認で radiko にエリア外（OUT）と判定されることが確定している。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）が用意されており、Pi のセットアップと Worker への環境変数（`RADIKO_RELAY_URL` / `RADIKO_RELAY_SECRET`）設定が済めば中継経由で東京エリアから解決される。未設定の間は本番の radiko はエリア外エラーになる
+- **確認方法**: radiko局を選ぶと「今の接続は radiko の石川県エリアの対象外と判定されました」という理由が読み上げられる、または API が `403` を返す
+- **対処法**: radiko の無料の同時配信は接続元のエリアが前提で、対象局（MROラジオ・エフエム石川）は石川エリアからの接続が必要。なお、バックエンド（Worker）の egress は 2026-12-06 の本番実地確認で radiko にエリア外（OUT）と判定されることが確定している。そのため、自宅の Raspberry Pi 3B 上で radiko 解決を行う中継（`tools/radiko-relay/`、手順は同梱 README 参照）が用意されており、Pi のセットアップ（既存トンネル `pi.llll-ll.com` の復活と nginx への `/radiko-relay/*` パス追加を含む）と Worker への環境変数（`RADIKO_RELAY_URL=https://pi.llll-ll.com/radiko-relay` / `RADIKO_RELAY_SECRET`、認証は Bearer）設定が済めば中継経由で石川エリアから解決される。未設定の間は本番の radiko はエリア外エラーになる
 
 **3. ブラウザがHLS再生に対応していない**
 - **確認方法**: Safariでは再生できるがChromeでできない
