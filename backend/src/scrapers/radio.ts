@@ -942,7 +942,11 @@ async function getRadikoStreamUrlViaRelay(
     response = await fetchFn(
       `${baseUrl}/stream-url/${encodeURIComponent(stationId)}`,
       {
-        signal: AbortSignal.timeout(30_000),
+        // 中継側はコールドキャッシュ時に playerCommon 取得→auth1→auth2→
+        // 配信 XML 取得を各10秒上限で逐次処理するため、最悪で約40秒かかる。
+        // それより短いと正常な解決を Worker 側が先に打ち切ってしまうため、
+        // 余裕を見て45秒にする。
+        signal: AbortSignal.timeout(45_000),
         headers: {
           Authorization: `Bearer ${relay.secret}`,
         },
