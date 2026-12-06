@@ -250,12 +250,13 @@ describe('一覧の位置復元: RSSArticleReader (W-10 / W-11)', () => {
 })
 
 describe('一覧の位置復元: 非対象画面は list-position を使わない (W-12)', () => {
+  // NovelReader.tsx / PodcastPlayer.tsx は #156 のフォローアップで「閉じた」印
+  // （markSessionClosed / isSessionClosed）のためだけに list-position を使う。
+  // 一覧の位置復元（saveListPosition / recallListPosition）は使わないので対象外から外した
   for (const name of [
     'HatenaEntryReader.tsx',
     'HatenaCommentReader.tsx',
     'FivechBoardList.tsx',
-    'NovelReader.tsx',
-    'PodcastPlayer.tsx',
     'AutoplayPlayer.tsx',
   ]) {
     test(`W-12: ${name} は list-position を import していない`, () => {
