@@ -124,21 +124,22 @@ export interface StreamUrlResult {
  * 取得できる（認可はメディアプレイリストのセッションパラメータが担う）ので、
  * ヘッダーはプレイリストに限る。
  *
- * プレイリストの判定: URL の pathname が .m3u8 で終わる、または URL に
+ * プレイリストの判定: URL の pathname が .m3u8 で終わる、または pathname に
  * /medialist を含む（radiko のメディアプレイリストは .m3u8 の接尾辞を持たない）。
+ * クエリやフラグメントは判定に含めない。URL として解釈できない文字列は、
+ * ? や # より前の部分に対して同じ判定をする。
  */
 export function createPlaylistOnlyXhrSetup(
   headers: Record<string, string>,
 ): (xhr: XMLHttpRequest, url: string) => void {
   return (xhr, url) => {
-    let isPlaylist = url.includes('/medialist');
-    if (!isPlaylist) {
-      try {
-        isPlaylist = new URL(url).pathname.endsWith('.m3u8');
-      } catch {
-        isPlaylist = url.includes('.m3u8');
-      }
+    let path: string;
+    try {
+      path = new URL(url).pathname;
+    } catch {
+      path = url.split(/[?#]/)[0];
     }
+    const isPlaylist = path.includes('/medialist') || path.endsWith('.m3u8');
     if (!isPlaylist) return;
     for (const [name, value] of Object.entries(headers)) {
       xhr.setRequestHeader(name, value);

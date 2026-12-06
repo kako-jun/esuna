@@ -259,13 +259,18 @@ describe('プレイヤーの配線（ソース突合）', () => {
     // 発火時のガードと案内（表示・読み上げ・ローディング解除）
     assert.ok(armSection.includes('if (!mounted || isPlaying() || error()) return'), '発火時ガードが無い')
     assert.ok(armSection.includes('setIsLoading(false)'), '発火時にローディングを解除していない')
+    // 表示文は共有定数 PLAYBACK_WATCHDOG_ERROR で一か所に定義し、発火時はそれを表示する
+    assert.match(
+      radioPlayer,
+      /const PLAYBACK_WATCHDOG_ERROR =\s*'音声の再生に失敗しました。再生が始まりませんでした。'/,
+    )
     assert.ok(
-      armSection.includes("'音声の再生に失敗しました。再生が始まりませんでした。'"),
+      armSection.includes('setError(PLAYBACK_WATCHDOG_ERROR)'),
       '発火時の表示文が無い',
     )
     assert.ok(
       armSection.includes(
-        "'音声の再生に失敗しました。再生が始まりませんでした。5番で再生を試みるか、1番で戻ってください。'",
+        '`${PLAYBACK_WATCHDOG_ERROR}1番で戻って、もう一度試してください。`',
       ),
       '発火時の読み上げ文が無い',
     )
@@ -296,6 +301,26 @@ describe('プレイヤーの配線（ソース突合）', () => {
     assert.ok(cleanupStart >= 0, 'onCleanup が見つからない')
     const cleanupSection = radioPlayer.slice(cleanupStart, radioPlayer.indexOf('const togglePlay', cleanupStart))
     assert.ok(cleanupSection.includes('clearPlaybackWatchdog()'), 'onCleanup で見張りを消していない')
+  })
+
+  test('F-P8b: 見張り発火後に遅れて再生が成功したら、両方の成功経路が見張りの失敗文だけを消す', () => {
+    const clearLine = 'if (error() === PLAYBACK_WATCHDOG_ERROR) setError(null)'
+    // MANIFEST_PARSED と canplay の両方の play() 成功ハンドラにある（ちょうど2回）
+    assert.equal((radioPlayer.match(/if \(error\(\) === PLAYBACK_WATCHDOG_ERROR\) setError\(null\)/g) ?? []).length, 2, '見張り失敗文の条件付きクリアが2か所でない')
+    const manifestStart = radioPlayer.indexOf('hls.on(Hls.Events.MANIFEST_PARSED')
+    const canplayStart = radioPlayer.indexOf("audio.addEventListener('canplay'")
+    const manifestSection = radioPlayer.slice(manifestStart, canplayStart)
+    assert.ok(manifestSection.includes(clearLine), 'MANIFEST_PARSED の成功経路で見張りの失敗文を消していない')
+    const canplaySection = radioPlayer.slice(canplayStart, radioPlayer.indexOf("audio.addEventListener('error'", canplayStart))
+    assert.ok(canplaySection.includes(clearLine), 'canplay の成功経路で見張りの失敗文を消していない')
+  })
+
+  test('F-P10: 再生失敗の読み上げは 5 番で再試行できると言わない（エラー状態の 5 番はエラーの読み上げ）', () => {
+    assert.doesNotMatch(radioPlayer, /5番で再生を試みるか/)
+    // play() 拒否の読み上げ（MANIFEST_PARSED / canplay の2か所）は 1 番で戻る案内に統一する
+    const rejectionSpeech =
+      '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。'
+    assert.equal(radioPlayer.split(rejectionSpeech).length - 1, 2, 'play() 拒否の読み上げが2か所で新しい文になっていない')
   })
 
   test('F-P9: AutoplayPlayer には再生開始の見張りが無い', () => {
@@ -351,9 +376,16 @@ describe('createPlaylistOnlyXhrSetup（#153）: ヘッダーはプレイリス�
     assert.deepEqual(runSetup(HEADER_FIXTURE, 'https://example.test/segments/0001.aac?next=list.m3u8'), [])
   })
 
-  test('F-H6: URL として解釈できない文字列は .m3u8 の有無で判定する（フォールバック）', () => {
+  test('F-H6: URL として解釈できない文字列は ? より前の部分で判定する（フォールバック）', () => {
     assert.deepEqual(runSetup(HEADER_FIXTURE, 'playlist.m3u8'), EXPECTED_PAIRS)
     assert.deepEqual(runSetup(HEADER_FIXTURE, 'segment.aac'), [])
+    // クエリ側の .m3u8 では付けない。/medialist はクエリより前なら付ける
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'segment.aac?next=list.m3u8'), [])
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'chunks/medialist?session=session-abc'), EXPECTED_PAIRS)
+  })
+
+  test('F-H8: クエリにだけ /medialist があるセグメント URL にはヘッダーが付かない', () => {
+    assert.deepEqual(runSetup(HEADER_FIXTURE, 'https://example.test/segments/0001.aac?from=/medialist'), [])
   })
 
   test('F-H7: ヘッダーが空ならプレイリストでも何も付かず、例外も出ない', () => {

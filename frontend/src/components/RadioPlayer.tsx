@@ -33,6 +33,11 @@ export default function RadioPlayer(props: RadioPlayerProps) {
   // 「一時停止中」に留まり続けることがある。ライブ HLS のセグメントは約 5 秒
   // なので、その数本分にあたる 15 秒待っても再生が始まらなければ、無言で
   // 留まらず失敗として案内する
+  // 見張りが表示する失敗文。再生が遅れて成功したときに消してよいのは
+  // この文だけ（他の経路のエラーを再生成功で消してはいけない）なので、
+  // 表示文は共有の定数で一か所に定義する
+  const PLAYBACK_WATCHDOG_ERROR =
+    '音声の再生に失敗しました。再生が始まりませんでした。'
   let playbackWatchdog: ReturnType<typeof setTimeout> | null = null
   const clearPlaybackWatchdog = () => {
     if (playbackWatchdog) {
@@ -46,11 +51,9 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       playbackWatchdog = null
       if (!mounted || isPlaying() || error()) return
       setIsLoading(false)
-      setError(
-        '音声の再生に失敗しました。再生が始まりませんでした。',
-      )
+      setError(PLAYBACK_WATCHDOG_ERROR)
       props.speech.speak(
-        '音声の再生に失敗しました。再生が始まりませんでした。5番で再生を試みるか、1番で戻ってください。',
+        `${PLAYBACK_WATCHDOG_ERROR}1番で戻って、もう一度試してください。`,
       )
     }, 15000)
   }
@@ -141,6 +144,8 @@ export default function RadioPlayer(props: RadioPlayerProps) {
             .play()
             .then(() => {
               clearPlaybackWatchdog()
+              // 見張りが先に発火していても、遅れて再生が始まればその失敗文は消す
+              if (error() === PLAYBACK_WATCHDOG_ERROR) setError(null)
               setIsPlaying(true)
             })
             .catch((err) => {
@@ -150,7 +155,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
                 '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
               )
               props.speech.speak(
-                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。5番で再生を試みるか、1番で戻ってください。',
+                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。',
               )
             })
         })
@@ -169,6 +174,8 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           .play()
           .then(() => {
             clearPlaybackWatchdog()
+            // 見張りが先に発火していても、遅れて再生が始まればその失敗文は消す
+            if (error() === PLAYBACK_WATCHDOG_ERROR) setError(null)
             setIsPlaying(true)
           })
           .catch((err) => {
@@ -178,7 +185,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
               '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
             )
             props.speech.speak(
-              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。5番で再生を試みるか、1番で戻ってください。',
+              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。',
             )
           })
       })

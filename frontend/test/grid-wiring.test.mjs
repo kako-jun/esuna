@@ -565,7 +565,7 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     assert.ok(loadBlock.includes('infoReadState.reset()'), 'PodcastPlayer: loadEpisodes で要約→全文の状態を戻していない');
   });
 
-  test('GW-7b: ラジオ再生は 5=再生 / 一時停止 (中央)、6=空き。失敗の案内は 5 番', () => {
+  test('GW-7b: ラジオ再生は 5=再生 / 一時停止 (中央)、6=空き。失敗の案内は 5 番で再試行できるとは言わない', () => {
     const texts = actionsTexts('components/RadioPlayer.tsx');
     assert.equal(texts[4], 'centerCell()', '5 番は中央セル (局名と再生状態)');
     assert.ok(isEmptyCell(texts[5]), `6 番が空きでない: ${texts[5]}`);
@@ -573,7 +573,10 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     const center = src.slice(src.indexOf('const centerCell'), src.indexOf('const actions'));
     assert.ok(center.includes('action: togglePlay'), '中央セルの実行が再生 / 一時停止でない');
     assert.ok(!src.includes('6番で再生'), '再生失敗の案内に 6 番が残っている');
-    assert.ok(src.includes('5番で再生を試みるか'), '再生失敗の案内が 5 番になっていない');
+    // エラー状態の中央 (5 番) はエラーの読み上げであり再試行ではないので、
+    // 失敗の案内が 5 番で再試行できると言ってはならない (#153 レビュー S-2)
+    assert.ok(!src.includes('5番で再生を試みるか'), '再生失敗の案内が 5 番で再試行できると言っている');
+    assert.ok(src.includes('1番で戻って、もう一度試してください。'), '再生失敗の案内が 1 番で戻る案内になっていない');
   });
 
   test('GW-7c: SNS 投稿は 4=投稿を読む、5=投稿の案内、6=投稿を再取得。切替の特例は無い', () => {
