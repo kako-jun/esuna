@@ -29,6 +29,7 @@ import {
   progressNotice,
   saveProgress,
 } from '../lib/progress'
+import { isSessionClosed, markSessionClosed } from '../lib/list-position'
 
 interface NovelReaderProps {
   speech: SpeechManager
@@ -97,8 +98,11 @@ export default function NovelReader(props: NovelReaderProps) {
       // 区切りの作り方が変わると別の場所を指すため、先頭から始める (progress.ts の判断メモ参照)
       const novelId = store.state.selectedNovel?.id
       const stored = novelId ? getProgress('novel', novelId) : null
+      // 「戻る」で閉じた作品は、再開指定が残っていても適用しない（#156）。
+      // 再開指定の消費（null に戻す）自体は従来どおり下で行う
+      const closed = novelId ? isSessionClosed(`novel:${novelId}`) : false
       const resumeCandidate =
-        stored && !hasUsableNovelProgress(stored, content.sections.length)
+        closed || (stored && !hasUsableNovelProgress(stored, content.sections.length))
           ? null
           : store.state.resumeSectionIndex
       resumed = clampResumeIndex(resumeCandidate, content.sections.length)
@@ -115,6 +119,14 @@ export default function NovelReader(props: NovelReaderProps) {
     if (!store.state.novelContent && store.state.selectedNovel) {
       loadNovel()
     } else if (store.state.novelContent) {
+      // 「戻る」で閉じた作品なら、残っている位置から始めない（#156）。
+      // 先頭に戻し、開いた時点の記録の基準も初期状態にしてから開始する
+      const novel = store.state.selectedNovel
+      if (novel && isSessionClosed(`novel:${novel.id}`)) {
+        store.setCurrentSectionIndex(0)
+        baseline = 0
+        moved = false
+      }
       // 本文が読み込み済みのまま入り直したときも、開いたら読み始める (#131)
       startLoadedNovel()
     }
@@ -303,6 +315,9 @@ export default function NovelReader(props: NovelReaderProps) {
         label: '戻る',
         action: () => {
           props.speech.stop()
+          // 戻った作品はこのセッションでは閉じたものとする（#156）
+          const novel = store.state.selectedNovel
+          if (novel) markSessionClosed(`novel:${novel.id}`)
           store.setNovelContent(null)
           props.onBack()
         },
@@ -343,5 +358,5 @@ export default function NovelReader(props: NovelReaderProps) {
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); store.setNovelContent(null); props.onBack(); }} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); const novel = store.state.selectedNovel; if (novel) markSessionClosed(`novel:${novel.id}`); store.setNovelContent(null); props.onBack(); }} />
 }
