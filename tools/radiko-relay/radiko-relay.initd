@@ -1,0 +1,44 @@
+#!/sbin/openrc-run
+# esuna radiko relay — OpenRC init script example (Gentoo / OpenRC)
+#
+# Install:
+#   sudo cp radiko-relay.initd /etc/init.d/radiko-relay
+#   sudo chmod +x /etc/init.d/radiko-relay
+#   sudo cp radiko-relay.confd /etc/conf.d/radiko-relay
+#   sudo rc-update add radiko-relay default
+#   sudo rc-service radiko-relay start
+#
+# Settings live in /etc/conf.d/radiko-relay (see radiko-relay.confd).
+# OpenRC sources that file before running this script, so the variables
+# below are available here; they are exported so the node process sees them.
+
+name="radiko-relay"
+description="esuna radiko relay server"
+pidfile="/run/radiko-relay.pid"
+
+# Defaults; override in /etc/conf.d/radiko-relay
+RADIKO_RELAY_HOME="${RADIKO_RELAY_HOME:-/home/pi/esuna-radiko-relay}"
+RADIKO_RELAY_PORT="${RADIKO_RELAY_PORT:-8791}"
+RADIKO_RELAY_HOST="${RADIKO_RELAY_HOST:-127.0.0.1}"
+RADIKO_RELAY_BASE_PATH="${RADIKO_RELAY_BASE_PATH:-/radiko-relay}"
+export RADIKO_RELAY_SECRET RADIKO_RELAY_PORT RADIKO_RELAY_HOST RADIKO_RELAY_BASE_PATH
+
+depend() {
+	need net
+	use logger dns
+}
+
+start() {
+	ebegin "Starting radiko-relay"
+	start-stop-daemon --start --background \
+		--make-pidfile --pidfile "${pidfile}" \
+		--chdir "${RADIKO_RELAY_HOME}" \
+		--exec /usr/bin/node -- "${RADIKO_RELAY_HOME}/src/server.mjs"
+	eend $?
+}
+
+stop() {
+	ebegin "Stopping radiko-relay"
+	start-stop-daemon --stop --pidfile "${pidfile}"
+	eend $?
+}

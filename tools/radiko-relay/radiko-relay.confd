@@ -1,0 +1,16 @@
+# esuna radiko relay — OpenRC settings example
+# Copy to /etc/conf.d/radiko-relay and fill in the secret.
+# This file holds a secret: keep it root-only (chmod 600).
+
+# Directory where tools/radiko-relay was placed on the Pi
+RADIKO_RELAY_HOME="/home/pi/esuna-radiko-relay"
+
+# Shared secret with the Worker (required; the server refuses to start without it)
+RADIKO_RELAY_SECRET=""
+
+# Local listen address / port (nginx proxies to this)
+RADIKO_RELAY_HOST="127.0.0.1"
+RADIKO_RELAY_PORT="8791"
+
+# Public mount prefix on pi.llll-ll.com (nginx passes the path through unchanged)
+RADIKO_RELAY_BASE_PATH="/radiko-relay"

@@ -6,7 +6,11 @@
  * radiko にエリア外（OUT）と判定されるため、この中継を経由する。
  *
  * エンドポイントは1つだけ: GET /stream-url/:stationId
- * 全リクエストに共有シークレット（X-Radiko-Relay-Secret ヘッダー）が必須。
+ * 公開時は既存の pi.llll-ll.com + nginx パスルーティングに相乗りし、
+ * nginx はパスを書き換えずにそのまま転送するため、受信パスは
+ * RADIKO_RELAY_BASE_PATH（既定: /radiko-relay）のプレフィックス付きで
+ * 届く。プレフィックスがあれば剥がしてからルーティングする。
+ * 全リクエストに共有シークレット（Authorization: Bearer <シークレット>）が必須。
  * 環境変数 RADIKO_RELAY_SECRET が未設定・空なら起動を拒否して終了する。
  */
 import { createServer } from "node:http";
@@ -24,6 +28,11 @@ if (secret === "") {
   );
   process.exit(1);
 }
+
+const basePath = (process.env.RADIKO_RELAY_BASE_PATH || "/radiko-relay").replace(
+  /\/+$/,
+  ""
+);
 
 const host = process.env.RADIKO_RELAY_HOST || "127.0.0.1";
 const portText = process.env.RADIKO_RELAY_PORT || "8791";
@@ -46,6 +55,27 @@ function secretMatches(provided) {
   return timingSafeEqual(expected, actual);
 }
 
+/** Authorization ヘッダーから Bearer トークンを取り出す。形式が違えば null */
+function bearerToken(req) {
+  const header = req.headers.authorization;
+  if (typeof header !== "string") {
+    return null;
+  }
+  const match = header.match(/^Bearer\s+(.+)$/i);
+  return match ? match[1] : null;
+}
+
+/** マウントプレフィックスが付いていれば剥がす（nginx はパスを書き換えない前提） */
+function stripBasePath(pathname) {
+  if (basePath !== "" && pathname.startsWith(`${basePath}/`)) {
+    return pathname.slice(basePath.length);
+  }
+  if (basePath !== "" && pathname === basePath) {
+    return "/";
+  }
+  return pathname;
+}
+
 function sendJson(res, status, body) {
   const text = JSON.stringify(body);
   res.writeHead(status, {
@@ -62,7 +92,7 @@ function sendJson(res, status, body) {
 export function createRelayHandler(resolveStreamUrl = getRadikoStreamUrl) {
   return async (req, res) => {
     try {
-      if (!secretMatches(req.headers["x-radiko-relay-secret"])) {
+      if (!secretMatches(bearerToken(req))) {
         sendJson(res, 401, {
           error: "中継サーバーの認証に失敗しました。",
           code: "RADIKO_RELAY_UNAUTHORIZED",
@@ -71,9 +101,10 @@ export function createRelayHandler(resolveStreamUrl = getRadikoStreamUrl) {
       }
 
       const url = new URL(req.url ?? "", "http://localhost");
+      const pathname = stripBasePath(url.pathname);
       const match =
         req.method === "GET"
-          ? url.pathname.match(/^\/stream-url\/([^/]+)$/)
+          ? pathname.match(/^\/stream-url\/([^/]+)$/)
           : null;
       if (!match) {
         sendJson(res, 404, {
@@ -119,6 +150,8 @@ const isMain =
 if (isMain) {
   const server = createServer(createRelayHandler());
   server.listen(port, host, () => {
-    console.log(`radiko relay listening on http://${host}:${port}`);
+    console.log(
+      `radiko relay listening on http://${host}:${port} (base path: ${basePath || "/"})`
+    );
   });
 }

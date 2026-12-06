@@ -944,7 +944,7 @@ async function getRadikoStreamUrlViaRelay(
       {
         signal: AbortSignal.timeout(30_000),
         headers: {
-          "X-Radiko-Relay-Secret": relay.secret,
+          Authorization: `Bearer ${relay.secret}`,
         },
       }
     );

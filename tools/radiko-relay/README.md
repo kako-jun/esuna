@@ -1,8 +1,28 @@
 # radiko 中継サーバー（esuna-radiko-relay）
 
-esuna の radiko 同時配信を、自宅（日本）の Raspberry Pi から解決するための中継サーバーです。
+esuna の radiko 同時配信を、自宅（石川）の Raspberry Pi 3B から解決するための中継サーバーです。
 
 Cloudflare Worker の egress は radiko にエリア外（OUT）と判定されることが、2026-12-06 の本番実地確認で確定しました。そのため radiko の認証・エリア判定・プレイリスト解決を日本の家庭内ネットワークにあるこの中継で行い、Worker は結果（ストリーム URL と認証トークン）だけを受け取ります。
+
+## 公開経路（既存の Pi 構成に相乗りする）
+
+新しいドメインやトンネルは作りません。Pi には既存の公開経路があり、それに相乗りします。
+
+- ドメイン: `pi.llll-ll.com`（Cloudflare Tunnel 経由）
+- Pi 上の nginx がパスで振り分ける（例: `/lilulu/*` は lilulu の FastAPI gateway、port 8102、Bearer 認証）
+- この中継は `/radiko-relay/*` を受け、ローカルの `127.0.0.1:8791` へ転送する
+
+```
+Worker ── https://pi.llll-ll.com/radiko-relay/stream-url/<stationId>
+          Authorization: Bearer <シークレット>
+        → Cloudflare Tunnel → Pi の nginx（/radiko-relay/*）
+        → http://127.0.0.1:8791（パスは書き換えずそのまま転送）
+        → この中継（プレフィックスを剥がして /stream-url/<stationId> として処理）
+```
+
+注意: 2026-12-06 時点で、DNS レコードは残っているもののトンネルのコネクタが未接続で、`pi.llll-ll.com` は HTTP 530 / error 1033 を返します。まず後述の「既存トンネルの復活」を行ってください。**ルーターのポート開放は不要です**（Pi から外向きにトンネルを張る方式のため）。
+
+Pi は Gentoo + OpenRC です。サービス登録は OpenRC を第一とし、systemd は代替として併記します。
 
 ## なぜ Node.js か
 
@@ -12,23 +32,26 @@ Cloudflare Worker の egress は radiko にエリア外（OUT）と判定され�
 ## 動作条件
 
 - Node.js 18 以上
-- 対象局: TBSラジオ / 文化放送 / ニッポン放送 / interfm / TOKYO FM / J-WAVE（東京エリア JP13 の局）
+- 対象局: MROラジオ / エフエム石川（石川エリア JP17 の局）
+
+## 認証
+
+既存 gateway の流儀に合わせ、共有シークレットは `Authorization: Bearer <シークレット>` ヘッダーで確認します（定数時間比較）。カスタムヘッダーは使いません。シークレットが未設定・空の場合、サーバーは起動を拒否して終了します（開いたままにはしません）。
 
 ## インストール手順
 
 ### 1. Node.js ≥18 を用意する
 
-Raspberry Pi OS 上で確認します。
+Pi（Gentoo）上で確認します。
 
 ```bash
 node --version
 ```
 
-v18 以上ならそのまま使えます。古い、または入っていない場合は NodeSource のセットアップで入れます。
+v18 以上ならそのまま使えます。入っていない場合は Gentoo のパッケージで入れます。
 
 ```bash
-curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-sudo apt-get install -y nodejs
+sudo emerge -av net-libs/nodejs
 node --version
 ```
 
@@ -38,45 +61,54 @@ node --version
 
 ### 3. シークレットを生成する
 
-中継と Worker の間で共有するシークレットを、Pi 上で自分で生成します。生成した値はこの後の手順（環境ファイルと Worker 側設定）でのみ使い、コードやドキュメントには書きません。
+中継と Worker の間で共有するシークレットを、Pi 上で自分で生成します。生成した値はこの後の手順（設定ファイルと Worker 側設定）でのみ使い、コードやドキュメントには書きません。
 
 ```bash
 openssl rand -hex 32
 ```
 
-環境ファイルを作り、生成した値を入れます。
+### 4. 手元で動作確認する
 
 ```bash
 cd /home/pi/esuna-radiko-relay
-cat > radiko-relay.env <<'EOF'
-RADIKO_RELAY_SECRET=<上で生成した値>
-EOF
-chmod 600 radiko-relay.env
+RADIKO_RELAY_SECRET=<上で生成した値> npm start
+# 別ターミナルで（プレフィックス付き・無しの両方が処理できます）:
+curl -H "Authorization: Bearer <シークレット>" http://127.0.0.1:8791/stream-url/MRO
+curl -H "Authorization: Bearer <シークレット>" http://127.0.0.1:8791/radiko-relay/stream-url/MRO
 ```
 
-任意で待受ポート・ホストも同じファイルで変えられます（既定: ポート `8791`、ホスト `127.0.0.1`）。
+成功すると `{ "streamUrl": "...", "format": "hls", "expiresAt": null, "headers": { "X-Radiko-AuthToken": "..." } }` が返ります。Bearer ヘッダーが無い・違う場合は `401`、正しい Bearer で未知の局を指定した場合は `400` が返ります。
 
-```
-RADIKO_RELAY_PORT=8791
-RADIKO_RELAY_HOST=127.0.0.1
-```
+## OpenRC での常駐化（第一の方法）
 
-シークレットが未設定・空の場合、サーバーは起動を拒否して終了します（開いたままにはしません）。
-
-手元で動作確認する場合:
+同梱の `radiko-relay.initd`（start-stop-daemon を使用）と `radiko-relay.confd`（設定例）を使います。設定は `/etc/conf.d/radiko-relay` に置きます。
 
 ```bash
-set -a; . ./radiko-relay.env; set +a
-npm start
-# 別ターミナルで:
-curl -H "X-Radiko-Relay-Secret: <シークレット>" http://127.0.0.1:8791/stream-url/TBS
+cd /home/pi/esuna-radiko-relay
+sudo cp radiko-relay.initd /etc/init.d/radiko-relay
+sudo chmod +x /etc/init.d/radiko-relay
+sudo cp radiko-relay.confd /etc/conf.d/radiko-relay
+sudo chmod 600 /etc/conf.d/radiko-relay
+# /etc/conf.d/radiko-relay を編集し、RADIKO_RELAY_SECRET と
+# RADIKO_RELAY_HOME（設置場所）を実環境に合わせる
+sudo rc-update add radiko-relay default
+sudo rc-service radiko-relay start
+sudo rc-service radiko-relay status
 ```
 
-成功すると `{ "streamUrl": "...", "format": "hls", "expiresAt": null, "headers": { "X-Radiko-AuthToken": "..." } }` が返ります。
+環境変数（`/etc/conf.d/radiko-relay` で設定）:
 
-## systemd での常駐化
+| 名前 | 既定値 | 説明 |
+| --- | --- | --- |
+| `RADIKO_RELAY_SECRET` | （必須） | Worker と共有するシークレット。未設定なら起動拒否 |
+| `RADIKO_RELAY_HOST` | `127.0.0.1` | ローカルの待受ホスト |
+| `RADIKO_RELAY_PORT` | `8791` | ローカルの待受ポート |
+| `RADIKO_RELAY_BASE_PATH` | `/radiko-relay` | 公開マウントプレフィックス。受信パスがこのプレフィックスで始まれば剥がしてからルーティングする |
+| `RADIKO_RELAY_HOME` | `/home/pi/esuna-radiko-relay` | 設置場所（init スクリプト用） |
 
-同梱の `radiko-relay.service` を使います。ユニット内の `User` とパス（`/home/pi/esuna-radiko-relay`）は設置環境に合わせて書き換えてください。
+## systemd での常駐化（代替）
+
+systemd 環境では同梱の `radiko-relay.service` を使えます。ユニット内の `User` とパス（`/home/pi/esuna-radiko-relay`）は設置環境に合わせて書き換えてください。環境ファイル（`radiko-relay.env`）には `RADIKO_RELAY_SECRET` 等を書きます。
 
 ```bash
 sudo cp radiko-relay.service /etc/systemd/system/
@@ -85,47 +117,90 @@ sudo systemctl enable --now radiko-relay
 sudo systemctl status radiko-relay
 ```
 
-## Cloudflare Tunnel（cloudflared）で公開する
+## nginx へのパス追加
 
-中継は `127.0.0.1` で待ち受けるだけなので、外からは Cloudflare Tunnel 経由で到達します。**ルーターのポート開放は不要です**（Pi から外向きにトンネルを張る方式のため）。
+既存の nginx 設定（`pi.llll-ll.com` の server ブロック）に、次の location を追加します。パスは書き換えずそのまま転送し（`proxy_pass` に URI 部分を付けない）、`Authorization` ヘッダーを通します。
 
-### 1. cloudflared のインストール
-
-Raspberry Pi OS（ARM）向けの手順は Cloudflare の公式ドキュメントに従い、`cloudflared` をインストールしてください。
-
-### 2. トンネルの作成
-
-```bash
-cloudflared tunnel login
-cloudflared tunnel create esuna-radiko-relay
+```nginx
+location /radiko-relay/ {
+    proxy_pass http://127.0.0.1:8791;
+    proxy_set_header Authorization $http_authorization;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    proxy_set_header X-Forwarded-Proto $scheme;
+}
 ```
 
-### 3. config.yml の ingress 設定
+追加後に構文確認と再読み込みを行います（OpenRC の場合）。
 
-`~/.cloudflared/config.yml` に、公開ホスト名を中継のローカル待受へ向ける ingress を書きます（ホスト名は自分が管理するドメインのものを指定します）。
+```bash
+sudo nginx -t
+sudo rc-service nginx reload
+```
+
+これで Worker 側の `RADIKO_RELAY_URL=https://pi.llll-ll.com/radiko-relay` に対して、Worker が `{RADIKO_RELAY_URL}/stream-url/{stationId}` を叩く現行の構造のまま中継へ届きます。
+
+## 既存トンネルの復活
+
+`pi.llll-ll.com` の DNS は残っていますが、2026-12-06 時点でトンネルのコネクタが未接続（HTTP 530 / error 1033）です。新しいトンネルを作る前に、まず既存の cloudflared を復活させます。
+
+### 1. Pi 側で cloudflared の状態を確認・起動する（OpenRC）
+
+```bash
+rc-service cloudflared status
+rc-update show | grep cloudflared   # default ランレベルに登録されているか確認
+ls -la ~/.cloudflared/config.yml    # 設定ファイルがあるか確認
+ls -la ~/.cloudflared/              # クレデンシャルファイル（<トンネルID>.json）があるか確認
+```
+
+起動していない場合は起動（または再起動）します。default ランレベルに無ければ追加します。
+
+```bash
+sudo rc-service cloudflared start    # 既に起動している場合は restart
+sudo rc-update add cloudflared default
+```
+
+ログは OpenRC のサービス出力と cloudflared のログで確認します。
+
+```bash
+sudo rc-service cloudflared status
+# ログの出力先は環境により異なります（例: /var/log/cloudflared.log、
+# または init スクリプトが指定する出力先）。config.yml の ingress が
+# ローカルの nginx を向いていることもあわせて確認してください。
+tail -n 100 /var/log/cloudflared.log
+```
+
+`~/.cloudflared/config.yml` の ingress は、ホスト名 `pi.llll-ll.com` をローカルの nginx へ向ける形が前提です（nginx 側で `/radiko-relay/*` などをパス振り分けします）。
 
 ```yaml
-tunnel: esuna-radiko-relay
-credentials-file: /home/pi/.cloudflared/<トンネルID>.json
-
 ingress:
-  - hostname: <公開ホスト名>
-    service: http://localhost:8791
+  - hostname: pi.llll-ll.com
+    service: http://localhost:80
   - service: http_status:404
 ```
 
-### 4. DNS の登録
+### 2. 復活後の確認
+
+Pi の外から `pi.llll-ll.com` へ fetch し、error 1033 が解消したことを確認します（この確認はセットアップ担当とは別に実施されます。手順としてここに明記します）。
 
 ```bash
-cloudflared tunnel route dns esuna-radiko-relay <公開ホスト名>
+curl -i https://pi.llll-ll.com/
+# HTTP 530 / error 1033 でなくなっていること
+curl -i -H "Authorization: Bearer <シークレット>" https://pi.llll-ll.com/radiko-relay/stream-url/MRO
+# 中継の応答（200 とストリーム情報、または radiko 側の理由）が返ること
 ```
 
-### 5. 常駐化
+### 3. トンネル自体が Cloudflare 側で削除されていた場合（再作成）
+
+既存トンネルが見つからない場合だけ、再作成します。
 
 ```bash
-sudo cloudflared service install
-sudo systemctl status cloudflared
+cloudflared tunnel login
+cloudflared tunnel create pi
+cloudflared tunnel route dns pi pi.llll-ll.com
 ```
+
+`~/.cloudflared/config.yml` の `tunnel:` と `credentials-file:` を新しいトンネルに合わせ、ingress は上の形（ローカル nginx 向け）にします。常駐は OpenRC で行います（cloudflared の init スクリプトを `/etc/init.d/cloudflared` に置き、`rc-update add cloudflared default` + `rc-service cloudflared start`）。
 
 ## Worker 側の設定
 
@@ -133,7 +208,7 @@ sudo systemctl status cloudflared
 
 | 名前 | 値 |
 | --- | --- |
-| `RADIKO_RELAY_URL` | トンネルの公開 URL（例: `https://<公開ホスト名>`） |
+| `RADIKO_RELAY_URL` | `https://pi.llll-ll.com/radiko-relay` |
 | `RADIKO_RELAY_SECRET` | Pi と同じシークレット |
 
 設定方法はどちらかです。
@@ -146,4 +221,4 @@ npx wrangler secret put RADIKO_RELAY_SECRET
 
 または Cloudflare ダッシュボードで Worker の Settings → Variables and Secrets から同名のシークレットを追加します。
 
-両方がそろった場合だけ Worker は中継経由で解決します。片方だけの場合は設定不完全としてエラーになり、両方とも未設定の場合は従来の直接解決（Worker から radiko へ直接アクセスし、現状はエリア外エラー）になります。
+両方がそろった場合だけ Worker は中継経由で解決します。片方だけの場合は設定不完全としてエラーになり、両方とも未設定の場合は従来の直接解決（Worker から radiko へ直接アクセスし、現状はエリア外エラー）になります。Worker は中継へ `Authorization: Bearer <シークレット>` を付けてリクエストします。
