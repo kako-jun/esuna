@@ -497,20 +497,24 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     }
   }
 
+  // 閉じる処理。1 番「戻る」と GridSystem の onBack の両経路で共有し、
+  // 片方だけ直す事故を防ぐ。処理の内容と順序は従来どおり
+  const closeAndBack = () => {
+    props.speech.stop()
+    // 戻った番組はこのセッションでは閉じたものとする（#156）
+    const podcast = store.state.selectedPodcast
+    if (podcast) markSessionClosed(`podcast:${podcast.id}`)
+    releaseAudio()
+    store.setPodcastEpisodes([])
+    props.onBack()
+  }
+
   const actions = () => {
     const actionList: GridAction[] = [
       // 規約: 1=戻る 2=前 3=次 4=エピソードの説明 5=再生/一時停止(中央は題名と再生状態) 6=空き(再生の操作は段階5) 7=おやすみタイマー 8=一時停止/再開 9=画面案内
       {
         label: '戻る',
-        action: () => {
-          props.speech.stop()
-          // 戻った番組はこのセッションでは閉じたものとする（#156）
-          const podcast = store.state.selectedPodcast
-          if (podcast) markSessionClosed(`podcast:${podcast.id}`)
-          releaseAudio()
-          store.setPodcastEpisodes([])
-          props.onBack()
-        },
+        action: closeAndBack,
       },
       {
         label: '前のエピソード',
@@ -559,5 +563,5 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); const podcast = store.state.selectedPodcast; if (podcast) markSessionClosed(`podcast:${podcast.id}`); releaseAudio(); store.setPodcastEpisodes([]); props.onBack(); }} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={closeAndBack} />
 }

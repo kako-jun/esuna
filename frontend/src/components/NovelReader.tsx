@@ -313,19 +313,23 @@ export default function NovelReader(props: NovelReaderProps) {
     }
   }
 
+  // 閉じる処理。1 番「戻る」と GridSystem の onBack の両経路で共有し、
+  // 片方だけ直す事故を防ぐ。処理の内容と順序は従来どおり
+  const closeAndBack = () => {
+    props.speech.stop()
+    // 戻った作品はこのセッションでは閉じたものとする（#156）
+    const novel = store.state.selectedNovel
+    if (novel) markSessionClosed(`novel:${novel.id}`)
+    store.setNovelContent(null)
+    props.onBack()
+  }
+
   const actions = () => {
     // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=区切りの案内 6=本文を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
         label: '戻る',
-        action: () => {
-          props.speech.stop()
-          // 戻った作品はこのセッションでは閉じたものとする（#156）
-          const novel = store.state.selectedNovel
-          if (novel) markSessionClosed(`novel:${novel.id}`)
-          store.setNovelContent(null)
-          props.onBack()
-        },
+        action: closeAndBack,
       },
       {
         label: '前の区切り',
@@ -363,5 +367,5 @@ export default function NovelReader(props: NovelReaderProps) {
     return actionList
   }
 
-  return <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); const novel = store.state.selectedNovel; if (novel) markSessionClosed(`novel:${novel.id}`); store.setNovelContent(null); props.onBack(); }} />
+  return <GridSystem actions={actions()} speech={props.speech} onBack={closeAndBack} />
 }
