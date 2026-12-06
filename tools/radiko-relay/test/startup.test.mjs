@@ -84,6 +84,60 @@ describe('起動条件: シークレット', () => {
     assert.equal(result.status, 1);
     assert.match(result.stderr, /RADIKO_RELAY_SECRET/);
   });
+
+  test('B-2b: RADIKO_RELAY_SECRET が空白のみなら終了コード 1 で起動を拒否する（S2）', () => {
+    const result = runRefused({ RADIKO_RELAY_SECRET: '   ' });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /RADIKO_RELAY_SECRET/);
+  });
+
+  test('B-2c: 前後空白付き SECRET は trim 済みの値の Bearer で認証を通過する（S2）', async () => {
+    const child = await startServer({
+      RADIKO_RELAY_SECRET: `  ${SECRET}  `,
+      RADIKO_RELAY_PORT: '18792',
+    });
+    try {
+      // 認証を通過すれば、未知局は 401 ではなく 400 になる
+      // （既知局だと実 radiko 解決が走るため未知局で確認する）
+      const res = await fetch('http://127.0.0.1:18792/stream-url/UNKNOWN', {
+        headers: { Authorization: `Bearer ${SECRET}` },
+      });
+      assert.equal(res.status, 400);
+      const body = await res.json();
+      assert.equal(body.code, 'RADIKO_UNKNOWN_STATION');
+    } finally {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => child.once('exit', resolve));
+    }
+  });
+});
+
+describe('起動条件: ベースパス', () => {
+  test('B-7: RADIKO_RELAY_BASE_PATH が先頭 / の無い値なら終了コード 1 で起動を拒否する（N2）', () => {
+    const result = runRefused({
+      RADIKO_RELAY_SECRET: SECRET,
+      RADIKO_RELAY_BASE_PATH: 'radiko-relay',
+    });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /RADIKO_RELAY_BASE_PATH/);
+  });
+
+  test('B-8: RADIKO_RELAY_BASE_PATH="/" は正常起動し、プレフィックス無しパスで応答する（N2）', async () => {
+    const child = await startServer({
+      RADIKO_RELAY_SECRET: SECRET,
+      RADIKO_RELAY_PORT: '18793',
+      RADIKO_RELAY_BASE_PATH: '/',
+    });
+    try {
+      const unauth = await fetch('http://127.0.0.1:18793/stream-url/MRO');
+      assert.equal(unauth.status, 401);
+      const body = await unauth.json();
+      assert.equal(body.code, 'RADIKO_RELAY_UNAUTHORIZED');
+    } finally {
+      child.kill('SIGTERM');
+      await new Promise((resolve) => child.once('exit', resolve));
+    }
+  });
 });
 
 describe('起動条件: ポート', () => {
