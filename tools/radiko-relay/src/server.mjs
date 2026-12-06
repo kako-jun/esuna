@@ -36,7 +36,11 @@ const basePath = (process.env.RADIKO_RELAY_BASE_PATH || "/radiko-relay").replace
 
 const host = process.env.RADIKO_RELAY_HOST || "127.0.0.1";
 const portText = process.env.RADIKO_RELAY_PORT || "8791";
-const port = Number.parseInt(portText, 10);
+// auth1 ヘッダーの検証と同じく、数字だけの文字列の場合だけ数値として採用する
+// （parseInt は "8791abc" を 8791 として通してしまうため、/^\d+$/ で検証する）
+const port = /^\d+$/.test(portText)
+  ? Number.parseInt(portText, 10)
+  : NaN;
 if (!Number.isInteger(port) || port < 1 || port > 65535) {
   console.error(`RADIKO_RELAY_PORT が不正です: ${portText}`);
   process.exit(1);
@@ -113,7 +117,18 @@ export function createRelayHandler(resolveStreamUrl = getRadikoStreamUrl) {
         });
         return;
       }
-      const stationId = decodeURIComponent(match[1]);
+      // 不正な % エンコードでデコードできない局 ID は、クライアント起因の
+      // 不正リクエストなので未知局と同じ 400 として扱う（502 にしない）
+      let stationId;
+      try {
+        stationId = decodeURIComponent(match[1]);
+      } catch {
+        sendJson(res, 400, {
+          error: `Unknown radiko station: ${match[1]}`,
+          code: "RADIKO_UNKNOWN_STATION",
+        });
+        return;
+      }
 
       if (!Object.hasOwn(RADIKO_STATION_IDS, stationId)) {
         sendJson(res, 400, {
