@@ -11,6 +11,11 @@
 # Settings live in /etc/conf.d/radiko-relay (see radiko-relay.confd).
 # OpenRC sources that file before running this script, so the variables
 # below are available here; they are exported so the node process sees them.
+#
+# The daemon does NOT run as root: it runs as RADIKO_RELAY_USER from the
+# confd file (command_user). supervise-daemon watches the process and
+# respawns it after an abnormal exit (respawn_delay seconds), which
+# matches the systemd unit's Restart=on-failure / RestartSec=5.
 
 name="radiko-relay"
 description="esuna radiko relay server"
@@ -18,27 +23,21 @@ pidfile="/run/radiko-relay.pid"
 
 # Defaults; override in /etc/conf.d/radiko-relay
 RADIKO_RELAY_HOME="${RADIKO_RELAY_HOME:-/home/pi/esuna-radiko-relay}"
+RADIKO_RELAY_USER="${RADIKO_RELAY_USER:-pi}"
 RADIKO_RELAY_PORT="${RADIKO_RELAY_PORT:-8791}"
 RADIKO_RELAY_HOST="${RADIKO_RELAY_HOST:-127.0.0.1}"
 RADIKO_RELAY_BASE_PATH="${RADIKO_RELAY_BASE_PATH:-/radiko-relay}"
 export RADIKO_RELAY_SECRET RADIKO_RELAY_PORT RADIKO_RELAY_HOST RADIKO_RELAY_BASE_PATH
 
+supervisor="supervise-daemon"
+command="/usr/bin/node"
+command_args="${RADIKO_RELAY_HOME}/src/server.mjs"
+command_user="${RADIKO_RELAY_USER}"
+directory="${RADIKO_RELAY_HOME}"
+command_background="yes"
+respawn_delay=5
+
 depend() {
 	need net
 	use logger dns
-}
-
-start() {
-	ebegin "Starting radiko-relay"
-	start-stop-daemon --start --background \
-		--make-pidfile --pidfile "${pidfile}" \
-		--chdir "${RADIKO_RELAY_HOME}" \
-		--exec /usr/bin/node -- "${RADIKO_RELAY_HOME}/src/server.mjs"
-	eend $?
-}
-
-stop() {
-	ebegin "Stopping radiko-relay"
-	start-stop-daemon --stop --pidfile "${pidfile}"
-	eend $?
 }

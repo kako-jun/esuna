@@ -81,7 +81,9 @@ curl -H "Authorization: Bearer <シークレット>" http://127.0.0.1:8791/radik
 
 ## OpenRC での常駐化（第一の方法）
 
-同梱の `radiko-relay.initd`（start-stop-daemon を使用）と `radiko-relay.confd`（設定例）を使います。設定は `/etc/conf.d/radiko-relay` に置きます。
+同梱の `radiko-relay.initd`（supervise-daemon を使用）と `radiko-relay.confd`（設定例）を使います。設定は `/etc/conf.d/radiko-relay` に置きます。
+
+デーモンは root では動かしません。実行ユーザーは `/etc/conf.d/radiko-relay` の `RADIKO_RELAY_USER` で指定します（設定例では `pi`）。設置先ディレクトリ（`RADIKO_RELAY_HOME`）の所有者など、実環境のユーザー名に書き換えてください。そのユーザーが設置先のファイルを読める必要があります。また、異常終了時は supervise-daemon が5秒後に再起動します（systemd 側の `Restart=on-failure` / `RestartSec=5` と同じ挙動です）。
 
 ```bash
 cd /home/pi/esuna-radiko-relay
@@ -105,6 +107,7 @@ sudo rc-service radiko-relay status
 | `RADIKO_RELAY_PORT` | `8791` | ローカルの待受ポート |
 | `RADIKO_RELAY_BASE_PATH` | `/radiko-relay` | 公開マウントプレフィックス。受信パスがこのプレフィックスで始まれば剥がしてからルーティングする |
 | `RADIKO_RELAY_HOME` | `/home/pi/esuna-radiko-relay` | 設置場所（init スクリプト用） |
+| `RADIKO_RELAY_USER` | `pi` | デーモンの実行ユーザー（init スクリプト用、root 以外を指定する） |
 
 ## systemd での常駐化（代替）
 
