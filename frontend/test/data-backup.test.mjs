@@ -77,11 +77,11 @@ describe('往復', () => {
       version: 1,
       data: {
         favorites: [{
-          id: 'radio_nhk-r1',
+          id: 'radio_nhk-am',
           type: 'radio',
-          title: 'NHKラジオ第1',
+          title: 'NHK AM',
           description: 'ニュース、スポーツ、情報番組',
-          data: { id: 'nhk-r1', name: 'NHKラジオ第1', description: 'ニュース、スポーツ、情報番組', service: 'nhk', requiresBackend: true },
+          data: { id: 'nhk-am', name: 'NHK AM', description: 'ニュース、スポーツ、情報番組', service: 'nhk', requiresBackend: true },
           addedAt: '2026-01-01T00:00:00.000Z',
         }],
       },
@@ -89,8 +89,8 @@ describe('往復', () => {
     const parsed = backup.parseBackupJson(json)
     assert.equal(parsed.ok, true)
     assert.deepEqual(parsed.data.favorites[0].data, {
-      id: 'nhk-r1',
-      name: 'NHKラジオ第1',
+      id: 'nhk-am',
+      name: 'NHK AM',
       description: 'ニュース、スポーツ、情報番組',
       service: 'nhk',
       requiresBackend: true,

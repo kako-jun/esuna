@@ -73,7 +73,7 @@ export function getFeatureStatusSummary(key: keyof typeof FORMAL_SERVICE_NAMES):
     case 'podcast':
       return '外部 Podcast 番組を読み込みます。番組によっては取得に失敗します。'
     case 'radio':
-      return 'NHKラジオ第2は時間帯により放送休止することがあります。radiko は接続元のエリアによっては再生できない場合があります。'
+      return 'radiko は接続元のエリアによっては再生できない場合があります。'
   }
 }
 

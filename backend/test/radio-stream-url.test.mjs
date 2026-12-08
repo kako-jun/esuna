@@ -21,19 +21,18 @@ beforeEach(() => {
 });
 
 const DYNAMIC_URLS = {
-  'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
-  'nhk-r2': 'https://dynamic-b.drdi.st.nhk/live/104/joined/master.m3u8',
+  'nhk-am': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
   'nhk-fm': 'https://dynamic-a.drdi.st.nhk/live/105/joined/master.m3u8',
 };
 
 const FIXTURE_XML =
   `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n` +
   `<data><area>tokyo</area>` +
-  `<r1hls><![CDATA[${DYNAMIC_URLS['nhk-r1']}]]></r1hls>` +
-  `<r2hls><![CDATA[${DYNAMIC_URLS['nhk-r2']}]]></r2hls>` +
+  `<r1hls><![CDATA[${DYNAMIC_URLS['nhk-am']}]]></r1hls>` +
+  `<r2hls><![CDATA[https://simul.drdi.st.nhk/live/4/joined/master.m3u8]]></r2hls>` +
   `<fmhls><![CDATA[${DYNAMIC_URLS['nhk-fm']}]]></fmhls></data>\n</config>`;
 
-const NHK_STATIONS = ['nhk-r1', 'nhk-r2', 'nhk-fm'];
+const NHK_STATIONS = ['nhk-am', 'nhk-fm'];
 const originalFetch = globalThis.fetch;
 
 /** グローバル fetch をスタブに差し替え、終了時に必ず復帰させる */
@@ -56,6 +55,16 @@ describe('getStreamUrl: throw 系（fetch は呼ばれない）', () => {
       async () => new Response(FIXTURE_XML, { status: 200 }),
       async (calls) => {
         await assert.rejects(getStreamUrl('nhk', 'nhk-unknown'), /Unknown NHK station:/);
+        assert.equal(calls.length, 0);
+      }
+    );
+  });
+
+  test('F3c: 放送終了した nhk-r2 は未知局として reject され fetch されない（#146）', async () => {
+    await withStubbedFetch(
+      async () => new Response(FIXTURE_XML, { status: 200 }),
+      async (calls) => {
+        await assert.rejects(getStreamUrl('nhk', 'nhk-r2'), /Unknown NHK station: nhk-r2/);
         assert.equal(calls.length, 0);
       }
     );
@@ -119,7 +128,7 @@ describe('getStreamUrl: throw 系（fetch は呼ばれない）', () => {
 });
 
 describe('getStreamUrl: NHK 動的取得の失敗・成功', () => {
-  test('F2: グローバル fetch が失敗しても NHK 3局はフォールバックURLを返す', async () => {
+  test('F2: グローバル fetch が失敗しても NHK 2局はフォールバックURLを返す', async () => {
     const handlers = [
       async () => {
         throw new Error('network down');
@@ -138,14 +147,14 @@ describe('getStreamUrl: NHK 動的取得の失敗・成功', () => {
             expiresAt: null,
           });
         }
-        // 新仕様: 失敗直後60秒は再試行が抑制されるため、3局連続でも
-        // fetch は初回の1回のみで、残り2局は即フォールバックになる
+        // 新仕様: 失敗直後60秒は再試行が抑制されるため、2局連続でも
+        // fetch は初回の1回のみで、残り1局は即フォールバックになる
         assert.equal(calls.length, 1, '失敗直後は抑制され fetch は初回のみのはず');
       });
     }
   });
 
-  test('F1: グローバル fetch 成功時は3局とも動的URL。fetch は合計1回', async () => {
+  test('F1: グローバル fetch 成功時は2局とも動的URL。fetch は合計1回', async () => {
     await withStubbedFetch(
       async () => new Response(FIXTURE_XML, { status: 200 }),
       async (calls) => {

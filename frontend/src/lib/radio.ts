@@ -17,22 +17,15 @@ export interface RadioStation {
  */
 export const NHK_STATIONS: RadioStation[] = [
   {
-    id: 'nhk-r1',
-    name: 'NHKラジオ第1',
+    id: 'nhk-am',
+    name: 'NHK AM',
     description: 'ニュース、スポーツ、情報番組',
     service: 'nhk',
     requiresBackend: true,
   },
   {
-    id: 'nhk-r2',
-    name: 'NHKラジオ第2',
-    description: '教育番組、語学番組',
-    service: 'nhk',
-    requiresBackend: true,
-  },
-  {
     id: 'nhk-fm',
-    name: 'NHK-FM',
+    name: 'NHK FM',
     description: '音楽番組、クラシック、ジャズ',
     service: 'nhk',
     requiresBackend: true,

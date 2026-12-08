@@ -111,7 +111,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           if (!mounted) return
           clearPlaybackWatchdog()
           setIsLoading(false)
-          // NHK ラジオ第2 等は時間帯によって放送休止する。
+          // 局によっては時間帯で放送を休止する。
           // hls.js が media playlist 取得で 4xx を受けた場合は壊れているのではなく
           // オフエア中の可能性が高いので、そう案内する。
           const httpCode = (data as { response?: { code?: number } }).response?.code

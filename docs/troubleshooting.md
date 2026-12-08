@@ -275,7 +275,7 @@
 
 **1. NHKのストリーミングURLが変更された**
 - **確認方法**: NHKらじるらじるのみエラー
-- **対処法**: ストリーム URL はバックエンド（`backend/src/scrapers/radio.ts`）が NHK 公式 config XML から動的に取得しており、通常は URL の変更に自動で追随する。動的取得に失敗した場合は同ファイルのフォールバック定数（`NHK_FALLBACK_STREAM_URLS`）が使われるため、URL が変わった場合は公式 config の内容を確認し、必要に応じてフォールバック定数を最新の URL に更新する
+- **対処法**: ストリーム URL はバックエンド（`backend/src/scrapers/radio.ts`）が NHK 公式 config XML から動的に取得しており、通常は URL の変更に自動で追随する。動的取得に失敗した場合は同ファイルのフォールバック定数（`NHK_FALLBACK_STREAM_URLS`）が使われるため、URL が変わった場合は公式 config の内容を確認し、必要に応じてフォールバック定数を最新の URL に更新する。対象は NHK AM（`nhk-am`、config の `r1hls`）と NHK FM（`nhk-fm`、`fmhls`）。config にはラジオ第2の `r2hls` が残っているが、第2は 2026-03-29 で放送終了しているため使わない
 
 **2. radikoでエリア外と判定される**
 - **確認方法**: radiko局を選ぶと「今の接続は radiko の石川県エリアの対象外と判定されました」という理由が読み上げられる、または API が `403` を返す

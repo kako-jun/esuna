@@ -29,7 +29,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 | RSS news feeds | ✅ Working |
 | Aozora Bunko (novels) | ⚠️ Unstable |
 | Podcast | ✅ Working |
-| NHK Radio (HLS streaming) | ✅ Working |
+| NHK Radio: NHK AM and NHK FM (HLS streaming) | ✅ Working |
 | 5ch | ⚠️ Board names only (threads/posts not supported) |
 | X / Twitter | ❌ API not available |
 | radiko | ✅ Working (live simulcast only; Ishikawa-area stations only, area restrictions apply) |
