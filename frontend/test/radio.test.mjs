@@ -511,7 +511,7 @@ describe('NHK の局: AM と FM の2波（#146）', () => {
       '../src/components/RadioStationList.tsx',
       '../src/components/RadioPlayer.tsx',
     ]) {
-      assert.doesNotMatch(readSource(path), /ラジオ第[12１２]|第[12１２]放送|NHK-FM|nhk-r2/, path)
+      assert.doesNotMatch(readSource(path), /ラジオ第[12１２]|第[12１２]放送|NHK-FM|nhk-r[12]/, path)
     }
   })
 })
