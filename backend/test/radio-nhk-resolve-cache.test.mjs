@@ -13,23 +13,21 @@ const TTL_MS = 6 * 60 * 60 * 1000;
 
 /** 第1世代の動的URL（フォールバック定数とはホストもパスも違う） */
 const GEN1_URLS = {
-  'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
-  'nhk-r2': 'https://dynamic-b.drdi.st.nhk/live/104/joined/master.m3u8',
+  'nhk-am': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
   'nhk-fm': 'https://dynamic-a.drdi.st.nhk/live/105/joined/master.m3u8',
 };
 
 /** 第2世代の動的URL（第1世代ともフォールバックとも違う） */
 const GEN2_URLS = {
-  'nhk-r1': 'https://dynamic-c.drdi.st.nhk/live/203/joined/master.m3u8',
-  'nhk-r2': 'https://dynamic-d.drdi.st.nhk/live/204/joined/master.m3u8',
+  'nhk-am': 'https://dynamic-c.drdi.st.nhk/live/203/joined/master.m3u8',
   'nhk-fm': 'https://dynamic-c.drdi.st.nhk/live/205/joined/master.m3u8',
 };
 
 const fixtureXml = (urls) =>
   `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n` +
   `<data><area>tokyo</area>` +
-  `<r1hls><![CDATA[${urls['nhk-r1']}]]></r1hls>` +
-  `<r2hls><![CDATA[${urls['nhk-r2']}]]></r2hls>` +
+  `<r1hls><![CDATA[${urls['nhk-am']}]]></r1hls>` +
+  `<r2hls><![CDATA[https://simul.drdi.st.nhk/live/4/joined/master.m3u8]]></r2hls>` +
   `<fmhls><![CDATA[${urls['nhk-fm']}]]></fmhls></data>\n</config>`;
 
 describe('resolveNhkStreamUrls: 成功・キャッシュ・TTL', () => {

@@ -490,3 +490,28 @@ describe('RADIKO_STATIONS: 石川エリア2局（#8）', () => {
     }
   })
 })
+
+describe('NHK の局: AM と FM の2波（#146）', () => {
+  test('F-N1: 一覧は NHK AM と NHK FM で、第2 は無い', () => {
+    assert.deepEqual(
+      radio.NHK_STATIONS.map((s) => [s.id, s.name]),
+      [['nhk-am', 'NHK AM'], ['nhk-fm', 'NHK FM']],
+    )
+    assert.equal(radio.getStationById('nhk-r2'), undefined)
+    assert.deepEqual(
+      radio.getAllStations().map((s) => s.id),
+      ['nhk-am', 'nhk-fm', 'MRO', 'HELLOFIVE', 'nhk-world'],
+    )
+  })
+
+  test('F-N2: 画面と読み上げの文面に旧局名が残っていない', () => {
+    for (const path of [
+      '../src/lib/radio.ts',
+      '../src/lib/service-copy.ts',
+      '../src/components/RadioStationList.tsx',
+      '../src/components/RadioPlayer.tsx',
+    ]) {
+      assert.doesNotMatch(readSource(path), /ラジオ第[12１２]|第[12１２]放送|NHK-FM|nhk-r2/, path)
+    }
+  })
+})

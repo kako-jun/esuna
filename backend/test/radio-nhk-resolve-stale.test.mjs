@@ -15,16 +15,15 @@ const TTL_MS = 6 * 60 * 60 * 1000;
 const RETRY_AFTER_FAILURE_MS = 60_000;
 
 const DYNAMIC_URLS = {
-  'nhk-r1': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
-  'nhk-r2': 'https://dynamic-b.drdi.st.nhk/live/104/joined/master.m3u8',
+  'nhk-am': 'https://dynamic-a.drdi.st.nhk/live/103/joined/master.m3u8',
   'nhk-fm': 'https://dynamic-a.drdi.st.nhk/live/105/joined/master.m3u8',
 };
 
 const FIXTURE_XML =
   `<?xml version="1.0" encoding="UTF-8"?>\n<config>\n` +
   `<data><area>tokyo</area>` +
-  `<r1hls><![CDATA[${DYNAMIC_URLS['nhk-r1']}]]></r1hls>` +
-  `<r2hls><![CDATA[${DYNAMIC_URLS['nhk-r2']}]]></r2hls>` +
+  `<r1hls><![CDATA[${DYNAMIC_URLS['nhk-am']}]]></r1hls>` +
+  `<r2hls><![CDATA[https://simul.drdi.st.nhk/live/4/joined/master.m3u8]]></r2hls>` +
   `<fmhls><![CDATA[${DYNAMIC_URLS['nhk-fm']}]]></fmhls></data>\n</config>`;
 
 describe('resolveNhkStreamUrls: TTL 切れ後の失敗は古いキャッシュを返す (D5)', () => {

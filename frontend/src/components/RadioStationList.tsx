@@ -35,7 +35,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   onMount(() => {
     setTimeout(() => {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.radio} の一覧です。${allStations.length}局あります。NHKラジオ第2は時間帯により放送休止することがあります。`,
+        `${FORMAL_SERVICE_NAMES.radio} の一覧です。${allStations.length}局あります。`,
       )
       setTimeout(speakStation, 2000)
     }, 500)

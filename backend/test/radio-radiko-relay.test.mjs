@@ -292,7 +292,7 @@ describe('DT-W1: 中継経由と直接経路の選択', () => {
     globalThis.fetch = () => Promise.reject(new Error('network down'));
     let relayFetchCalls = 0;
     try {
-      const result = await getStreamUrl('nhk', 'nhk-r1', {
+      const result = await getStreamUrl('nhk', 'nhk-am', {
         radikoRelay: { url: RELAY_URL },
         fetchFn: async () => {
           relayFetchCalls += 1;
