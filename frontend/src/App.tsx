@@ -259,7 +259,7 @@ export default function App() {
           // 記事画面は sessionStorage の選択中フィードを読むので、記録したフィードを復元する。
           // 復元しないと、前に選んだ別フィードの記事が開いてしまう (#142)
           if (typeof window !== 'undefined') {
-            sessionStorage.setItem('selectedRSSFeed', JSON.stringify(progress.data.feed))
+            sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(progress.data.feed))
           }
           // 記事の取得が終わったあとに、RSSArticleReader がこの記事へ移る（リンク優先）
           store.setResumeArticleLocator({
@@ -1013,7 +1013,7 @@ export default function App() {
                       // お気に入りから新しく開くときは、前回の再開指定を持ち越さない (#142)
                       store.setResumeArticleLocator(null)
                       if (typeof window !== 'undefined') {
-                        sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))
+                        sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(favorite.data))
                       }
                       navigateTo('rss-articles')
                       speechManager()!.speak(`RSSフィード「${favorite.title}」を開きます`)

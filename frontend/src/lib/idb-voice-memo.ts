@@ -190,7 +190,7 @@ export async function idbClearAllMemos(): Promise<void> {
 // マイグレーション
 // --------------------------------------------------------------------------
 
-const MIGRATION_FLAG_KEY = 'esuna_idb_migrated'
+const MIGRATION_FLAG_KEY = 'esuna:idb_migrated'
 
 /**
  * LocalStorage から IndexedDB へのマイグレーション

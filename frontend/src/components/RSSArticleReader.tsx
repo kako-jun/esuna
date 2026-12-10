@@ -72,7 +72,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (disposed || seq !== loadSeq) return false
     try {
       const json =
-        typeof window !== 'undefined' ? sessionStorage.getItem('selectedRSSFeed') : null
+        typeof window !== 'undefined' ? sessionStorage.getItem('esuna:selectedRSSFeed') : null
       if (!json) return false
       const selected: unknown = JSON.parse(json)
       return (
@@ -128,7 +128,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   const loadArticles = async () => {
     const seq = ++loadSeq
     const feedJson =
-      typeof window !== 'undefined' ? sessionStorage.getItem('selectedRSSFeed') : null
+      typeof window !== 'undefined' ? sessionStorage.getItem('esuna:selectedRSSFeed') : null
     if (!feedJson) {
       // フィード未選択で画面を開けなかったときの再開指定の扱いは、保存値が壊れていた
       // ときとそろえ、shouldClearRSSResumeLocator('no-feed') の判断を通す (#142 レビュー Nit-1)
@@ -149,7 +149,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         typeof (parsed as { name?: unknown }).name !== 'string' ||
         typeof (parsed as { url?: unknown }).url !== 'string'
       ) {
-        throw new Error('invalid selectedRSSFeed')
+        throw new Error('invalid esuna:selectedRSSFeed')
       }
       selectedFeed = parsed as { name: string; url: string }
     } catch {
