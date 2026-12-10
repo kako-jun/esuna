@@ -9,7 +9,7 @@
 /** reload ループ防止のクールダウン(ミリ秒) */
 export const UPDATE_COOLDOWN_MS = 10_000
 /** 直近の更新時刻を保持する sessionStorage のキー */
-export const SW_UPDATE_STORAGE_KEY = 'esuna-sw-update-time'
+export const SW_UPDATE_STORAGE_KEY = 'esuna:sw-update-time'
 /** defer 判定の間隔(ミリ秒) */
 export const DEFER_CHECK_INTERVAL_MS = 3_000
 /** テキスト入力中だけは、これを超えたら強制的に進める(録音・再生・読み上げ中は待ち続ける) */

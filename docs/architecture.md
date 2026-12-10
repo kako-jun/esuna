@@ -303,6 +303,11 @@ POST /api/log
 }
 ```
 
+**ほかのキー**（名前は `アプリ名:項目` にそろえる。旧名の読み替えはしない）:
+- localStorage `esuna:idb_migrated` — ボイスメモを IndexedDB へ移し終えた印（`'1'`）
+- sessionStorage `esuna:selectedRSSFeed` — 記事画面が読む選択中の RSS フィード（`{ name, url }` の JSON）
+- sessionStorage `esuna:sw-update-time` — 更新の再読み込みのクールダウン時刻
+
 ---
 
 ## 音声合成設計

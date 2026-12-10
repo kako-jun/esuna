@@ -623,7 +623,7 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     // お気に入りから開く側: ラジオは再生画面へ、RSS は選択中フィードを復元して記事画面へ
     const app = byName('App.tsx').source;
     assert.ok(app.includes("case 'radio':"), 'App: お気に入りからラジオを開く分岐が無い');
-    assert.ok(app.includes("sessionStorage.setItem('selectedRSSFeed', JSON.stringify(favorite.data))"), 'App: お気に入りから RSS を開くときにフィードを復元していない');
+    assert.ok(app.includes("sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(favorite.data))"), 'App: お気に入りから RSS を開くときにフィードを復元していない');
     // RSS は URL が無いお気に入りでは記事画面へ進まず、フィード一覧へ落とす (レビュー S-4)
     const rssCase = app.slice(app.indexOf("case 'rss-feed':"), app.indexOf("case 'radio':"));
     assert.ok(rssCase.includes('favorite.data?.url'), 'App: RSS お気に入りで URL の有無を見ていない');

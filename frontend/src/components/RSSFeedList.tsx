@@ -94,7 +94,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
           // 一覧から新しく選んだときは、前回の再開指定を持ち越さない (#142)
           store.setResumeArticleLocator(null)
           if (typeof window !== 'undefined') {
-            sessionStorage.setItem('selectedRSSFeed', JSON.stringify(feed))
+            sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(feed))
           }
           props.speech.speak(
             `${feed.name} の記事一覧を開いています。外部サイトから取得するため、少し待ってください。`,

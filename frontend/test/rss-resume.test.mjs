@@ -164,7 +164,7 @@ describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
 describe('App の「前回の続きから」RSS 分岐 (#142)', () => {
   const rssCase = appSource.slice(appSource.indexOf("case 'rss-article':"), appSource.indexOf("case '5ch-thread':"))
   test('記録したフィードを sessionStorage へ復元してから記事画面へ進む', () => {
-    assert.ok(rssCase.includes("sessionStorage.setItem('selectedRSSFeed', JSON.stringify(progress.data.feed))"), 'フィードを復元していない')
+    assert.ok(rssCase.includes("sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(progress.data.feed))"), 'フィードを復元していない')
     assert.ok(rssCase.includes('store.setResumeArticleLocator({'), '再開指定を渡していない')
     assert.ok(rssCase.includes('link: progress.data.articleLink ?? null'), '記事リンクを渡していない')
     assert.ok(rssCase.includes("navigateTo('rss-articles')"), '記事画面へ進んでいない')
