@@ -13,7 +13,7 @@ export interface AppSettings {
     pitch: number // ピッチ (0 - 2)
     volume: number // 音量 (0 - 1)
     voice: string | null // 音声名
-    builtinVoice: string | null // ダウンロードした声(piper-plus)の id。null は標準の声だけ使う
+    builtinVoice: string | null // ダウンロードした声(piper-plus)の id。null はブラウザの声だけ使う
   }
   // UI設定
   ui: {

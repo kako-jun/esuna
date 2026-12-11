@@ -282,7 +282,7 @@ export function registerWithAutoUpdate(isExtraSpeechActive: () => boolean = () =
     () => Date.now(),
     () => {
       const s = window.speechSynthesis
-      // ダウンロードした声(AudioContext で再生)の読み上げ中も、ブラウザ標準の声と同じく待つ
+      // ダウンロードした声(AudioContext で再生)の読み上げ中も、ブラウザの声と同じく待つ
       return (!!s && (s.speaking || s.pending)) || isExtraSpeechActive()
     }
   )

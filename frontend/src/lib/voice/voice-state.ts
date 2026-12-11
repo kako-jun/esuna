@@ -8,7 +8,7 @@ export type VoiceState =
   | { kind: 'ready'; outdated: boolean; updating: { doneBytes: number; totalBytes: number } | null }
   | { kind: 'failed'; reason: 'missing' | 'unsupported' | 'error' | 'busy' }
 
-/** 読み上げに使う経路。builtin はダウンロードした声、standard はブラウザ標準の声 */
+/** 読み上げに使う経路。builtin はダウンロードした声、standard はブラウザの声 */
 export interface BackendChoice {
   backend: 'builtin' | 'standard'
   /** ブラウザの声に落ちていることを、これから 1 回伝えるか */

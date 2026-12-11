@@ -4,7 +4,7 @@
 // ラベルの「|」は折り返せる位置(wrappedLabel)。
 //
 // ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため。経緯は下の
-// PITCH_FIXED_NOTICE の節)。保存したピッチの値そのものは消さず、ブラウザ標準の声の
+// PITCH_FIXED_NOTICE の節)。保存したピッチの値そのものは消さず、ブラウザの声の
 // 読み上げでは SpeechManager がそのまま使う(storage.ts・data-backup.ts の形式も変えない)。
 
 export const SPEED_PRESETS = [
@@ -20,7 +20,7 @@ export const SPEED_PRESETS = [
  * ピッチの調査(#113): 内蔵エンジン(piper-plus)へ渡せる合成パラメータは lengthScale だけで、
  * ピッチの指定は無い(lib/voice/engine-protocol.ts・engine.ts)。再生側も playbackParams が
  * 再生倍率を常に標準に固定し、ピッチは受け取らない(lib/voice/player.ts)。そのため保存ピッチは
- * 内蔵の声には一切効かず、効くのはブラウザ標準の声(SpeechSynthesisUtterance.pitch)だけ。
+ * 内蔵の声には一切効かず、効くのはブラウザの声(SpeechSynthesisUtterance.pitch)だけ。
  * #113 の決定により、ピッチの設定は本人の画面から外した(介助者メニューへも移さない)。
  * 保存値は残し、この案内は「保存ピッチが標準以外なのに内蔵の声では効かない」ことを伝えるために残す
  */

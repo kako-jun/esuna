@@ -1,7 +1,7 @@
 // ダウンロードした声の再生側。合成(重い)と再生を、世代番号で守りながら順番に回す。
 // - stop() や割り込みの speak で世代番号が進むと、それ以前の合成結果は届いても再生しない
 // - 文ごとに分けて合成し、次の文は再生中に先読みして合成する(待ち時間を減らす)
-// - 合成や再生に失敗したら、失敗した文と残りを onFailure に渡す(標準の声で続けるのは呼び出し側)
+// - 合成や再生に失敗したら、失敗した文と残りを onFailure に渡す(ブラウザの声で続けるのは呼び出し側)
 // DOM・ONNX には触れない。合成と音の出力は deps から受け取る(単体テストでは偽物を渡す)。
 import { SYNTH_PARAMS } from './manifest.ts'
 import { shareInFlight } from './synth-cache.ts'
@@ -406,7 +406,7 @@ export class BuiltinPlayer {
       if (generation !== this.generation) throw new StaleError()
     }
     // 英単語の読み割り当て(#81)は合成に渡す文面だけに適用する。segment.text は原文のまま
-    // 残し、キャッシュのキー・合成に失敗して標準の声へ渡す文(onFailure)・表示には影響させない
+    // 残し、キャッシュのキー・合成に失敗してブラウザの声へ渡す文(onFailure)・表示には影響させない
     const synthesize = () =>
       this.deps.synthesize(applyEnglishReadings(segment.text), { lengthScale }, () => generation !== this.generation)
     const audio =

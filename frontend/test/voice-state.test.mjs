@@ -7,7 +7,7 @@ const {
 } = await import('../src/lib/voice/voice-state.ts');
 
 describe('読み上げの経路の判定(フォールバック)', () => {
-  test('使っていないときは標準の声で、何も伝えない', () => {
+  test('使っていないときはブラウザの声で、何も伝えない', () => {
     assert.deepEqual(chooseBackend({ kind: 'off' }, false), { backend: 'standard', announceFallback: false });
   });
 

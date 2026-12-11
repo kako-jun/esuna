@@ -43,7 +43,7 @@ const READY = { kind: 'ready', outdated: false, updating: null };
 const reset = () => { spoken.length = 0; cancels = 0; };
 
 describe('SpeechManager の経路選択', () => {
-  test('使っていないときは標準の声。案内は付けない', () => {
+  test('使っていないときはブラウザの声。案内は付けない', () => {
     reset();
     const b = fakeBuiltin({ kind: 'off' });
     new SpeechManager(b).speak('こんにちは');
@@ -81,7 +81,7 @@ describe('SpeechManager の経路選択', () => {
     assert.deepEqual(spoken.map((s) => s.text), ['一']);
   });
 
-  test('ダウンロードした声の合成が失敗したら、案内は 1 回に一本化して標準の声で続ける', () => {
+  test('ダウンロードした声の合成が失敗したら、案内は 1 回に一本化してブラウザの声で続ける', () => {
     reset();
     const b = fakeBuiltin(READY);
     const m = new SpeechManager(b);
@@ -119,7 +119,7 @@ describe('SpeechManager の経路選択', () => {
     assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '二']);
   });
 
-  test('標準の声へ回るときは、ダウンロードした声の読み上げを止める。stop は両方止める', () => {
+  test('ブラウザの声へ回るときは、ダウンロードした声の読み上げを止める。stop は両方止める', () => {
     reset();
     const b = fakeBuiltin({ kind: 'off' });
     const m = new SpeechManager(b);
@@ -155,7 +155,7 @@ describe('SpeechManager の経路選択', () => {
     m.setDefaults({ pitch: 0.7 });
     m.speak('一');
     assert.equal(spoken.at(-1).pitch, 0.7);
-    // 準備中・失敗(標準の声で読む)でも、有効な間は標準
+    // 準備中・失敗(ブラウザの声で読む)でも、有効な間は標準
     b.set({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     m.speak('二');
     assert.equal(spoken.at(-1).text, '二');

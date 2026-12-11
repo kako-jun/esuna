@@ -619,7 +619,7 @@ describe('失敗とフォールバックへの引き渡し', () => {
     assert.equal(h.events.filter((e) => Array.isArray(e)).length, 0);
   });
 
-  test('AudioContext が動かない(ユーザー操作の前など)ときは、失敗として標準の声に渡す', async () => {
+  test('AudioContext が動かない(ユーザー操作の前など)ときは、失敗としてブラウザの声に渡す', async () => {
     const h = makeHarness({ resumeTimeoutMs: 10 });
     h.setState('suspended');
     // resume() が効かない端末を模す
