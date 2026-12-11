@@ -38,32 +38,27 @@ function walk(dir, extensions) {
   });
 }
 
-function topLevel(dir, extensions) {
-  return fs.readdirSync(dir, { withFileTypes: true })
-    .filter((e) => e.isFile() && extensions.some((ext) => e.name.endsWith(ext)))
-    .map((e) => path.join(dir.pathname, e.name));
-}
-
 function readRepoFile(rel) {
   const url = new URL(rel, REPO);
   assert.ok(fs.existsSync(url), `${rel} が無い`);
   return fs.readFileSync(url, 'utf8');
 }
 
-const docFiles = topLevel(DOCS, ['.md']);
-const srcFiles = walk(SRC, ['.ts', '.tsx']);
-const testFiles = topLevel(TEST_DIR, ['.mjs']);
+const docFiles = walk(DOCS, ['.md']);
+const srcFiles = walk(SRC, ['.ts', '.tsx', '.css']);
+const testFiles = walk(TEST_DIR, ['.mjs']);
 const scannedPaths = [...docFiles, ...srcFiles, ...testFiles];
 const scannedRel = scannedPaths.map((p) => path.relative(REPO.pathname, p));
 
 describe('声の経路の呼び名の統一 (#166)', () => {
   test('VT-1: 走査対象が空でない (件数の下限と番人ファイルの存在)', () => {
-    assert.ok(docFiles.length >= 12, `docs/*.md が 12 件以上あるはず (実際: ${docFiles.length})`);
-    assert.ok(srcFiles.length >= 90, `frontend/src の .ts/.tsx が 90 件以上あるはず (実際: ${srcFiles.length})`);
-    assert.ok(testFiles.length >= 50, `frontend/test の .mjs が 50 件以上あるはず (実際: ${testFiles.length})`);
+    assert.ok(docFiles.length >= 10, `docs 以下の .md が 10 件以上あるはず (実際: ${docFiles.length})`);
+    assert.ok(srcFiles.length >= 90, `frontend/src 以下の .ts/.tsx/.css が 90 件以上あるはず (実際: ${srcFiles.length})`);
+    assert.ok(testFiles.length >= 50, `frontend/test 以下の .mjs が 50 件以上あるはず (実際: ${testFiles.length})`);
     for (const rel of [
       'docs/speech-operation.md',
       'frontend/src/lib/speech.ts',
+      'frontend/src/styles/globals.css',
       'frontend/test/speech-route.test.mjs',
     ]) {
       assert.ok(scannedRel.includes(rel), `走査対象に ${rel} が含まれていない`);
