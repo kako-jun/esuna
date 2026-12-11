@@ -410,7 +410,7 @@ describe('BuiltinVoice の二重取得の防止', () => {
     for (let i = 0; i < 100 && v.getState().kind !== 'ready'; i++) await new Promise((r) => setTimeout(r, 5));
     assert.equal(v.getState().kind, 'ready');
     assert.equal(w.engines.length, 2);
-    // 2 回目も止まったら、再試行はしない(恒久の標準の声)
+    // 2 回目も止まったら、再試行はしない(恒久のブラウザの声)
     v.markFailed(dead);
     v.prepareAudio();
     assert.equal(v.getState().kind, 'failed');

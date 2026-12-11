@@ -3,7 +3,7 @@ import type { BuiltinVoice } from './voice/builtin-voice.ts'
 import { FALLBACK_NOTICE, SLOW_NOTICE, chooseBackend } from './voice/voice-state.ts'
 
 /**
- * ブラウザ標準の声で読む文の区切り。句点・感嘆符・疑問符・改行で切る(区切り文字は前の文に付ける)。
+ * ブラウザの声で読む文の区切り。句点・感嘆符・疑問符・改行で切る(区切り文字は前の文に付ける)。
  * 一時停止の予備(文の頭から読み直す。#104 段階 2a)で「いま読んでいる文」を知るために使う
  */
 export function splitSpeechSentences(text: string): string[] {
@@ -11,7 +11,7 @@ export function splitSpeechSentences(text: string): string[] {
   return parts.map((p) => p.trim()).filter((p) => p.length > 0)
 }
 
-/** ブラウザ標準の声の連続読み上げの鎖 (現在位置の追跡用) */
+/** ブラウザの声の連続読み上げの鎖 (現在位置の追跡用) */
 interface StandardChain {
   sentences: string[]
   index: number
@@ -31,8 +31,8 @@ interface StandardChain {
   issuance: number
 }
 
-// 読み上げ層。既定はブラウザ標準の声。ダウンロードした声(piper-plus + つくよみちゃん、#82)を有効にして
-// 準備ができているときだけダウンロードした声で読み、それ以外(未ダウンロード・ダウンロード中・失敗)は標準の声で続ける。
+// 読み上げ層。既定はブラウザの声。ダウンロードした声(piper-plus + つくよみちゃん、#82)を有効にして
+// 準備ができているときだけダウンロードした声で読み、それ以外(未ダウンロード・ダウンロード中・失敗)はブラウザの声で続ける。
 // 停止・割り込み・連続読み上げ・一時停止・再開・読み上げ中の判定は、どちらの声でも同じ振る舞いにする。
 export class SpeechManager {
   private synthesis: SpeechSynthesis
@@ -46,14 +46,14 @@ export class SpeechManager {
   // Session ID to discard stale onend callbacks after cancel()
   private queueSessionId = 0
   private builtin: BuiltinVoice
-  // 標準の声に落ちていることを、すでに伝えたか(ダウンロードした声が準備できたらリセットする)
+  // ブラウザの声に落ちていることを、すでに伝えたか(ダウンロードした声が準備できたらリセットする)
   private fallbackNoticed = false
-  // 合成待ちが長いと伝えている間は true(音が出たら標準の声の案内を止める)
+  // 合成待ちが長いと伝えている間は true(音が出たらブラウザの声の案内を止める)
   private slowNoticeSpoken = false
   // 一時停止中か(#104 段階 2a)。8 番の一時停止/再開の共有状態で、ラベルの向きは購読側がこれで決める
   private pausedFlag = false
   private pauseListeners = new Set<(paused: boolean) => void>()
-  // ブラウザ標準の声の連続読み上げの現在位置。文単位で鎖をつなぎ、一時停止の予備で使う。
+  // ブラウザの声の連続読み上げの現在位置。文単位で鎖をつなぎ、一時停止の予備で使う。
   // utterance は全て即時に発行してブラウザ側のキューに任せ、現在位置だけをイベントで追う
   // (1 文ずつ onend を待って次を出すと、onend が来ない環境では最初の文しか読まれない)
   private standardChain: StandardChain | null = null
@@ -67,7 +67,7 @@ export class SpeechManager {
     this.builtin.announce = (text) => this.announceVoiceState(text)
     let lastKind = this.builtin.getState().kind
     this.builtin.subscribe((state) => {
-      // ダウンロードした声が準備できた・やめた・ダウンロードをやり直したときは、次の標準の声への切り替えをまた 1 回伝える
+      // ダウンロードした声が準備できた・やめた・ダウンロードをやり直したときは、次のブラウザの声への切り替えをまた 1 回伝える
       // (ダウンロード中の進捗の更新では戻さない)
       if (state.kind !== lastKind && (state.kind === 'ready' || state.kind === 'off' || state.kind === 'fetching')) {
         this.fallbackNoticed = false
@@ -135,7 +135,7 @@ export class SpeechManager {
         }
       },
       onFailure: (failedTexts, error) => {
-        // 合成・再生に失敗したら、その文と残りを標準の声で続ける
+        // 合成・再生に失敗したら、その文と残りをブラウザの声で続ける
         this.slowNoticeSpoken = false
         const blocked = (error as { name?: string } | null)?.name === 'AudioBlockedError'
         // 出力が使えないだけ(操作の前など)なら、ダウンロードした声は失敗にせず、次の操作でやり直す
@@ -163,7 +163,7 @@ export class SpeechManager {
     this.startStandardChain(sentences, rate, pitch, volume, notice)
   }
 
-  /** 標準の声の鎖を始める。units が鎖の単位で、speak は全文を 1 単位、speakQueue は文を単位にする */
+  /** ブラウザの声の鎖を始める。units が鎖の単位で、speak は全文を 1 単位、speakQueue は文を単位にする */
   private startStandardChain(units: string[], rate: number, pitch: number, volume: number, notice: boolean) {
     const sessionId = ++this.queueSessionId
     this.synthesis.cancel()
@@ -272,7 +272,7 @@ export class SpeechManager {
     const utterance = new SpeechSynthesisUtterance(text)
     if (this.currentVoice) utterance.voice = this.currentVoice
     utterance.rate = rate
-    // ダウンロードした声が有効な間は、標準の声で読むとき(準備中・失敗)も標準に固定する。保存した値は変えない(#119)
+    // ダウンロードした声が有効な間は、ブラウザの声で読むとき(準備中・失敗)も標準に固定する。保存した値は変えない(#119)
     utterance.pitch = this.builtin.getState().kind === 'off' ? pitch : 1
     utterance.volume = volume
     utterance.lang = 'ja-JP'
@@ -307,7 +307,7 @@ export class SpeechManager {
       this.playBuiltin([text], rate, pitch, volume, interrupt, fixed)
       return
     }
-    // 標準の声に切り替わる場合、ダウンロードした声の読み上げが残っていれば止める
+    // ブラウザの声に切り替わる場合、ダウンロードした声の読み上げが残っていれば止める
     if (interrupt) this.builtin.player.stop()
     if (interrupt) {
       // 新しい読み上げ(割り込み)は、一時停止中の読み上げを捨てる(画面を離れたときと同じ扱い。#104)
@@ -378,7 +378,7 @@ export class SpeechManager {
   /**
    * 本当の一時停止(#104 段階 2a)。止めたものがあったら true。
    * - ダウンロードした声: AudioContext の suspend で時計ごと止まる。文の間の予約も止まり、再開すると間の残りだけ待つ(#122)
-   * - ブラウザ標準の声: まず speechSynthesis.pause()。効かない機種(paused にならず鳴り続ける)だけ印を付け、
+   * - ブラウザの声: まず speechSynthesis.pause()。効かない機種(paused にならず鳴り続ける)だけ印を付け、
    *   再開時に予備(いまの文の頭から読み直す)へ切り替える。効く/効かないの実機判定は未確認
    */
   pause(): boolean {

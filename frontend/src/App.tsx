@@ -135,7 +135,7 @@ export default function App() {
     setSpeechPitch(settings.speech.pitch)
     setSpeechRate(settings.speech.rate)
     // ダウンロードした声を有効にする操作をしたとき、保存したピッチが標準以外なら、標準に固定したことを声で伝える
-    // (保存した値は書き換えない。標準の声に戻すと、元のピッチで読む)。起動時の復元(下の initFromSettings)では鳴らさない
+    // (保存した値は書き換えない。ブラウザの声に戻すと、元のピッチで読む)。起動時の復元(下の initFromSettings)では鳴らさない
     const watcher = createBuiltinWatcher({
       initialKind: getBuiltinVoice().getState().kind,
       getPitch: speechPitch,
@@ -656,7 +656,7 @@ export default function App() {
         },
       },
       // 4 は空き。ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため)。
-      // 保存したピッチの値は消さず、ブラウザ標準の声ではそのまま使う。詰めない
+      // 保存したピッチの値は消さず、ブラウザの声ではそのまま使う。詰めない
       { label: '', action: () => {} },
       // 中央のマスに、押すと変わる次の値(音量)を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。押すと声で読む
       // 案内では値そのものでなく静的な役割名で名指しする(#130 レビュー SHOULD-2 の (b))

@@ -2,7 +2,7 @@
 // - 世代が古くなった要求は、Worker へ送る前に捨てる。送信済みで世代が古くなった要求は、結果を待たず即 reject する
 //   (Worker は途中で止められないので、新しい要求は実行中の合成が終わってから始まる。先頭には送る)
 // - Worker が死んだ(error・messageerror・期限切れ)ら、保留中の全要求を reject し、以後の要求も即 reject する
-//   (プレイヤーは失敗を受けて標準の声へ落ちる。無期限に待たない)
+//   (プレイヤーは失敗を受けてブラウザの声へ落ちる。無期限に待たない)
 // Worker は差し替えられる(単体テストでは偽物を渡す)。
 import { StaleError } from './player.ts'
 import type { Engine, EngineBuffers, FromWorker, SynthesizedAudio, ToWorker } from './engine-protocol.ts'

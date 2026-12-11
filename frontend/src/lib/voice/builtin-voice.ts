@@ -257,7 +257,7 @@ export class BuiltinVoice {
    * (合成の完了後に作ると、自動再生の制限で動かないブラウザがある)。失敗しても何もしない。
    */
   prepareAudio(): void {
-    // エンジンが止まって失敗にした直後は、次の操作で 1 回だけ再初期化を試す(一過性の失敗で恒久の標準の声にしない)
+    // エンジンが止まって失敗にした直後は、次の操作で 1 回だけ再初期化を試す(一過性の失敗で恒久のブラウザの声にしない)
     if (this.state.kind === 'failed' && this.retryable && this.retriesLeft > 0 && this.voiceId) {
       this.retriesLeft--
       this.retryable = false
@@ -401,7 +401,7 @@ export class BuiltinVoice {
       const ctx = this.env.getContext()
       if (ctx.state === 'suspended') void ctx.resume().catch(() => {})
     } catch {
-      // 作れない端末では、再生のときに失敗として標準の声へ回す
+      // 作れない端末では、再生のときに失敗としてブラウザの声へ回す
     }
   }
 
