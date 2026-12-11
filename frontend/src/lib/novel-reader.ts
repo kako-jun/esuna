@@ -70,8 +70,11 @@ export function novelSectionInfo(
 }
 
 /**
- * 作品を開いた直後の自動開始のキュー。開始案内と本文を 1 本の speakQueue にし、
- * 案内を固定時間で区切って本文を割り込ませない（#131）。
+ * 作品を開いたときに読むキュー（#137）。まず題名だけを読み、本文は読まない。
+ * 開始案内に続けて、今いる区切りの案内（作品名・何番目か・見出しまたは書き出し。
+ * novelSectionInfo）までを 1 本の speakQueue にする。本文そのものは
+ * 4 番「本文を読む」という別の明示操作でだけ始める（#131 の「案内＋本文の
+ * 自動開始」は #137 の決定で置き換えた）。
  * alreadyLoaded は、本文が読み込み済みのまま画面へ入り直したとき（短い案内にする）。
  */
 export function novelStartQueueTexts(args: {
@@ -87,15 +90,15 @@ export function novelStartQueueTexts(args: {
   if (alreadyLoaded) {
     if (!section) return []
     return [
-      `「${workTitle}」を開きました。${index + 1}番目の区切りから読み上げます。`,
-      novelSectionSpeechText(section, index, workTitle),
+      `「${workTitle}」を開きました。`,
+      novelSectionInfo(section, index, sections.length, workTitle),
     ]
   }
   const announcement =
     `${FORMAL_SERVICE_NAMES.aozora} の「${workTitle}」を開きました。` +
     `全${sections.length}個の区切りがあります。` +
-    `${resumed !== null ? `${resumed + 1}番目の区切りから読み上げます` : '最初から読み上げます'}。` +
+    `${resumed !== null ? `${resumed + 1}番目の区切りです` : '最初の区切りです'}。` +
     `${progressNote}`
   if (!section) return [announcement]
-  return [announcement, novelSectionSpeechText(section, index, workTitle)]
+  return [announcement, novelSectionInfo(section, index, sections.length, workTitle)]
 }

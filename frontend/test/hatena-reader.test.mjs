@@ -55,15 +55,17 @@ describe('はてなコメント (#131)', () => {
     assert.ok(!info.includes('続きます'));
   });
 
-  test('開いた直後は「案内＋最初のコメント」が 1 本のキューになる', () => {
+  test('開いたときは「案内＋最初のコメントの案内」が 1 本のキューになり、本文は入らない (#137)', () => {
     const queue = hatenaCommentStartQueue([comment]);
-    assert.deepEqual(queue, ['1件のコメントを読み込みました', 'user1さん', comment.text]);
+    assert.deepEqual(queue, ['1件のコメントを読み込みました', hatenaCommentInfo(comment, 0, 1)]);
+    assert.ok(!queue.join('').includes('続きます'), '開いたときの読み上げにコメント本文が混入している');
     assert.deepEqual(hatenaCommentStartQueue([]), []);
   });
 
-  test('入り直し (onInit): キャッシュが今のエントリーのものなら案内＋今のコメントを読む', () => {
+  test('入り直し (onInit): キャッシュが今のエントリーのものなら案内＋今のコメントの案内を読む (#137)', () => {
     const queue = hatenaCommentInitQueue([comment], comment, 'https://example.com/a/comments', 'https://example.com/a/comments');
-    assert.deepEqual(queue, ['はてなブックマーク コメント一覧', '1件のコメントがあります', 'user1さん', comment.text]);
+    assert.deepEqual(queue, ['はてなブックマーク コメント一覧', '1件のコメントがあります', hatenaCommentInfo(comment, 0, 1)]);
+    assert.ok(!queue.join('').includes('続きます'), '入り直しの読み上げにコメント本文が混入している');
   });
 
   test('入り直し (onInit): キャッシュが前のエントリーのものなら画面名だけを読み、前のコメントは読まない', () => {
@@ -83,7 +85,7 @@ describe('はてなコメント (#131)', () => {
   });
 
   test('コンポーネントでは名前と本文を固定時間で分けず、5 番は案内になっている', () => {
-    assert.ok(commentSource.includes('props.speech.speakQueue(hatenaCommentStartQueue(comments))'), '自動開始のキューが無い');
+    assert.ok(commentSource.includes('props.speech.speakQueue(hatenaCommentStartQueue(comments))'), '開いたときの案内のキューが無い');
     assert.ok(commentSource.includes('hatenaCommentReadQueue('), '4 番が名前と本文の 1 本の鎖を使っていない');
     assert.ok(!commentSource.includes('}, 1000)'), '固定 1 秒タイマーが残っている');
     assert.ok(commentSource.includes('action: speakCommentInfo'), '5 番がコメントの案内でない');
@@ -124,8 +126,9 @@ describe('はてなコメント (#131)', () => {
 
   test('コンポーネントの手動パス (4 番・5 番・自動送り) は出典ガードを通る', () => {
     assert.ok(commentSource.includes('hatenaCommentInfoSpeech('), '5 番が出典ガード付きの案内を使っていない');
-    // 自動送り (onNext) と前後移動は speakComment 経由なので、同じガードで守られる
-    assert.ok(commentSource.includes('setTimeout(speakComment, 100)'), '移動後の読み上げが speakComment 経由でない');
+    // 前後移動は案内 (speakCommentInfo) 経由で、出典ガードを通る (#137)。
+    // 本文を読むのは 4 番と、明示設定の自動送り (onNext) の speakComment だけ
+    assert.ok(commentSource.includes('setTimeout(speakCommentInfo, 100)'), '移動後の読み上げが案内経由でない');
     assert.ok(
       (commentSource.match(/store\.state\.hatenaCommentsSourceUrl/g) ?? []).length >= 3,
       'onInit・4 番・5 番のすべてが出典 URL を渡していない',

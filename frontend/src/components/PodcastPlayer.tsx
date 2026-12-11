@@ -227,6 +227,9 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     }
   }
 
+  // 前/次への移動と、音声が無い回の自動開始で読む回の情報。
+  // 番組名・題名・状態・何番目と説明の要約までで、説明の全文は読まない (#137)。
+  // 全文は 4 番「エピソードの説明」を同じ回でもう一度押したときだけ読む
   const speakEpisode = () => {
     const ep = store.getCurrentEpisode()
     const podcast = store.state.selectedPodcast
@@ -238,7 +241,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         store.state.currentEpisodeIndex,
         store.state.podcastEpisodes.length,
         isPlaying(),
-        true,
+        false,
       ),
       { interrupt: true },
     )

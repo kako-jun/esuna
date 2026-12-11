@@ -1,8 +1,10 @@
 /**
  * はてなブックマークの記事一覧・コメント一覧（HatenaEntryReader /
- * HatenaCommentReader）の文言の組み立て（#131）。
- * 小説と同じく、開いたら「案内＋最初の項目」を 1 本の speakQueue で読み始め、
+ * HatenaCommentReader）の文言の組み立て（#131、開いたときの読み上げは #137 で改訂）。
  * 4 番は項目を読む、5 番は項目の案内（位置と題名など）だけを読む、に分ける。
+ * 開いたときは、記事一覧では題名と概要まで（本文はこの画面には無い）、
+ * コメント一覧では案内（名前と書き出し）までを読み、コメント本文は
+ * 4 番「コメントを読む」という別の明示操作でだけ始める（#137）。
  */
 
 export interface HatenaEntryLike {
@@ -48,10 +50,16 @@ export function hatenaCommentInfo(comment: HatenaCommentLike, index: number, tot
   return opening ? `${base}。${opening}` : base
 }
 
-/** コメント一覧を開いた直後の自動開始のキュー（読み込みの案内＋最初のコメント） */
+/**
+ * コメント一覧を開いたときに読むキュー（読み込みの案内＋最初のコメントの案内）。
+ * 本文は続けず、案内（何番目かと名前と書き出し）までで止める（#137）
+ */
 export function hatenaCommentStartQueue(comments: HatenaCommentLike[]): string[] {
   if (comments.length === 0) return []
-  return [`${comments.length}件のコメントを読み込みました`, ...hatenaCommentTexts(comments[0])]
+  return [
+    `${comments.length}件のコメントを読み込みました`,
+    hatenaCommentInfo(comments[0], 0, comments.length),
+  ]
 }
 
 /** コメントが今のエントリーのものでない（取得中）ときに読む安全な案内 */
@@ -107,10 +115,10 @@ export function hatenaCommentInfoSpeech(
 }
 
 /**
- * コメント一覧へ入り直したとき（onInit）の自動開始のキュー。
+ * コメント一覧へ入り直したとき（onInit）に読むキュー。
  * キャッシュされたコメントが、今開いているエントリーのものでないときは、
  * 前のエントリーのコメントを今のものとして読み上げないよう、画面名だけを返す。
- * 読み込み（onMount 側）が終われば、そちらのキューが正しいコメントを読み始める
+ * 出典が合っていても、読むのは今のコメントの案内までで、本文は読まない（#137）
  */
 export function hatenaCommentInitQueue(
   comments: HatenaCommentLike[],
@@ -121,7 +129,12 @@ export function hatenaCommentInitQueue(
   const pageName = 'はてなブックマーク コメント一覧'
   if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) return [pageName]
   if (comments.length > 0 && currentComment) {
-    return [pageName, `${comments.length}件のコメントがあります`, ...hatenaCommentTexts(currentComment)]
+    const index = comments.indexOf(currentComment)
+    return [
+      pageName,
+      `${comments.length}件のコメントがあります`,
+      hatenaCommentInfo(currentComment, index >= 0 ? index : 0, comments.length),
+    ]
   }
   return [pageName]
 }
