@@ -95,7 +95,7 @@ function makeEnv({ builtinState = { kind: 'off' }, pauseMode = 'effective' } = {
   return { synth, utterances, builtin, player, manager, pausedEvents };
 }
 
-/** 標準経路で文の鎖を始め、いま読んでいる utterance を返す */
+/** ブラウザ経路で文の鎖を始め、いま読んでいる utterance を返す */
 function startChain(env, texts = ['一。二。三。']) {
   env.manager.speakQueue(texts);
   return currentOf(env);
@@ -123,7 +123,7 @@ function errorCurrent(env, error = 'synthesis-failed') {
   return currentOf(env);
 }
 
-describe('SpeechManager 一時停止 (標準経路)', () => {
+describe('SpeechManager 一時停止 (ブラウザ経路)', () => {
   test('SP-1: pause は synthesis.pause を 1 回だけ呼び、true を返し、購読者へ true を通知する', () => {
     const env = makeEnv();
     startChain(env);
