@@ -2,6 +2,9 @@
  * 天気予報ヘルパー
  */
 
+import { language, t, weatherLang } from './i18n/index.ts'
+import type { MessageKey } from './i18n/index.ts'
+
 export interface WeatherData {
   city: string;
   temperature: number;
@@ -37,7 +40,7 @@ export async function fetchWeather(
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=ja`
+    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=${weatherLang(language())}`
     const response = await fetch(url, { signal: controller.signal })
 
     if (!response.ok) {
@@ -102,30 +105,45 @@ export function getCurrentTimeText(): string {
   const date = now.getDate();
   const hours = now.getHours();
   const minutes = now.getMinutes();
-  const dayOfWeek = ['日曜日', '月曜日', '火曜日', '水曜日', '木曜日', '金曜日', '土曜日'][now.getDay()];
+  const dayOfWeek = t(`weather.weekday${now.getDay()}` as MessageKey);
 
-  const period = hours < 12 ? '午前' : '午後';
+  const period = hours < 12 ? t('weather.am') : t('weather.pm');
   const displayHours = hours % 12 || 12;
 
-  return `今日は${year}年${month}月${date}日、${dayOfWeek}、${period}${displayHours}時${minutes}分です`;
+  return t('weather.currentTime', {
+    year,
+    month,
+    date,
+    dayOfWeek,
+    period,
+    hours: displayHours,
+    // 英語の辞書は {hours}:{minutes} の形なので分を 2 桁にそろえる(日本語の文面は変えない)
+    minutes: language() === 'en' ? String(minutes).padStart(2, '0') : minutes,
+  });
 }
 
 export function getWeatherText(weather: WeatherData): string {
-  return `${weather.city}の天気は${weather.description}、気温は${weather.temperature}度、最高気温${weather.tempMax}度、最低気温${weather.tempMin}度です`;
+  return t('weather.text', {
+    city: weather.city,
+    description: weather.description,
+    temperature: weather.temperature,
+    tempMax: weather.tempMax,
+    tempMin: weather.tempMin,
+  });
 }
 
 export function getGreeting(): string {
   const hour = new Date().getHours();
 
   if (hour < 5) {
-    return 'おはようございます。まだ真夜中ですね';
+    return t('weather.greetingMidnight');
   } else if (hour < 12) {
-    return 'おはようございます';
+    return t('weather.greetingMorning');
   } else if (hour < 17) {
-    return 'こんにちは';
+    return t('weather.greetingAfternoon');
   } else if (hour < 21) {
-    return 'こんばんは';
+    return t('weather.greetingEvening');
   } else {
-    return 'こんばんは。もう遅い時間ですね';
+    return t('weather.greetingLate');
   }
 }

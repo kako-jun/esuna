@@ -8,6 +8,7 @@ import DataSection from './DataSection'
 import DataDeletionSection from './DataDeletionSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
+import LanguageSection from './LanguageSection'
 import SetupOptionsSection from './SetupOptionsSection'
 import VoiceSection from './VoiceSection'
 import WeatherSection from './WeatherSection'
@@ -22,27 +23,25 @@ import {
 import { createIdleAutoClose, watchActivity } from '../lib/idle-close'
 import { anyGamepadConnected, createGamepadActivityPoller, watchGamepads } from '../lib/grid-input'
 import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
+import { currentBcp47, t } from '../lib/i18n'
+import type { MessageKey } from '../lib/i18n'
 
-const TABS = [
-  { id: 'setup', label: '使用準備' },
-  { id: 'voice', label: '音声' },
-  { id: 'autoplay', label: 'おまかせ' },
-  { id: 'data', label: 'データ' },
-  { id: 'credits', label: 'クレジット' },
-  { id: 'about', label: 'このアプリ' },
-] as const
+type TabId = 'setup' | 'voice' | 'autoplay' | 'data' | 'credits' | 'about'
 
-type TabId = (typeof TABS)[number]['id']
+const TABS: { id: TabId; labelKey: MessageKey }[] = [
+  { id: 'setup', labelKey: 'caregiver.tabSetup' },
+  { id: 'voice', labelKey: 'caregiver.tabVoice' },
+  { id: 'autoplay', labelKey: 'caregiver.tabAutoplay' },
+  { id: 'data', labelKey: 'caregiver.tabData' },
+  { id: 'credits', labelKey: 'caregiver.tabCredits' },
+  { id: 'about', labelKey: 'caregiver.tabAbout' },
+]
 
-const LINKS = [
-  { href: USER_GUIDE_URL, label: '利用ガイド', description: '使い方を説明したページを開きます。' },
-  {
-    href: FEEDBACK_BBS_URL,
-    label: 'ご意見・ご感想の掲示板',
-    description: 'ご意見やご感想を書き込める掲示板を開きます。',
-  },
-  { href: AUTHOR_SITE_URL, label: '作者サイト', description: '作者の公式サイトを開きます。' },
-] as const
+const LINKS: { href: string; labelKey: MessageKey; descKey: MessageKey }[] = [
+  { href: USER_GUIDE_URL, labelKey: 'caregiver.linkGuide', descKey: 'caregiver.linkGuideDesc' },
+  { href: FEEDBACK_BBS_URL, labelKey: 'caregiver.linkFeedback', descKey: 'caregiver.linkFeedbackDesc' },
+  { href: AUTHOR_SITE_URL, labelKey: 'caregiver.linkAuthor', descKey: 'caregiver.linkAuthorDesc' },
+]
 
 interface CaregiverMenuProps {
   /** idle は無操作で自動的に閉じる場合 */
@@ -206,7 +205,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
       <header class="caregiver-header">
         <h1 id="caregiver-title">{caregiverTitle(rootFontSize)}</h1>
         <button type="button" class="caregiver-button" onClick={() => props.onClose('user')}>
-          閉じる
+          {t('caregiver.close')}
         </button>
       </header>
 
@@ -215,7 +214,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         <button
           type="button"
           class="caregiver-tab-scroll"
-          aria-label="前のタブを表示"
+          aria-label={t('caregiver.prevTabs')}
           ref={prevArrow}
           {...trackArrowFocus(() => prevArrow)}
           hidden={!tabScroll().left}
@@ -228,7 +227,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         <div
           class="caregiver-tablist"
           role="tablist"
-          aria-label="介助者メニューの分類"
+          aria-label={t('caregiver.tablistLabel')}
           ref={tablistEl}
           onScroll={updateTabScroll}
         >
@@ -246,7 +245,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                 onClick={() => selectTab(item.id)}
                 onKeyDown={handleTabKeyDown}
               >
-                {item.label}
+                {t(item.labelKey)}
               </button>
             )}
           </For>
@@ -254,7 +253,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         <button
           type="button"
           class="caregiver-tab-scroll"
-          aria-label="次のタブを表示"
+          aria-label={t('caregiver.nextTabs')}
           ref={nextArrow}
           {...trackArrowFocus(() => nextArrow)}
           hidden={!tabScroll().right}
@@ -276,6 +275,7 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         <Show when={tab() === 'setup'}>
           <InstallSection />
           <SetupOptionsSection />
+          <LanguageSection />
           <WeatherSection />
         </Show>
         <Show when={tab() === 'voice'}>
@@ -297,26 +297,26 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
               {(link) => (
                 <li>
                   <a href={link.href} target="_blank" rel="noopener noreferrer">
-                    {link.label}
+                    {t(link.labelKey)}
                   </a>
-                  <p class="app-desc">{link.description}</p>
+                  <p class="app-desc">{t(link.descKey)}</p>
                 </li>
               )}
             </For>
           </ul>
           <dl class="app-about-facts">
             <div>
-              <dt>利用回数</dt>
+              <dt>{t('caregiver.usageCount')}</dt>
               <dd class="app-usage-count">
                 {usageCount() === undefined
-                  ? '取得中'
+                  ? t('caregiver.usageLoading')
                   : usageCount() === null
-                    ? '取得できませんでした'
-                    : `${usageCount()!.toLocaleString('ja-JP')} 回`}
+                    ? t('caregiver.usageFailed')
+                    : t('caregiver.usageTimes', { count: usageCount()!.toLocaleString(currentBcp47()) })}
               </dd>
             </div>
             <div>
-              <dt>バージョン</dt>
+              <dt>{t('caregiver.version')}</dt>
               <dd class="app-version">{APP_RELEASE_DATE}</dd>
             </div>
           </dl>

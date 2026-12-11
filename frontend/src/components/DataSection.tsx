@@ -1,6 +1,6 @@
 import { Show, createEffect, createSignal, onCleanup } from 'solid-js'
 import {
-  BACKUP_KEY_LABELS,
+  backupKeyLabel,
   BACKUP_MAX_BYTES,
   applyBackup,
   backupFileName,
@@ -9,6 +9,7 @@ import {
   parseFailureMessage,
 } from '../lib/data-backup'
 import type { BackupData } from '../lib/data-backup'
+import { t } from '../lib/i18n'
 
 /** 取り込みに成功してから画面を読み込み直すまでの待ち（メッセージを読めるように） */
 const RELOAD_DELAY_MS = 1500
@@ -48,9 +49,11 @@ export default function DataSection() {
     setPending(null)
     const note =
       skipped.length > 0
-        ? `${skipped.map((key) => BACKUP_KEY_LABELS[key]).join('・')}は壊れているため、書き出していません。`
+        ? t('backup.skippedNote', {
+            keys: skipped.map((key) => backupKeyLabel(key)).join(t('backup.skippedJoiner')),
+          })
         : ''
-    setStatus(`書き出しました。ファイル名は ${link.download} です。${note}`)
+    setStatus(t('backup.exported', { name: link.download, note }))
   }
 
   const onFileChosen = async (event: Event) => {
@@ -61,7 +64,7 @@ export default function DataSection() {
     setPending(null)
     if (!file) return
     if (file.size > BACKUP_MAX_BYTES) {
-      setStatus('ファイルが大きすぎます。このアプリで書き出したファイルを選んでください。')
+      setStatus(t('backup.tooLarge'))
       return
     }
     let text: string
@@ -77,9 +80,7 @@ export default function DataSection() {
       return
     }
     setPending({ name: file.name, data: result.data })
-    setStatus(
-      `「${file.name}」を取り込みます。今のデータは、このファイルの内容に書き換わります。よろしいですか。`,
-    )
+    setStatus(t('backup.confirmImport', { name: file.name }))
   }
 
   const confirmImport = () => {
@@ -87,13 +88,13 @@ export default function DataSection() {
     if (!current) return
     if (!applyBackup(current.data)) {
       setPending(null)
-      setStatus('保存できませんでした。今のデータは変わっていません。')
+      setStatus(t('backup.saveFailed'))
     importButton?.focus()
       return
     }
     setPending(null)
     setDone(true)
-    setStatus('取り込みました。画面を読み込み直します。')
+    setStatus(t('backup.imported'))
     // 押したボタンは使えなくなるので、フォーカスを状態の文へ移す
     statusEl?.focus()
     reloadTimer = setTimeout(() => window.location.reload(), RELOAD_DELAY_MS)
@@ -101,33 +102,29 @@ export default function DataSection() {
 
   const cancelImport = () => {
     setPending(null)
-    setStatus('取り込みをやめました。今のデータは変わっていません。')
+    setStatus(t('backup.cancelled'))
     importButton?.focus()
   }
 
   return (
     <div class="caregiver-item data-section">
-      <h2>データの書き出しと取り込み</h2>
-      <p>
-        設定やお気に入りをひとつのファイルに書き出します。端末を替えるときや、ブラウザのデータを消す前に使います。
-      </p>
+      <h2>{t('data.heading')}</h2>
+      <p>{t('data.intro')}</p>
       <dl class="app-facts data-contents">
         <div>
-          <dt>含まれるもの</dt>
-          <dd>声や見た目などの設定、お気に入り、続きから、タイマー、おまかせの設定</dd>
+          <dt>{t('data.includedLabel')}</dt>
+          <dd>{t('data.included')}</dd>
         </div>
         <div>
-          <dt>含まれないもの</dt>
-          <dd>録音したメモ、ダウンロードした声のデータ</dd>
+          <dt>{t('data.excludedLabel')}</dt>
+          <dd>{t('data.excluded')}</dd>
         </div>
       </dl>
-      <p class="app-desc">
-        ダウンロードした声は、取り込んだあとに「音声」タブでもう一度ダウンロードしてください。
-      </p>
+      <p class="app-desc">{t('data.voiceNote')}</p>
 
       <div class="voice-actions">
         <button type="button" class="caregiver-button data-export" onClick={doExport} disabled={done()}>
-          書き出し
+          {t('data.export')}
         </button>
         <button
           type="button"
@@ -136,7 +133,7 @@ export default function DataSection() {
           disabled={done()}
           onClick={() => fileInput?.click()}
         >
-          ファイルを選んで取り込み
+          {t('data.import')}
         </button>
       </div>
       <input
@@ -169,10 +166,10 @@ export default function DataSection() {
               ref={noButton}
               onClick={cancelImport}
             >
-              いいえ、やめる
+              {t('data.confirmNo')}
             </button>
             <button type="button" class="caregiver-button data-confirm-yes" onClick={confirmImport}>
-              はい、取り込む
+              {t('data.confirmYes')}
             </button>
           </div>
         </div>

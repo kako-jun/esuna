@@ -26,7 +26,7 @@ const radio = await import('../src/lib/radio.ts')
 const SAMPLE = {
   settings: {
     speech: { rate: 1.5, pitch: 1, volume: 0.8, voice: null, builtinVoice: 'tsukuyomi' },
-    ui: { theme: 'dark', autoNavigation: true, speakTimeOnStart: false, speakWeatherOnStart: true, vibration: true },
+    ui: { theme: 'dark', autoNavigation: true, speakTimeOnStart: false, speakWeatherOnStart: true, vibration: true, language: 'ja' },
     weather: { city: 'Osaka', enabled: false },
   },
   favorites: [{ id: 'novel_1', type: 'novel', title: '吾輩は猫である', data: { id: 'n1', title: '吾輩は猫である', authorId: '000148', fileId: '789_14547', url: 'https://www.aozora.gr.jp/cards/000148/files/789_14547.html' }, addedAt: '2026-01-01T00:00:00.000Z' }],

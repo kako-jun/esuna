@@ -10,6 +10,7 @@
 import { pickSubKeys, replaceSubKeys } from './storage-root.ts'
 import type { EsunaStore } from './storage-root.ts'
 import { CITY_MAX_LENGTH, isValidCity, normalizeCity } from './weather-city.ts'
+import { isLanguage, t } from './i18n/index.ts'
 
 /** 書き出した JSON であることを示す識別子。他アプリの JSON を取り込まないための印 */
 export const BACKUP_APP = 'esuna'
@@ -185,8 +186,12 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
     take(o, f, 'autoNavigation', bool) &&
     take(o, f, 'speakTimeOnStart', bool) &&
     take(o, f, 'speakWeatherOnStart', bool) &&
-    take(o, f, 'vibration', bool),
+    take(o, f, 'vibration', bool) &&
+    // 言語(#117): 対応値でないものは落とさず日本語に倒す(下の後処理で欠けも日本語にする)
+    take(o, f, 'language', (x) => (isLanguage(x) ? x : 'ja')),
   )
+  // 言語が欠けた取り込みデータは日本語に倒す(#117 の決定。自動判定には戻さない)
+  if (ui !== FAIL && ui && !isLanguage(ui.language)) ui.language = 'ja'
   const weather = sub(v, 'weather', (o, f) =>
     // 地域の規則は設定画面と同じ（空は未設定）。設定画面は前後の空白を除き NFC にそろえて保存するので、
     // 取り込みも同じ形にしてから検査し、その値を保存する（空白だけは未設定になる）
@@ -373,13 +378,20 @@ const SANITIZERS: Record<BackupKey, (v: unknown) => Checked<unknown>> = {
   autoplaySettings: sanitizeAutoplay,
 }
 
-/** 画面に出すキーの呼び名 */
-export const BACKUP_KEY_LABELS: Record<BackupKey, string> = {
-  settings: '設定',
-  favorites: 'お気に入り',
-  progress: '続きから',
-  timers: 'タイマー',
-  autoplaySettings: 'おまかせの設定',
+/** 画面に出すキーの呼び名(言語で変わるので、呼ぶたびに辞書を引く) */
+export function backupKeyLabel(key: BackupKey): string {
+  switch (key) {
+    case 'settings':
+      return t('backup.keySettings')
+    case 'favorites':
+      return t('backup.keyFavorites')
+    case 'progress':
+      return t('backup.keyProgress')
+    case 'timers':
+      return t('backup.keyTimers')
+    case 'autoplaySettings':
+      return t('backup.keyAutoplaySettings')
+  }
 }
 
 /** 書き出しファイルの名前。例: esuna-2026-12-03.json（日付は端末の現地時間） */
@@ -439,13 +451,13 @@ export function parseBackupJson(text: string): ParseResult {
 export function parseFailureMessage(reason: Extract<ParseResult, { ok: false }>['reason']): string {
   switch (reason) {
     case 'not-json':
-      return 'ファイルを読めませんでした。このアプリで書き出したファイルを選んでください。'
+      return t('backup.failNotJson')
     case 'not-esuna':
-      return 'このアプリで書き出したファイルではありません。'
+      return t('backup.failNotEsuna')
     case 'version':
-      return 'このファイルの形式には対応していません。'
+      return t('backup.failVersion')
     default:
-      return 'ファイルの中身が正しくありません。'
+      return t('backup.failInvalid')
   }
 }
 

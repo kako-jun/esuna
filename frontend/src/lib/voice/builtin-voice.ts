@@ -11,7 +11,7 @@ import { VOICE_MANIFEST, assetUrl, assetsFor, findVoice, resolveBaseUrl, totalBy
 import type { VoiceAsset } from './manifest.ts'
 import { deleteAll, install, readAssets, resolveUsable, sha256Hex, storedBytes } from './voice-store.ts'
 import type { StoreDeps, Usable } from './voice-store.ts'
-import { BUSY_NOTICE, UPDATE_FAILED_NOTICE, announcementFor } from './voice-state.ts'
+import { busyNotice, updateFailedNotice, announcementFor } from './voice-state.ts'
 import type { VoiceState } from './voice-state.ts'
 import type { Engine, EngineBuffers } from './engine-protocol.ts'
 
@@ -363,7 +363,7 @@ export class BuiltinVoice {
         // 別のタブ・画面がダウンロードしている。こちらは何も取らず、終わってからやり直してもらう
         if (updating) {
           this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
-          this.announce(BUSY_NOTICE)
+          this.announce(busyNotice())
         } else {
           this.setState({ kind: 'failed', reason: 'busy' })
         }
@@ -375,7 +375,7 @@ export class BuiltinVoice {
       console.error('ダウンロードした声のダウンロードに失敗しました', error)
       if (updating) {
         this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
-        this.announce(UPDATE_FAILED_NOTICE)
+        this.announce(updateFailedNotice())
       } else {
         this.setState({ kind: 'failed', reason: 'error' })
       }
@@ -438,7 +438,7 @@ export class BuiltinVoice {
       console.error('ダウンロードした声の準備に失敗しました', error)
       if (wasReady) {
         this.updateQuietly({ kind: 'ready', outdated: true, updating: null })
-        this.announce(UPDATE_FAILED_NOTICE)
+        this.announce(updateFailedNotice())
       } else {
         this.setState({ kind: 'failed', reason: 'error' }, quietFail)
       }

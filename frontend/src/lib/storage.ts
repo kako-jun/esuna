@@ -4,6 +4,8 @@
  */
 
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
+import { detectLanguage, isLanguage } from './i18n/index.ts'
+import type { Language } from './i18n/index.ts'
 
 // 設定のインターフェース
 export interface AppSettings {
@@ -22,6 +24,8 @@ export interface AppSettings {
     speakTimeOnStart: boolean // 起動時に時刻を読み上げ
     speakWeatherOnStart: boolean // 起動時に天気予報を読み上げ
     vibration: boolean // 振動フィードバック（タップ実行・ドラッグの区切り）
+    // 表示・読み上げの言語（#117）。保存が無い・壊れている場合はブラウザ言語から自動判定する
+    language: Language
   }
   // 天気予報設定
   weather: {
@@ -47,6 +51,8 @@ const DEFAULT_SETTINGS: AppSettings = {
     speakTimeOnStart: true,
     speakWeatherOnStart: true,
     vibration: true,
+    // 初期値はブラウザ言語から自動判定する。手動で切り替えた値だけが保存され、再起動後も残る
+    language: detectLanguage(),
   },
   weather: {
     city: '',
@@ -81,9 +87,12 @@ export const loadSettings = (): AppSettings => {
         console.error('Failed to migrate weather city:', error)
       }
     }
+    const ui = { ...DEFAULT_SETTINGS.ui, ...parsed.ui }
+    // 言語が対応値でない（旧データ・壊れた値）ときは自動判定の既定に戻す
+    if (!isLanguage(ui.language)) ui.language = DEFAULT_SETTINGS.ui.language
     return {
       speech: { ...DEFAULT_SETTINGS.speech, ...parsed.speech },
-      ui: { ...DEFAULT_SETTINGS.ui, ...parsed.ui },
+      ui,
       weather,
     }
   } catch (error) {

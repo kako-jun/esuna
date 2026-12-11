@@ -25,6 +25,7 @@ import { greetingGate } from './lib/greeting-wait'
 import { getBuiltinVoice } from './lib/voice/builtin-voice'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
+import { setLanguage } from './lib/i18n'
 import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
 import { getAllProgress, pickLatestProgress, NO_PROGRESS_MESSAGE } from './lib/progress'
@@ -123,6 +124,8 @@ export default function App() {
     }
 
     const settings = loadSettings()
+    // 言語(#117): 保存済みの選択(無ければ読み込み時に自動判定された値)を signal と <html lang> に反映する
+    setLanguage(settings.ui.language)
     if (settings.speech.voice) {
       manager.setVoiceByName(settings.speech.voice)
     }
