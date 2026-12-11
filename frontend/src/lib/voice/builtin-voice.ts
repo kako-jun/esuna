@@ -95,7 +95,7 @@ export class BuiltinVoice {
   private retriesLeft = 0
   private retryable = false
   persisted: boolean | null = null
-  /** 声で伝える。SpeechManager が標準の声で読む関数を入れる */
+  /** 声で伝える。SpeechManager が、その時点で使える声(準備できていればダウンロードした声)で読む関数を入れる */
   announce: (text: string) => void = () => {}
 
   readonly player: BuiltinPlayer
@@ -445,7 +445,7 @@ export class BuiltinVoice {
     }
   }
 
-  /** 合成・再生で失敗したとき。以後は標準の声で読む(声での案内は、呼び出し側が「標準の声で読んでいます」で伝える) */
+  /** 合成・再生で失敗したとき。以後はブラウザの声で読む(声での案内は、呼び出し側が「ブラウザの声で読んでいます」で伝える) */
   markFailed(error?: unknown): void {
     if (this.state.kind === 'ready') {
       // 合成エンジン(Worker)が止まっただけなら、次の操作で再初期化を 1 回試す。それ以外の失敗は再試行しない

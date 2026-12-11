@@ -11,18 +11,20 @@ export type VoiceState =
 /** 読み上げに使う経路。builtin はダウンロードした声、standard はブラウザ標準の声 */
 export interface BackendChoice {
   backend: 'builtin' | 'standard'
-  /** 標準の声に落ちていることを、これから 1 回伝えるか */
+  /** ブラウザの声に落ちていることを、これから 1 回伝えるか */
   announceFallback: boolean
 }
 
-/** ダウンロードした声が使えるときだけ builtin(ダウンロードした声)、それ以外(未ダウンロード・ダウンロード中・読み込み中・失敗)は標準の声で続ける */
+/** ダウンロードした声が使えるときだけ builtin(ダウンロードした声)、それ以外(未ダウンロード・ダウンロード中・読み込み中・失敗)はブラウザの声で続ける */
 export function chooseBackend(state: VoiceState, fallbackNoticed: boolean): BackendChoice {
   if (state.kind === 'ready') return { backend: 'builtin', announceFallback: false }
   if (state.kind === 'off') return { backend: 'standard', announceFallback: false }
   return { backend: 'standard', announceFallback: !fallbackNoticed }
 }
 
-export const FALLBACK_NOTICE = '標準の声で読んでいます'
+// 利用者にとっての「いつもの声」はダウンロードした声なので、ブラウザ内蔵の声は「標準」とは呼ばず、
+// 出どころが分かるよう「ブラウザの声」と言う(#160)
+export const FALLBACK_NOTICE = 'ブラウザの声で読んでいます'
 export const SLOW_NOTICE = '音声を作っています'
 export const UPDATE_NOTICE = 'ダウンロードした声の更新があります。介助者メニューの音声から、ダウンロードし直せます'
 export const BUSY_NOTICE = '別の画面で声をダウンロード中です。終わってから、もう一度押してください'
@@ -40,8 +42,8 @@ export function announcementFor(prev: VoiceState, next: VoiceState): string | nu
     case 'failed':
       if (next.reason === 'busy') return BUSY_NOTICE
       return next.reason === 'missing'
-        ? 'ダウンロードした声のデータが見つかりません。標準の声で読みます'
-        : 'ダウンロードした声を使えませんでした。標準の声で読みます'
+        ? 'ダウンロードした声のデータが見つかりません。ブラウザの声で読みます'
+        : 'ダウンロードした声を使えませんでした。ブラウザの声で読みます'
     default:
       return null
   }

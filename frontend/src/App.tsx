@@ -145,7 +145,8 @@ export default function App() {
     })
     getBuiltinVoice().subscribe((state) => watcher.onState(state.kind))
     // ダウンロードした声を有効にしてあれば、端末内の資産から読み込む(ダウンロードは有効にしたときだけ。ここでは取らない)
-    void getBuiltinVoice()
+    // 起動の挨拶は、この読み込みの完了を待ってから読む(#160。下の挨拶の処理が使う)
+    const voiceRestored = getBuiltinVoice()
       .initFromSettings()
       .finally(() => watcher.finishRestore())
 
@@ -168,7 +169,14 @@ export default function App() {
     )
     setSpeechManager(manager)
 
-    setTimeout(async () => {
+    // 起動の挨拶(#160): 以前は起動 1 秒後に無条件で読んでいたため、ダウンロードした声の
+    // 読み込み(initFromSettings)が終わっていないと経路がブラウザの声に落ち、トップページだけ
+    // 声が違って聞こえた。読み込みの完了を待ってから読む。ただし読み込みが長引く・終わらない
+    // ときのために 3 秒で見切り、そのときはブラウザの声で読む(挨拶が来ないより伝わる方がよい)。
+    // 最低 1 秒待つのは従来どおり
+    const greetingEarliest = new Promise<void>((resolve) => setTimeout(resolve, 1000))
+    const greetingDeadline = new Promise<void>((resolve) => setTimeout(resolve, 3000))
+    void (async () => {
       let message = getGreeting() + '。Esuna へようこそ。'
 
       if (settings.ui.speakTimeOnStart) {
@@ -184,8 +192,12 @@ export default function App() {
         `Esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
         'キーボードの矢印キーや数字キー、ゲームパッドの十字キー、または画面のタップで操作してください。'
+      await Promise.all([
+        greetingEarliest,
+        Promise.race([voiceRestored, greetingDeadline]).catch(() => {}),
+      ])
       manager.speak(message)
-    }, 1000)
+    })()
 
     onCleanup(() => {
       unsubscribePaused()

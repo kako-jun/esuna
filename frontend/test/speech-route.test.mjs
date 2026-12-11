@@ -60,14 +60,14 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.prepared, 1);
   });
 
-  test('ダウンロード中は標準の声で読み、「標準の声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
+  test('ダウンロード中はブラウザの声で読み、「ブラウザの声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
     reset();
     const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     const m = new SpeechManager(b);
     m.speak('一', { rate: 1.5, volume: 0.4 });
     m.speak('二');
     const texts = spoken.map((s) => s.text);
-    assert.deepEqual(texts, ['標準の声で読んでいます', '一', '二']);
+    assert.deepEqual(texts, ['ブラウザの声で読んでいます', '一', '二']);
     assert.equal(spoken[0].rate, 1.5);
     assert.equal(spoken[0].volume, 0.4);
   });
@@ -90,7 +90,7 @@ describe('SpeechManager の経路選択', () => {
     b.handlers.onFailure(['一', '二'], new Error('boom'));
     assert.equal(b.failed, 1);
     // 残りの文は全て即時にブラウザのキューへ発行される (1 文ずつ onend を待たない)
-    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一', '二']);
+    assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '一', '二']);
   });
 
   test('出力が使えないだけ(AudioBlockedError)なら、ダウンロードした声は失敗にせず、案内も付けない', () => {
@@ -116,7 +116,7 @@ describe('SpeechManager の経路選択', () => {
     b.set({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     reset();
     m.speak('二');
-    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '二']);
+    assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '二']);
   });
 
   test('標準の声へ回るときは、ダウンロードした声の読み上げを止める。stop は両方止める', () => {
@@ -130,12 +130,22 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.stopped, before + 1);
   });
 
-  test('ダウンロードした声が案内する文(更新など)は、標準の声で既定の速度で読む', () => {
+  test('ダウンロードした声が案内する文(更新など)は、その時点で使える声で読む(#160)', () => {
     reset();
+    // 準備ができていれば、案内もダウンロードした声で読む(ブラウザの声に固定しない)
     const b = fakeBuiltin(READY);
     new SpeechManager(b);
     b.announce('更新があります');
-    assert.deepEqual(spoken.map((s) => s.text), ['更新があります']);
+    assert.deepEqual(b.played.map((p) => p.texts), [['更新があります']]);
+    assert.deepEqual(spoken.map((s) => s.text), []);
+    // 準備ができていなければ、ブラウザの声で既定の速度で読む。経路の案内は重ねない
+    reset();
+    const b2 = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    new SpeechManager(b2);
+    b2.announce('声をダウンロードしています');
+    assert.deepEqual(spoken.map((s) => s.text), ['声をダウンロードしています']);
+    assert.equal(spoken[0].rate, 1);
+    assert.equal(b2.played.length, 0);
   });
 
   test('ピッチは、ダウンロードした声が有効な間は標準に固定。保存した値は変えず、使うのをやめると元のピッチに戻る(#119)', () => {

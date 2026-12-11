@@ -14,7 +14,7 @@ describe('読み上げの経路の判定(フォールバック)', () => {
     assert.deepEqual(chooseBackend({ kind: 'ready' }, false), { backend: 'builtin', announceFallback: false });
   });
 
-  test('ダウンロード中・準備中・失敗は標準の声で続け、「標準の声で読んでいます」を 1 回だけ伝える', () => {
+  test('ダウンロード中・準備中・失敗はブラウザの声で続け、「ブラウザの声で読んでいます」を 1 回だけ伝える', () => {
     for (const state of [
       { kind: 'fetching', doneBytes: 0, totalBytes: 10 },
       { kind: 'loading' },
@@ -24,7 +24,7 @@ describe('読み上げの経路の判定(フォールバック)', () => {
       assert.deepEqual(chooseBackend(state, false), { backend: 'standard', announceFallback: true });
       assert.deepEqual(chooseBackend(state, true), { backend: 'standard', announceFallback: false });
     }
-    assert.equal(FALLBACK_NOTICE, '標準の声で読んでいます');
+    assert.equal(FALLBACK_NOTICE, 'ブラウザの声で読んでいます');
   });
 });
 
@@ -34,7 +34,7 @@ describe('状態の変化の案内と表示', () => {
     assert.equal(announcementFor({ kind: 'off' }, fetching), '声をダウンロードしています');
     assert.equal(announcementFor(fetching, { ...fetching, doneBytes: 2 }), null);
     assert.equal(announcementFor({ kind: 'loading' }, { kind: 'ready' }), 'ダウンロードした声の準備ができました');
-    assert.match(announcementFor(fetching, { kind: 'failed', reason: 'error' }), /標準の声で読みます/);
+    assert.match(announcementFor(fetching, { kind: 'failed', reason: 'error' }), /ブラウザの声で読みます/);
     assert.match(announcementFor({ kind: 'off' }, { kind: 'failed', reason: 'missing' }), /見つかりません/);
     assert.equal(announcementFor(fetching, { kind: 'loading' }), null);
     assert.equal(announcementFor({ kind: 'ready' }, { kind: 'off' }), null);
