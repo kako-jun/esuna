@@ -21,6 +21,7 @@ import RadioPlayer from './components/RadioPlayer'
 import AutoplayPlayer from './components/AutoplayPlayer'
 import CaregiverMenu from './components/CaregiverMenu'
 import { SpeechManager } from './lib/speech'
+import { greetingGate } from './lib/greeting-wait'
 import { getBuiltinVoice } from './lib/voice/builtin-voice'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
@@ -173,9 +174,8 @@ export default function App() {
     // 読み込み(initFromSettings)が終わっていないと経路がブラウザの声に落ち、トップページだけ
     // 声が違って聞こえた。読み込みの完了を待ってから読む。ただし読み込みが長引く・終わらない
     // ときのために 3 秒で見切り、そのときはブラウザの声で読む(挨拶が来ないより伝わる方がよい)。
-    // 最低 1 秒待つのは従来どおり
-    const greetingEarliest = new Promise<void>((resolve) => setTimeout(resolve, 1000))
-    const greetingDeadline = new Promise<void>((resolve) => setTimeout(resolve, 3000))
+    // 最低 1 秒待つのは従来どおり(待ちの規則は lib/greeting-wait.ts の greetingGate)
+    const greetingReady = greetingGate(voiceRestored)
     void (async () => {
       let message = getGreeting() + '。Esuna へようこそ。'
 
@@ -192,10 +192,7 @@ export default function App() {
         `Esuna では、${FORMAL_SERVICE_NAMES.hatena}、${FORMAL_SERVICE_NAMES.sns}、${FORMAL_SERVICE_NAMES.rss}、` +
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
         'キーボードの矢印キーや数字キー、ゲームパッドの十字キー、または画面のタップで操作してください。'
-      await Promise.all([
-        greetingEarliest,
-        Promise.race([voiceRestored, greetingDeadline]).catch(() => {}),
-      ])
+      await greetingReady
       manager.speak(message)
     })()
 
