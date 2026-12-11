@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 // PWA 更新検知: 新しい Service Worker が有効になったら、短い案内を出して自動で再起動する。
 //
 // 方式は 3min / hanoba 等と共通。sw.js は install で skipWaiting + clients.claim を自分で行うので、
@@ -21,7 +22,9 @@ export const FALLBACK_RELOAD_MS = 2_000
 /** 読み上げ由来の busy の上限。Chrome は speechSynthesis.speaking が true のまま残る既知不具合があるため */
 export const MAX_SPEECH_BUSY_MS = 5 * 60_000
 /** 案内の文言 */
-export const UPDATE_MESSAGE = '新しいバージョンがあります。再起動します...'
+/** 更新の案内。言語で変わるので関数で引く */
+export const updateMessage = (): string => t('pwa.updateMessage')
+export const UPDATE_MESSAGE = t('pwa.updateMessage')
 
 /** クールダウン中か。未更新は false、時計の巻き戻し(未来時刻)は安全側で「まだ」 */
 export function isUpdateCooldownActive(
@@ -257,9 +260,9 @@ export function createOverlay(doc: OverlayDoc): { show(): void; hide(): void } {
       el.style.cssText =
         'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;' +
         'background:rgba(0,0,0,0.85);color:#fff;font-size:1.5rem;font-weight:700;text-align:center;padding:24px;'
-      el.textContent = UPDATE_MESSAGE
+      el.textContent = updateMessage()
       doc.body.appendChild(el)
-      live.textContent = UPDATE_MESSAGE
+      live.textContent = updateMessage()
     },
     hide() {
       el?.remove()

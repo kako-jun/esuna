@@ -2,6 +2,7 @@
  * お気に入り・ブックマーク管理
  */
 
+import { t } from './i18n/index.ts'
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type FavoriteType = 'podcast' | 'novel' | 'rss-feed' | 'radio' | '5ch-board' | '5ch-thread'
@@ -125,10 +126,10 @@ export function toggleFavorite(favorite: Omit<Favorite, 'id' | 'addedAt'>): Togg
 export function toggleSpeech(result: ToggleResult, title: string): string {
   switch (result) {
     case 'added':
-      return `「${title}」をお気に入りに追加しました。お気に入りと道具のお気に入りから開けます`
+      return t('favorites.added', { title })
     case 'removed':
-      return `「${title}」をお気に入りから外しました`
+      return t('favorites.removed', { title })
     default:
-      return `保存できませんでした。端末の空きが足りないかもしれません。「${title}」のお気に入りは変わっていません`
+      return t('favorites.saveFailed', { title })
   }
 }

@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 /**
  * おやすみタイマー(#104 段階 2b)。アプリ全体で 1 つの状態を持ち、画面を移っても数え続ける。
  * カウントダウンの状態機械はこの lib に置き、時計とタイマーを差し替えられるようにして
@@ -17,14 +18,12 @@ export function nextSleepMinutes(current: number): SleepMinutes {
 
 /** マスのラベル・読み上げに使う状態の名前。切のときだけ機能名そのものにする */
 export function sleepTimerLabel(minutes: number): string {
-  return minutes === 0 ? 'おやすみタイマー' : `おやすみ ${minutes}分`
+  return minutes === 0 ? t('common.sleepTimerOff') : t('common.sleepTimerMinutes', { minutes })
 }
 
 /** 7 番を押して設定が変わったときの案内 */
 export function sleepCycleAnnouncement(minutes: number): string {
-  return minutes === 0
-    ? 'おやすみタイマーを切りました'
-    : `おやすみタイマーを${minutes}分に設定しました`
+  return minutes === 0 ? t('sleep.off') : t('sleep.set', { minutes })
 }
 
 export interface SleepTimerDeps {

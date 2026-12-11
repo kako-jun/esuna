@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 /**
  * はてなブックマークの記事一覧・コメント一覧（HatenaEntryReader /
  * HatenaCommentReader）の文言の組み立て（#131）。
@@ -25,7 +26,7 @@ export function hatenaEntryTexts(entry: HatenaEntryLike): string[] {
     texts.push(entry.description.slice(0, 200))
   }
   if (entry.bookmark_count > 0) {
-    texts.push(`${entry.bookmark_count}ブックマーク`)
+    texts.push(t('hatena.bookmarks', { count: entry.bookmark_count }))
   }
   return texts
 }
@@ -33,29 +34,33 @@ export function hatenaEntryTexts(entry: HatenaEntryLike): string[] {
 /** 記事一覧を開いた直後の自動開始のキュー（読み込みの案内＋最初の記事） */
 export function hatenaEntryStartQueue(entries: HatenaEntryLike[]): string[] {
   if (entries.length === 0) return []
-  return [`${entries.length}件の記事を読み込みました`, ...hatenaEntryTexts(entries[0])]
+  return [t('hatena.entriesLoaded', { count: entries.length }), ...hatenaEntryTexts(entries[0])]
 }
 
 /** コメントを読む（4 番）ためのテキスト列。名前と本文を 1 本の鎖にする */
 export function hatenaCommentTexts(comment: HatenaCommentLike): string[] {
-  return [`${comment.user_name}さん`, comment.text]
+  return [t('hatena.commenter', { name: comment.user_name }), comment.text]
 }
 
 /** コメントの案内（5 番）。何番目かと名前と書き出しだけを伝え、本文は読まない */
 export function hatenaCommentInfo(comment: HatenaCommentLike, index: number, total: number): string {
   const opening = normalize(comment.text).slice(0, 20)
-  const base = `コメント ${index + 1}（全${total}件）。${comment.user_name}さん`
-  return opening ? `${base}。${opening}` : base
+  const vars = { index: index + 1, total, name: comment.user_name }
+  return opening
+    ? t('hatena.commentInfoOpening', { ...vars, opening })
+    : t('hatena.commentInfo', vars)
 }
 
 /** コメント一覧を開いた直後の自動開始のキュー（読み込みの案内＋最初のコメント） */
 export function hatenaCommentStartQueue(comments: HatenaCommentLike[]): string[] {
   if (comments.length === 0) return []
-  return [`${comments.length}件のコメントを読み込みました`, ...hatenaCommentTexts(comments[0])]
+  return [t('hatena.commentsLoaded', { count: comments.length }), ...hatenaCommentTexts(comments[0])]
 }
 
 /** コメントが今のエントリーのものでない（取得中）ときに読む安全な案内 */
-export const HATENA_COMMENTS_LOADING_NOTICE = 'コメントを取得中です'
+/** コメント取得中の案内。言語で変わるので関数で引く */
+export const hatenaCommentsLoadingNotice = (): string => t('hatena.commentsLoading')
+export const HATENA_COMMENTS_LOADING_NOTICE = t('hatena.commentsLoading')
 
 /**
  * キャッシュされたコメントが、今開いているエントリーのものかどうか。
@@ -80,7 +85,7 @@ export function hatenaCommentReadQueue(
   entryCommentsUrl: string | null | undefined,
 ): string[] {
   if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) {
-    return [HATENA_COMMENTS_LOADING_NOTICE]
+    return [hatenaCommentsLoadingNotice()]
   }
   if (!comment) return []
   return hatenaCommentTexts(comment)
@@ -100,7 +105,7 @@ export function hatenaCommentInfoSpeech(
   entryCommentsUrl: string | null | undefined,
 ): string | null {
   if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) {
-    return HATENA_COMMENTS_LOADING_NOTICE
+    return hatenaCommentsLoadingNotice()
   }
   if (!comment) return null
   return hatenaCommentInfo(comment, index, total)
@@ -118,10 +123,10 @@ export function hatenaCommentInitQueue(
   sourceUrl: string | null,
   entryCommentsUrl: string | null | undefined,
 ): string[] {
-  const pageName = 'はてなブックマーク コメント一覧'
+  const pageName = t('hatena.commentsPage')
   if (!hatenaCommentsBelongToEntry(sourceUrl, entryCommentsUrl)) return [pageName]
   if (comments.length > 0 && currentComment) {
-    return [pageName, `${comments.length}件のコメントがあります`, ...hatenaCommentTexts(currentComment)]
+    return [pageName, t('hatena.commentsExist', { count: comments.length }), ...hatenaCommentTexts(currentComment)]
   }
   return [pageName]
 }

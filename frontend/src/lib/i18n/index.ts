@@ -81,11 +81,22 @@ export const currentBcp47 = (): string => bcp47(languageSignal())
  * 言語を切り替える。<html lang> も追従させる。保存は呼び出し側が
  * AppSettings.ui.language へ行う(このモジュールは storage に依存しない)。
  */
+const languageListeners = new Set<(lang: Language) => void>()
+
+/** 言語が切り替わったときの購読(モジュール定数として文言を持つ lib が値を引き直すため) */
+export function subscribeLanguage(listener: (lang: Language) => void): () => void {
+  languageListeners.add(listener)
+  return () => {
+    languageListeners.delete(listener)
+  }
+}
+
 export function setLanguage(lang: Language): void {
   setLanguageSignal(lang)
   if (typeof document !== 'undefined') {
     document.documentElement.lang = bcp47(lang)
   }
+  for (const listener of languageListeners) listener(lang)
 }
 
 /**

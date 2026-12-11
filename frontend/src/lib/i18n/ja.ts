@@ -9,6 +9,7 @@ export const ja = {
   'common.pause': '一時停止',
   'common.resume': '再開',
   'common.guide': '画面案内',
+  'common.guideWrapped': '画面\n案内',
   'common.empty': '空き',
   'common.sleepTimer': 'おやすみ\nタイマー',
   'common.sleepTimerOff': 'おやすみタイマー',
@@ -124,6 +125,153 @@ export const ja = {
   'data.import': 'ファイルを選んで取り込み',
   'data.confirmNo': 'いいえ、やめる',
   'data.confirmYes': 'はい、取り込む',
+
+  // 画面案内(lib/grid-guide.ts)
+  'guide.page': '{page}です。',
+  'guide.centerItem': '5 は {label}です。',
+  'guide.centerChanges': '5 は状態で変わります。',
+  'guide.item': '{n} は {label}。',
+  'guide.changes': '{n} は状態で変わります。',
+  'guide.bottomRight': '右下は画面案内です。',
+  'guide.spokenJoiner': '、',
+
+  // サービス共通文(lib/service-copy.ts)
+  'service.loading': '{target}を開いています。少し待ってください。',
+  'service.failure': '{target}を取得できませんでした。{cause}',
+  'service.failureSpeechRetry': '{target}を取得できませんでした。{cause}1番で戻るか、6番でもう一度試せます。',
+  'service.failureSpeechBack': '{target}を取得できませんでした。{cause}1番で戻ってください。',
+  'service.blocked': '{target}は現在使えません。{reason}',
+  'service.blockedSpeech': '{target}は現在使えません。{reason}1番で戻ってください。',
+  'service.retrying': '{target}をもう一度取得しています。少し待ってください。',
+  'service.retryFailure': '{target}を再取得できませんでした。1番で戻ってください。',
+  'service.nameHatena': 'はてなブックマーク',
+  'service.nameSns': 'SNS',
+  'service.nameFivech': '5ちゃんねる',
+  'service.nameRss': 'RSSニュース',
+  'service.nameAozora': '青空文庫',
+  'service.namePodcast': 'Podcast',
+  'service.nameRadio': 'ラジオ',
+  'service.summaryHatena': '人気記事とコメントを確認できます。',
+  'service.summarySns': 'Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。',
+  'service.summaryFivech': '現在未対応です。板名の確認までで、スレッド一覧とレス取得は使えません。',
+  'service.summaryRss': '外部ニュースサイトの RSS を読み込みます。取得先によって失敗する場合があります。',
+  'service.summaryAozora': '青空文庫の作品を開きます。作品によっては本文の取得に失敗する場合があります。',
+  'service.summaryPodcast': '外部 Podcast 番組を読み込みます。番組によっては取得に失敗します。',
+  'service.summaryRadio': 'radiko は接続元のエリアによっては再生できない場合があります。',
+  'service.content': 'コンテンツ',
+  'service.noTitle': '題名なし {n}件目',
+
+  // 続きから(lib/progress.ts)
+  'progress.savedNote': '読んだ位置は自動で記録され、メインの5番「前回の続きから」や、お気に入りと道具の「前回の続きの一覧」で再開できます',
+  'progress.saveFailedNote': '読んだ位置を記録できませんでした。端末の空きが足りないかもしれません',
+  'progress.guideNote': '読んだ位置は自動で記録されます。再開は、メインの5番「前回の続きから」です。',
+  'progress.none': '前回の続きはまだありません',
+
+  // お気に入り(lib/favorites.ts)
+  'favorites.added': '「{title}」をお気に入りに追加しました。お気に入りと道具のお気に入りから開けます',
+  'favorites.removed': '「{title}」をお気に入りから外しました',
+  'favorites.saveFailed': '保存できませんでした。端末の空きが足りないかもしれません。「{title}」のお気に入りは変わっていません',
+
+  // おやすみタイマー(lib/sleep-timer.ts, lib/sleep-action.ts)
+  'sleep.set': 'おやすみタイマーを{minutes}分に設定しました',
+  'sleep.off': 'おやすみタイマーを切りました',
+  'sleep.goodNight': 'おやすみなさい',
+
+  // 音声の設定(lib/audio-settings.ts)
+  'audio.pitchFixedNotice': 'ダウンロードした声では、ピッチは標準に固定されます',
+  'audio.speedPresetVerySlow': '{rate}倍（非常に遅い）',
+  'audio.speedPresetSlow': '{rate}倍（遅い）',
+  'audio.speedPresetNormal': '{rate}倍（標準）',
+  'audio.speedPresetFast': '{rate}倍（速い）',
+  'audio.speedPresetVeryFast': '{rate}倍（非常に速い）',
+  'audio.rateName': '{value}倍',
+  'audio.speedLabel': '速度設定　{value}',
+  'audio.speedSpoken': '速度設定、いまは{value}',
+  'audio.volumeStandard': '標準',
+  'audio.volumeSmall': '小',
+  'audio.volumePercentSpoken': '{percent}パーセント',
+  'audio.volumeLabel': '音量：\n{value}',
+  'audio.volumeSpoken': '音量、いまは{value}。押すと{next}になります',
+  'audio.nextValuesLabel': '音量を|押すと|{next}',
+  'audio.nextValuesSpoken': '音量を押すと{next}になります',
+  'audio.presetLabel': '{rate}倍速',
+  'audio.presetCurrentBadge': 'いま',
+  'audio.presetCurrentSpoken': '{label}、いま選ばれています',
+  'audio.summary': 'いまの設定は、速さは{rate}、音量は{volume}です',
+
+  // はてなブックマーク(lib/hatena-reader.ts)
+  'hatena.bookmarks': '{count}ブックマーク',
+  'hatena.entriesLoaded': '{count}件の記事を読み込みました',
+  'hatena.commenter': '{name}さん',
+  'hatena.commentInfo': 'コメント {index}（全{total}件）。{name}さん',
+  'hatena.commentInfoOpening': 'コメント {index}（全{total}件）。{name}さん。{opening}',
+  'hatena.commentsLoaded': '{count}件のコメントを読み込みました',
+  'hatena.commentsLoading': 'コメントを取得中です',
+  'hatena.commentsPage': 'はてなブックマーク コメント一覧',
+  'hatena.commentsExist': '{count}件のコメントがあります',
+
+  // 青空文庫(lib/novel-reader.ts)
+  'novel.sectionLabel': '{title} 区切り {index}/{total}',
+  'novel.sectionLabelOpening': '{title} 区切り {index}/{total} {opening}',
+  'novel.sectionHeadingFallback': '{title}の区切り {index}',
+  'novel.sectionSpeech': '{heading}。{content}',
+  'novel.sectionInfo': '「{title}」、区切り {index}（全{total}個）。{detail}',
+  'novel.openedResume': '「{title}」を開きました。{index}番目の区切りから読み上げます。',
+  'novel.opened': '{service} の「{title}」を開きました。全{total}個の区切りがあります。{start}。{note}',
+  'novel.startResume': '{index}番目の区切りから読み上げます',
+  'novel.startBeginning': '最初から読み上げます',
+
+  // 介助者メニューを閉じた案内(lib/idle-close.ts)
+  'idle.returnedIdle': '60秒たったので、設定に戻りました',
+  'idle.returned': '設定に戻りました',
+
+  // アプリ更新(lib/pwa-update.ts)
+  'pwa.updateMessage': '新しいバージョンがあります。再起動します...',
+
+  // 録音停止(lib/recorder-stop.ts)
+  'recorder.stopOk': '録音を停止しました',
+  'recorder.stopFailed': '録音の停止に失敗しました。録音を最初からやり直してください。',
+
+  // 天気の地域(lib/weather-city.ts)
+  'weatherCity.invalid': '地域は、文字で入力してください。国を分けるときは Tokyo,JP のようにカンマでつなぎます。',
+
+  // 声のダウンロード(lib/voice/voice-copy.ts)。「|」は折り返し位置
+  'voiceCopy.heading': 'ダウンロードして|使う声',
+  'voiceCopy.description': 'ブラウザの声の|かわりに、|声のデータ|（{size}）を|ダウンロードして、|端末の中で作る声|（つくよみちゃん）で|読み上げます。|通信量に|ご注意ください。',
+  'voiceCopy.startLabel': '声を|ダウンロード|して使う|（{size}）',
+  'voiceCopy.startName': '声をダウンロードして使う（{size}）',
+  'voiceCopy.sizeLine': 'ダウンロードする|データ:',
+  'voiceCopy.stopLabel': 'ダウンロード|した声を|使わない',
+  'voiceCopy.stopName': 'ダウンロードした声を使わない',
+  'voiceCopy.retryLabel': 'もう一度|ダウンロード|する',
+  'voiceCopy.retryName': 'もう一度ダウンロードする',
+  'voiceCopy.updateLabel': '更新を|ダウンロード|し直す',
+  'voiceCopy.updateName': '更新をダウンロードし直す',
+  'voiceCopy.creditsLabel': 'クレジットを|見る',
+  'voiceCopy.creditsName': 'クレジットを見る',
+  'voiceCopy.outdatedNote': '更新があります。|「更新を|ダウンロード|し直す」を|押すと更新します。|ダウンロード|し直すまでは、|いまの声を|使い続けます。',
+  'voiceCopy.failedNote': '失敗したときは、|ブラウザの声で|読み上げを|続けます。|「もう一度|ダウンロード|する」で、|やり直せます。',
+
+  // インストール手順(lib/install.ts)。「|」は折り返し位置
+  'install.ios1': 'Safari で|この|ページを|開きます。',
+  'install.ios2': '共有|ボタンを|押します。',
+  'install.ios3': '「ホーム|画面に|追加」を|選びます。',
+  'install.ios4': '「追加」を|押します。',
+  'install.android1': 'ブラウザの|メニューを|開きます。',
+  'install.android2': '「アプリを|インストール」か|「ホーム|画面に|追加」を|選びます。',
+  'install.android3': '画面の|案内に|従って|追加します。',
+  'install.macSafari1': '「ファイル」|メニューを|開きます。',
+  'install.macSafari2': '「Dockに|追加」を|選びます。',
+  'install.macSafari3': '「追加」を|押します。',
+  'install.desktopFirefox1': 'パソコンの Chrome か Edge で|この|ページを|開きます。',
+  'install.desktopFirefox2': '開いた|画面で、|この欄の|案内に|従います。',
+  'install.desktop1': 'ブラウザの|アドレス欄か|メニューを|開きます。',
+  'install.desktop2': '「インストール」を|選びます。',
+  'install.desktop3': '項目が|ない|場合は、|Chrome か Edge で|この|ページを|開きます。',
+  // おまかせ(lib/autoplay.ts)
+  'autoplay.novelDescription': '青空文庫。{author} の作品',
+  'autoplay.rssDescription': 'RSSニュースのフィード',
+  'autoplay.hatenaDescription': '人気エントリー',
 } as const
 
 export type MessageKey = keyof typeof ja

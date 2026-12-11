@@ -1,3 +1,5 @@
+import { subscribeLanguage, t } from './i18n/index.ts'
+
 // 介助者メニュー「使用準備」タブの PWA インストール。
 //
 // Chromium 系は、インストールを受け付けられるときに beforeinstallprompt を起動直後に出す。取りこぼすと
@@ -26,36 +28,24 @@ export function showsInstallSteps(state: InstallState): boolean {
 /** 手順の出し分け。端末とブラウザによってメニューの場所と、インストールできるかが違う */
 export type InstallGuide = 'ios' | 'android' | 'macSafari' | 'desktopFirefox' | 'desktop'
 
-/** 「|」は画面で折り返せる位置(markedBreaks で変換して出す) */
-export const INSTALL_STEPS: Record<InstallGuide, readonly string[]> = {
-  ios: [
-    'Safari\u00a0で|この|ページを|開きます。',
-    '共有|ボタンを|押します。',
-    '「ホーム|画面に|追加」を|選びます。',
-    '「追加」を|押します。',
-  ],
-  android: [
-    'ブラウザの|メニューを|開きます。',
-    '「アプリを|インストール」か|「ホーム|画面に|追加」を|選びます。',
-    '画面の|案内に|従って|追加します。',
-  ],
-  // macOS Sonoma 14 以降の Safari(https://support.apple.com/ja-jp/104996)
-  macSafari: [
-    '「ファイル」|メニューを|開きます。',
-    '「Dockに|追加」を|選びます。',
-    '「追加」を|押します。',
-  ],
-  // デスクトップの Firefox はこの手順で追加できない前提で、できるブラウザへ案内する
-  desktopFirefox: [
-    'パソコンの Chrome\u00a0か Edge\u00a0で|この|ページを|開きます。',
-    '開いた|画面で、|この欄の|案内に|従います。',
-  ],
-  desktop: [
-    'ブラウザの|アドレス欄か|メニューを|開きます。',
-    '「インストール」を|選びます。',
-    '項目が|ない|場合は、|Chrome\u00a0か Edge\u00a0で|この|ページを|開きます。',
-  ],
+/** 「|」は画面で折り返せる位置(markedBreaks で変換して出す)。文言は辞書(#117)から引き、言語が切り替わったら引き直す */
+export let INSTALL_STEPS: Record<InstallGuide, readonly string[]> = buildInstallSteps()
+
+function buildInstallSteps(): Record<InstallGuide, readonly string[]> {
+  return {
+    ios: [t('install.ios1'), t('install.ios2'), t('install.ios3'), t('install.ios4')],
+    android: [t('install.android1'), t('install.android2'), t('install.android3')],
+    // macOS Sonoma 14 以降の Safari(https://support.apple.com/ja-jp/104996)
+    macSafari: [t('install.macSafari1'), t('install.macSafari2'), t('install.macSafari3')],
+    // デスクトップの Firefox はこの手順で追加できない前提で、できるブラウザへ案内する
+    desktopFirefox: [t('install.desktopFirefox1'), t('install.desktopFirefox2')],
+    desktop: [t('install.desktop1'), t('install.desktop2'), t('install.desktop3')],
+  }
 }
+
+subscribeLanguage(() => {
+  INSTALL_STEPS = buildInstallSteps()
+})
 
 export interface InstallNavigator {
   userAgent: string

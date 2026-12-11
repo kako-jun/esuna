@@ -2,6 +2,7 @@ import { createSignal, onCleanup } from 'solid-js'
 import type { GridAction } from '../components/GridSystem'
 import { wrappedLabel } from './grid-guide.ts'
 import type { SpeechManager } from './speech'
+import { t } from './i18n/index.ts'
 import {
   getSleepTimer,
   sleepCycleAnnouncement,
@@ -21,7 +22,9 @@ export function createSleepTimerAction(speech: SpeechManager, timer: SleepTimer 
 
   const action = (): GridAction => ({
     ...wrappedLabel(
-      minutes() === 0 ? 'おやすみ\nタイマー' : `おやすみ\n${minutes()}分`,
+      minutes() === 0
+        ? t('common.sleepTimer')
+        : t('common.sleepTimerMinutes', { minutes: minutes() }).replace(' ', '\n'),
       sleepTimerLabel(minutes()),
     ),
     // ラベルは設定中の分数で変わるので、固定文として事前合成しない(#130 レビュー M1)
