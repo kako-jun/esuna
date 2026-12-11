@@ -107,6 +107,17 @@ describe('起動の挨拶の門(greetingGate、#160)', () => {
     assert.equal(obs.rejected, 0);
   });
 
+  test('差し込んだ delay が失敗しても、門は拒否せず解決する', async () => {
+    // earliest 側の delay も含め、門は決して reject しない (挨拶を止めないため)。
+    // delay が全部失敗すると、声の待ちは deadline 側の失敗として飲み込まれて開く
+    const rejectingDelay = () => Promise.reject(new Error('delay boom'));
+    const voice = deferred();
+    const obs = observe(greetingGate(voice.promise, { delay: rejectingDelay }));
+    await flush();
+    assert.equal(obs.rejected, 0);
+    assert.equal(obs.resolved, 1);
+  });
+
   test('声の準備がすでに終わっていても、即時には開かず 1 秒待つ', async () => {
     const clock = fakeClock();
     const obs = observe(greetingGate(Promise.resolve(), { delay: clock.delay }));

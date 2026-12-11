@@ -21,7 +21,7 @@ const defaultDelay = (ms: number): Promise<void> => new Promise((resolve) => set
  */
 export function greetingGate(voiceRestored: Promise<unknown>, opts: GreetingGateOptions = {}): Promise<void> {
   const { earliestMs = 1000, deadlineMs = 3000, delay = defaultDelay } = opts
-  const earliest = delay(earliestMs)
+  const earliest = delay(earliestMs).catch(() => {})
   const voiceOrDeadline = Promise.race([voiceRestored, delay(deadlineMs)]).catch(() => {})
   return Promise.all([earliest, voiceOrDeadline]).then(() => {})
 }

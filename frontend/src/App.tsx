@@ -176,6 +176,8 @@ export default function App() {
     // ときのために 3 秒で見切り、そのときはブラウザの声で読む(挨拶が来ないより伝わる方がよい)。
     // 最低 1 秒待つのは従来どおり(待ちの規則は lib/greeting-wait.ts の greetingGate)
     const greetingReady = greetingGate(voiceRestored)
+    // 画面が片付いたあとに挨拶が鳴らないようにする印(onCleanup で立てる)
+    let greetingCancelled = false
     void (async () => {
       let message = getGreeting() + '。Esuna へようこそ。'
 
@@ -193,10 +195,12 @@ export default function App() {
         `${FORMAL_SERVICE_NAMES.aozora}、${FORMAL_SERVICE_NAMES.podcast}、${FORMAL_SERVICE_NAMES.radio} を音声中心で利用できます。` +
         'キーボードの矢印キーや数字キー、ゲームパッドの十字キー、または画面のタップで操作してください。'
       await greetingReady
+      if (greetingCancelled) return
       manager.speak(message)
     })()
 
     onCleanup(() => {
+      greetingCancelled = true
       unsubscribePaused()
       unsubscribeSleepUnfreeze()
       manager.stop()

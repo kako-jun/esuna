@@ -86,6 +86,10 @@ export class SpeechManager {
    */
   private announceVoiceState(text: string) {
     if (this.builtin.getState().kind === 'ready') {
+      // 副作用に注意: playBuiltin はプレイヤーのハンドラを、この案内の既定の速度・音量を
+      // 閉じ込めたものへ差し替える (player.setHandlers)。再生中のダウンロードした声の
+      // 読み上げと重なると、その再生のあとの遅延・失敗時の予備の読み直しも、この案内の
+      // 速度・音量で読まれることになる
       this.playBuiltin([text], this.defaultRate, this.defaultPitch, this.defaultVolume, false)
       return
     }
