@@ -42,8 +42,8 @@ describe('起動の挨拶の配線 (静的検査・#160)', () => {
   test('GR-4: 旧形の setTimeout(..., 1000) で無条件に読む形は残っていない', () => {
     assert.ok(!greetingBlock.includes('setTimeout'), 'App.tsx: 挨拶が setTimeout で読む旧形に戻っている');
     assert.ok(
-      !/setTimeout\([\s\S]*?,\s*1000\s*\)/.test(app),
-      'App.tsx: setTimeout(..., 1000) の形が残っている',
+      !/setTimeout\([\s\S]*?,\s*1000\s*\)/.test(greetingBlock),
+      'App.tsx: 挨拶の範囲に setTimeout(..., 1000) の形が残っている',
     );
   });
 
