@@ -60,14 +60,14 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.prepared, 1);
   });
 
-  test('ダウンロード中は標準の声で読み、「標準の声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
+  test('ダウンロード中はブラウザの声で読み、「ブラウザの声で読んでいます」は 1 回だけ。利用者の速度・音量で伝える', () => {
     reset();
     const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     const m = new SpeechManager(b);
     m.speak('一', { rate: 1.5, volume: 0.4 });
     m.speak('二');
     const texts = spoken.map((s) => s.text);
-    assert.deepEqual(texts, ['標準の声で読んでいます', '一', '二']);
+    assert.deepEqual(texts, ['ブラウザの声で読んでいます', '一', '二']);
     assert.equal(spoken[0].rate, 1.5);
     assert.equal(spoken[0].volume, 0.4);
   });
@@ -90,7 +90,7 @@ describe('SpeechManager の経路選択', () => {
     b.handlers.onFailure(['一', '二'], new Error('boom'));
     assert.equal(b.failed, 1);
     // 残りの文は全て即時にブラウザのキューへ発行される (1 文ずつ onend を待たない)
-    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '一', '二']);
+    assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '一', '二']);
   });
 
   test('出力が使えないだけ(AudioBlockedError)なら、ダウンロードした声は失敗にせず、案内も付けない', () => {
@@ -116,7 +116,7 @@ describe('SpeechManager の経路選択', () => {
     b.set({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
     reset();
     m.speak('二');
-    assert.deepEqual(spoken.map((s) => s.text), ['標準の声で読んでいます', '二']);
+    assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '二']);
   });
 
   test('標準の声へ回るときは、ダウンロードした声の読み上げを止める。stop は両方止める', () => {
@@ -130,12 +130,22 @@ describe('SpeechManager の経路選択', () => {
     assert.equal(b.stopped, before + 1);
   });
 
-  test('ダウンロードした声が案内する文(更新など)は、標準の声で既定の速度で読む', () => {
+  test('ダウンロードした声が案内する文(更新など)は、その時点で使える声で読む(#160)', () => {
     reset();
+    // 準備ができていれば、案内もダウンロードした声で読む(ブラウザの声に固定しない)
     const b = fakeBuiltin(READY);
     new SpeechManager(b);
     b.announce('更新があります');
-    assert.deepEqual(spoken.map((s) => s.text), ['更新があります']);
+    assert.deepEqual(b.played.map((p) => p.texts), [['更新があります']]);
+    assert.deepEqual(spoken.map((s) => s.text), []);
+    // 準備ができていなければ、ブラウザの声で既定の速度で読む。経路の案内は重ねない
+    reset();
+    const b2 = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    new SpeechManager(b2);
+    b2.announce('声をダウンロードしています');
+    assert.deepEqual(spoken.map((s) => s.text), ['声をダウンロードしています']);
+    assert.equal(spoken[0].rate, 1);
+    assert.equal(b2.played.length, 0);
   });
 
   test('ピッチは、ダウンロードした声が有効な間は標準に固定。保存した値は変えず、使うのをやめると元のピッチに戻る(#119)', () => {
@@ -162,5 +172,111 @@ describe('SpeechManager の経路選択', () => {
     b.set({ kind: 'off' });
     m.speak('五');
     assert.equal(spoken.at(-1).pitch, 0.7);
+  });
+
+  test('失敗の案内(announce)は経路の案内を重ねず、一度だけの案内も消費しない(#160)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'failed', reason: 'error' });
+    const m = new SpeechManager(b);
+    b.announce('ダウンロードした声を使えませんでした。ブラウザの声で読みます');
+    // 案内文そのものだけが読まれ、「ブラウザの声で読んでいます」は付かない
+    assert.deepEqual(spoken.map((s) => s.text), ['ダウンロードした声を使えませんでした。ブラウザの声で読みます']);
+    assert.equal(b.played.length, 0);
+    // announce が一度だけの案内を使い果たしていないので、次の通常の読み上げでは付く
+    m.speak('一');
+    assert.deepEqual(spoken.map((s) => s.text), [
+      'ダウンロードした声を使えませんでした。ブラウザの声で読みます',
+      'ブラウザの声で読んでいます',
+      '一',
+    ]);
+  });
+
+  test('announce は loading・off でもブラウザの声でそのまま読む。経路の案内は付けない(#160)', () => {
+    for (const state of [{ kind: 'loading' }, { kind: 'off' }]) {
+      reset();
+      const b = fakeBuiltin(state);
+      new SpeechManager(b);
+      b.announce('案内です');
+      assert.deepEqual(spoken.map((s) => s.text), ['案内です']);
+      assert.equal(spoken[0].rate, 1);
+      assert.equal(b.played.length, 0);
+    }
+  });
+
+  test('announce は状態が変わると、その時点の声に追随する(#160)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    new SpeechManager(b);
+    b.set(READY);
+    b.announce('準備ができました');
+    assert.deepEqual(b.played.map((p) => p.texts), [['準備ができました']]);
+    assert.deepEqual(spoken.map((s) => s.text), []);
+    b.set({ kind: 'failed', reason: 'error' });
+    b.announce('失敗しました');
+    assert.deepEqual(spoken.map((s) => s.text), ['失敗しました']);
+    assert.equal(b.played.length, 1);
+  });
+
+  test('ready の announce は既定の速度・音量で割り込まずに再生し、ブラウザ側を止めない(#160)', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    const m = new SpeechManager(b);
+    m.setDefaults({ rate: 1.5, volume: 0.4 });
+    b.announce('更新があります');
+    assert.equal(b.played.length, 1);
+    assert.equal(b.played[0].interrupt, false);
+    assert.equal(b.played[0].o.rate, 1.5);
+    assert.equal(b.played[0].o.volume, 0.4);
+    assert.equal(b.played[0].o.pitch, undefined);
+    assert.equal(cancels, 0);
+  });
+
+  test('speakQueue は fetching では案内 1 回と全文をブラウザの声で、ready では 1 回の再生で読む(#160)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    const m = new SpeechManager(b);
+    m.speakQueue(['一。', '二。']);
+    assert.deepEqual(spoken.map((s) => s.text), ['ブラウザの声で読んでいます', '一。', '二。']);
+    assert.equal(b.played.length, 0);
+
+    reset();
+    const b2 = fakeBuiltin(READY);
+    const m2 = new SpeechManager(b2);
+    m2.speakQueue(['一', '二']);
+    assert.equal(b2.played.length, 1);
+    assert.deepEqual(b2.played[0].texts, ['一', '二']);
+    assert.deepEqual(spoken.map((s) => s.text), []);
+  });
+
+  test('fetching の announce はブラウザ側の読み上げを止めない(#160)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    new SpeechManager(b);
+    b.announce('ダウンロードしています');
+    assert.equal(cancels, 0);
+    assert.deepEqual(spoken.map((s) => s.text), ['ダウンロードしています']);
+  });
+
+  test('announce のピッチは、ダウンロードした声が有効な間は標準、有効でないときは保存した値(#160)', () => {
+    reset();
+    const b = fakeBuiltin({ kind: 'fetching', doneBytes: 0, totalBytes: 1 });
+    const m = new SpeechManager(b);
+    m.setDefaults({ pitch: 0.7 });
+    b.announce('ダウンロード中です');
+    assert.equal(spoken.at(-1).pitch, 1);
+    b.set({ kind: 'off' });
+    b.announce('やめました');
+    assert.equal(spoken.at(-1).text, 'やめました');
+    assert.equal(spoken.at(-1).pitch, 0.7);
+  });
+
+  test('ready では announce のあとの speak もダウンロードした声で続く(#160)', () => {
+    reset();
+    const b = fakeBuiltin(READY);
+    const m = new SpeechManager(b);
+    b.announce('準備ができました');
+    m.speak('一');
+    assert.deepEqual(b.played.map((p) => p.texts), [['準備ができました'], ['一']]);
+    assert.deepEqual(spoken.map((s) => s.text), []);
   });
 });

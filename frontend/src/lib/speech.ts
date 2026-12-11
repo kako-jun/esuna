@@ -64,8 +64,7 @@ export class SpeechManager {
     this.builtin = builtin
     this.synthesis = window.speechSynthesis
     this.loadVoices()
-    this.builtin.announce = (text) =>
-      this.speakStandard(text, this.defaultRate, this.defaultPitch, this.defaultVolume, false)
+    this.builtin.announce = (text) => this.announceVoiceState(text)
     let lastKind = this.builtin.getState().kind
     this.builtin.subscribe((state) => {
       // ダウンロードした声が準備できた・やめた・ダウンロードをやり直したときは、次の標準の声への切り替えをまた 1 回伝える
@@ -73,13 +72,31 @@ export class SpeechManager {
       if (state.kind !== lastKind && (state.kind === 'ready' || state.kind === 'off' || state.kind === 'fetching')) {
         this.fallbackNoticed = false
       }
-      // 失敗の案内(「標準の声で読みます」)がすでに伝えているので、最初の読み上げで同じことを重ねない
+      // 失敗の案内(「ブラウザの声で読みます」)がすでに伝えているので、最初の読み上げで同じことを重ねない
       if (state.kind === 'failed' && lastKind !== 'failed' && lastKind !== 'ready') this.fallbackNoticed = true
       lastKind = state.kind
     })
   }
 
-  /** ダウンロードした声が準備できていれば builtin、そうでなければ標準の声(必要なら「標準の声で読んでいます」を 1 回伝える) */
+  /**
+   * ダウンロードした声の状態の案内(builtin.announce)。その時点で使える声で読む(#160):
+   * 準備ができていればダウンロードした声、そうでなければブラウザの声。
+   * 以前は常にブラウザの声で読んでいたため、準備完了や更新の案内まで違う声になっていた。
+   * 案内文自体が「ブラウザの声で読みます」など切り替えを伝えるので、経路の案内(FALLBACK_NOTICE)は重ねない
+   */
+  private announceVoiceState(text: string) {
+    if (this.builtin.getState().kind === 'ready') {
+      // 副作用に注意: playBuiltin はプレイヤーのハンドラを、この案内の既定の速度・音量を
+      // 閉じ込めたものへ差し替える (player.setHandlers)。再生中のダウンロードした声の
+      // 読み上げと重なると、その再生のあとの遅延・失敗時の予備の読み直しも、この案内の
+      // 速度・音量で読まれることになる
+      this.playBuiltin([text], this.defaultRate, this.defaultPitch, this.defaultVolume, false)
+      return
+    }
+    this.speakStandard(text, this.defaultRate, this.defaultPitch, this.defaultVolume, false)
+  }
+
+  /** ダウンロードした声が準備できていれば builtin、そうでなければブラウザの声(必要なら「ブラウザの声で読んでいます」を 1 回伝える) */
   private route(): { builtin: boolean; notice: boolean } {
     const choice = chooseBackend(this.builtin.getState(), this.fallbackNoticed)
     if (choice.announceFallback) this.fallbackNoticed = true

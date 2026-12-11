@@ -23,7 +23,7 @@ export const voiceHeading = markedBreaks('ダウンロードして|使う声')
 
 export const voiceDescription = (size: string, rootFontSizePx = 16): string =>
   markedBreaks(
-    `ブラウザ標準の声の|かわりに、|声のデータ|（${unbreakable(size, rootFontSizePx)}）を|ダウンロードして、|端末の中で作る声|（つくよみちゃん）で|読み上げます。|通信量に|ご注意ください。`,
+    `ブラウザの声の|かわりに、|声のデータ|（${unbreakable(size, rootFontSizePx)}）を|ダウンロードして、|端末の中で作る声|（つくよみちゃん）で|読み上げます。|通信量に|ご注意ください。`,
   )
 
 /** ボタンの見た目の文字。容量は「111.0 MB）」を 1 まとまりにし、「約」の後ろだけで折り返せる。アクセシブル名は別に aria-label で持つ(ここの区切りを混ぜない) */
@@ -47,7 +47,7 @@ export const outdatedNote = markedBreaks(
   '更新があります。|「更新を|ダウンロード|し直す」を|押すと更新します。|ダウンロード|し直すまでは、|いまの声を|使い続けます。',
 )
 export const failedNote = markedBreaks(
-  '失敗したときは、|標準の声で|読み上げを|続けます。|「もう一度|ダウンロード|する」で、|やり直せます。',
+  '失敗したときは、|ブラウザの声で|読み上げを|続けます。|「もう一度|ダウンロード|する」で、|やり直せます。',
 )
 
 /** 状態の文は動的に変わるので、折り返し位置は自動で入れる */

@@ -1,9 +1,10 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-const { FALLBACK_NOTICE, announcementFor, chooseBackend, formatBytes, statusText } = await import(
-  '../src/lib/voice/voice-state.ts'
-);
+const {
+  BUSY_NOTICE, FALLBACK_NOTICE, SLOW_NOTICE, UPDATE_FAILED_NOTICE, UPDATE_NOTICE,
+  announcementFor, chooseBackend, formatBytes, statusText,
+} = await import('../src/lib/voice/voice-state.ts');
 
 describe('読み上げの経路の判定(フォールバック)', () => {
   test('使っていないときは標準の声で、何も伝えない', () => {
@@ -14,7 +15,7 @@ describe('読み上げの経路の判定(フォールバック)', () => {
     assert.deepEqual(chooseBackend({ kind: 'ready' }, false), { backend: 'builtin', announceFallback: false });
   });
 
-  test('ダウンロード中・準備中・失敗は標準の声で続け、「標準の声で読んでいます」を 1 回だけ伝える', () => {
+  test('ダウンロード中・準備中・失敗はブラウザの声で続け、「ブラウザの声で読んでいます」を 1 回だけ伝える', () => {
     for (const state of [
       { kind: 'fetching', doneBytes: 0, totalBytes: 10 },
       { kind: 'loading' },
@@ -24,7 +25,7 @@ describe('読み上げの経路の判定(フォールバック)', () => {
       assert.deepEqual(chooseBackend(state, false), { backend: 'standard', announceFallback: true });
       assert.deepEqual(chooseBackend(state, true), { backend: 'standard', announceFallback: false });
     }
-    assert.equal(FALLBACK_NOTICE, '標準の声で読んでいます');
+    assert.equal(FALLBACK_NOTICE, 'ブラウザの声で読んでいます');
   });
 });
 
@@ -34,7 +35,7 @@ describe('状態の変化の案内と表示', () => {
     assert.equal(announcementFor({ kind: 'off' }, fetching), '声をダウンロードしています');
     assert.equal(announcementFor(fetching, { ...fetching, doneBytes: 2 }), null);
     assert.equal(announcementFor({ kind: 'loading' }, { kind: 'ready' }), 'ダウンロードした声の準備ができました');
-    assert.match(announcementFor(fetching, { kind: 'failed', reason: 'error' }), /標準の声で読みます/);
+    assert.match(announcementFor(fetching, { kind: 'failed', reason: 'error' }), /ブラウザの声で読みます/);
     assert.match(announcementFor({ kind: 'off' }, { kind: 'failed', reason: 'missing' }), /見つかりません/);
     assert.equal(announcementFor(fetching, { kind: 'loading' }), null);
     assert.equal(announcementFor({ kind: 'ready' }, { kind: 'off' }), null);
@@ -73,5 +74,58 @@ describe('利用者に見える文言に「内蔵」を使わない(#95)', () =>
       assert.ok(!t.includes('取得'), t);
     }
     assert.match(statusText({ kind: 'fetching', doneBytes: 1, totalBytes: 2 }), /ダウンロード中/);
+  });
+});
+
+describe('失敗の案内の全文(#160)', () => {
+  test('理由ごとに全文が決まっている(error と unsupported は同じ文)', () => {
+    const loading = { kind: 'loading' };
+    assert.equal(
+      announcementFor(loading, { kind: 'failed', reason: 'error' }),
+      'ダウンロードした声を使えませんでした。ブラウザの声で読みます',
+    );
+    assert.equal(
+      announcementFor(loading, { kind: 'failed', reason: 'missing' }),
+      'ダウンロードした声のデータが見つかりません。ブラウザの声で読みます',
+    );
+    assert.equal(
+      announcementFor(loading, { kind: 'failed', reason: 'unsupported' }),
+      'ダウンロードした声を使えませんでした。ブラウザの声で読みます',
+    );
+  });
+
+  test('busy の案内は BUSY_NOTICE そのもので、声の出どころには触れない', () => {
+    assert.equal(announcementFor({ kind: 'loading' }, { kind: 'failed', reason: 'busy' }), BUSY_NOTICE);
+    assert.ok(!BUSY_NOTICE.includes('ブラウザの声'));
+  });
+});
+
+describe('文言に「標準の声」「ブラウザ標準」を使わない(#160)', () => {
+  test('公開している文言・案内・状態表示のどれにも出ない', () => {
+    const states = [
+      { kind: 'off' },
+      { kind: 'fetching', doneBytes: 1, totalBytes: 2 },
+      { kind: 'loading' },
+      { kind: 'ready', outdated: false, updating: null },
+      { kind: 'ready', outdated: true, updating: null },
+      { kind: 'ready', outdated: false, updating: { doneBytes: 1, totalBytes: 2 } },
+      { kind: 'failed', reason: 'missing' },
+      { kind: 'failed', reason: 'unsupported' },
+      { kind: 'failed', reason: 'error' },
+      { kind: 'failed', reason: 'busy' },
+    ];
+    const texts = [FALLBACK_NOTICE, SLOW_NOTICE, UPDATE_NOTICE, BUSY_NOTICE, UPDATE_FAILED_NOTICE];
+    for (const prev of states) {
+      for (const next of states) {
+        const a = announcementFor(prev, next);
+        if (typeof a === 'string') texts.push(a);
+      }
+    }
+    for (const s of states) texts.push(statusText(s));
+    assert.ok(texts.length > 10);
+    for (const t of texts) {
+      assert.ok(!t.includes('標準の声'), t);
+      assert.ok(!t.includes('ブラウザ標準'), t);
+    }
   });
 });
