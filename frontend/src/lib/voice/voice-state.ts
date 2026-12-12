@@ -28,6 +28,7 @@ export function chooseBackend(state: VoiceState, fallbackNoticed: boolean): Back
 
 // 利用者にとっての「いつもの声」はダウンロードした声なので、ブラウザ内蔵の声は「標準」とは呼ばず、
 // 出どころが分かるよう「ブラウザの声」と言う(#160)
+// 以下の定数は互換用に残す固定値。言語切替に追従しないので本番コードでは使わず、関数形を使うこと
 export const FALLBACK_NOTICE = t('voice.fallbackNotice')
 export const SLOW_NOTICE = t('voice.slowNotice')
 export const UPDATE_NOTICE = t('voice.updateNotice')

@@ -21,10 +21,8 @@ export const OVERLAY_DELAY_MS = 1_500
 export const FALLBACK_RELOAD_MS = 2_000
 /** 読み上げ由来の busy の上限。Chrome は speechSynthesis.speaking が true のまま残る既知不具合があるため */
 export const MAX_SPEECH_BUSY_MS = 5 * 60_000
-/** 案内の文言 */
 /** 更新の案内。言語で変わるので関数で引く */
 export const updateMessage = (): string => t('pwa.updateMessage')
-export const UPDATE_MESSAGE = t('pwa.updateMessage')
 
 /** クールダウン中か。未更新は false、時計の巻き戻し(未来時刻)は安全側で「まだ」 */
 export function isUpdateCooldownActive(

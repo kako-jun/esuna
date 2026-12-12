@@ -7,9 +7,6 @@ export interface StopDeps {
   notify(message: string): void
 }
 
-export const STOP_OK_MESSAGE = t('recorder.stopOk')
-export const STOP_FAILED_MESSAGE = t('recorder.stopFailed')
-
 /**
  * 録音を止める。stop() が throw すると onstop が来ず、マイクの stream も保存中フラグも残るため、
  * その場で track を止めてフラグを解除し、失敗を通知する。成功時は onstop 側が後始末する。

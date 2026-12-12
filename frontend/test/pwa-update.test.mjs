@@ -6,7 +6,7 @@ const {
   FALLBACK_RELOAD_MS,
   MAX_EDIT_DEFER_MS,
   MAX_SPEECH_BUSY_MS,
-  UPDATE_MESSAGE,
+  updateMessage,
   createOverlay,
   createBusyCheck,
   createSpeechBusyGate,
@@ -149,7 +149,7 @@ describe('createOverlay(aria-live)', () => {
     assert.equal(live.attrs.role, 'status');
     assert.equal(live.textContent, '');
     o.show();
-    assert.equal(live.textContent, UPDATE_MESSAGE);
+    assert.equal(live.textContent, updateMessage());
     assert.equal(doc.body.children.length, 2);
     assert.equal(doc.body.children[1].attrs['aria-hidden'], 'true');
     o.show(); // 二重表示しない
@@ -168,7 +168,7 @@ describe('createOverlay(aria-live)', () => {
     const doc = fakeDoc();
     createOverlay(doc).show();
     const live = doc.body.children[0];
-    assert.equal(live.textContent, UPDATE_MESSAGE);
+    assert.equal(live.textContent, updateMessage());
     createOverlay(doc);
     assert.equal(live.textContent, '');
   });

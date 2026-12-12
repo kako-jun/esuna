@@ -65,10 +65,8 @@ export function hatenaCommentStartQueue(comments: HatenaCommentLike[]): string[]
   ]
 }
 
-/** コメントが今のエントリーのものでない（取得中）ときに読む安全な案内 */
-/** コメント取得中の案内。言語で変わるので関数で引く */
+/** コメントが今のエントリーのものでない（取得中）ときに読む安全な案内。言語で変わるので関数で引く */
 export const hatenaCommentsLoadingNotice = (): string => t('hatena.commentsLoading')
-export const HATENA_COMMENTS_LOADING_NOTICE = t('hatena.commentsLoading')
 
 /**
  * キャッシュされたコメントが、今開いているエントリーのものかどうか。

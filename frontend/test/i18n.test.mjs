@@ -402,15 +402,25 @@ describe('静的な配線チェック', () => {
     assert.ok(src.includes('if (next === current()) return'))
     assert.ok(src.indexOf('setLanguage(next)') < src.indexOf("t('caregiver.languageChanged')"))
   })
-  test('本番コードは voice-state の凍結定数を import しない(関数形を使う)', () => {
-    const frozen = ['FALLBACK_NOTICE', 'SLOW_NOTICE', 'UPDATE_NOTICE', 'BUSY_NOTICE', 'UPDATE_FAILED_NOTICE']
+  test('本番コードは凍結定数を import しない(関数形を使う)', () => {
+    // 読み込み時点の言語で固定される定数。定義モジュール以外からの import を禁止する。
+    // voice-state の定数は互換用に残すが、他は定数自体を削除済み(再追加もここで検出する)
+    const frozenByModule = {
+      'voice-state.ts': ['FALLBACK_NOTICE', 'SLOW_NOTICE', 'UPDATE_NOTICE', 'BUSY_NOTICE', 'UPDATE_FAILED_NOTICE'],
+      'pwa-update.ts': ['UPDATE_MESSAGE'],
+      'recorder-stop.ts': ['STOP_OK_MESSAGE', 'STOP_FAILED_MESSAGE'],
+      'hatena-reader.ts': ['HATENA_COMMENTS_LOADING_NOTICE'],
+      'audio-settings.ts': ['PITCH_FIXED_NOTICE'],
+    }
     const files = readdirSync(new URL('../src', import.meta.url), { recursive: true })
       .map(String)
       .filter((f) => /\.(ts|tsx)$/.test(f))
     for (const file of files) {
-      if (file.endsWith('voice-state.ts')) continue
       const src = srcText(`../src/${file}`)
-      for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*voice-state\.ts'/g)) {
+      for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'([^']*)'/g)) {
+        const mod = m[2].split('/').pop()
+        const frozen = frozenByModule[mod]
+        if (!frozen || file.endsWith(mod)) continue
         for (const name of frozen) assert.ok(!new RegExp(`\\b${name}\\b`).test(m[1]), `${file}: ${name}`)
       }
     }

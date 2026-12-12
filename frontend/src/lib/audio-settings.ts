@@ -4,7 +4,7 @@
 // ラベルの「|」は折り返せる位置(wrappedLabel)。
 //
 // ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため。経緯は下の
-// PITCH_FIXED_NOTICE の節)。保存したピッチの値そのものは消さず、ブラウザの声の
+// ピッチ固定の案内の節)。保存したピッチの値そのものは消さず、ブラウザの声の
 // 読み上げでは SpeechManager がそのまま使う(storage.ts・data-backup.ts の形式も変えない)。
 
 import { t } from './i18n/index.ts'
@@ -35,9 +35,7 @@ export const SPEED_PRESETS = SPEED_PRESET_KEYS.map(({ rate, key }) => ({
  * #113 の決定により、ピッチの設定は本人の画面から外した(介助者メニューへも移さない)。
  * 保存値は残し、この案内は「保存ピッチが標準以外なのに内蔵の声では効かない」ことを伝えるために残す
  */
-export const PITCH_FIXED_NOTICE = t('audio.pitchFixedNotice')
-
-/** ピッチ固定の案内(言語追従版) */
+/** ピッチ固定の案内。言語で変わるので関数で引く */
 export const pitchFixedNotice = (): string => t('audio.pitchFixedNotice')
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005

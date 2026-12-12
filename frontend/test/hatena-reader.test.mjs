@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import fs from 'node:fs';
 
 const {
-  HATENA_COMMENTS_LOADING_NOTICE,
+  hatenaCommentsLoadingNotice,
   hatenaCommentInfo,
   hatenaCommentInfoSpeech,
   hatenaCommentInitQueue,
@@ -120,10 +120,10 @@ describe('はてなコメント (#131)', () => {
       ['user1さん', comment.text],
     );
     const stale = hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
-    assert.deepEqual(stale, [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(stale, [hatenaCommentsLoadingNotice()]);
     assert.ok(!stale.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
     assert.ok(!stale.join('').includes(comment.user_name), '前のエントリーの名前が混入している');
-    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [hatenaCommentsLoadingNotice()]);
     assert.deepEqual(hatenaCommentReadQueue(null, 'https://example.com/a/comments', 'https://example.com/a/comments'), []);
   });
 
@@ -133,7 +133,7 @@ describe('はてなコメント (#131)', () => {
       hatenaCommentInfo(comment, 2, 7),
     );
     const stale = hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/b/comments');
-    assert.equal(stale, HATENA_COMMENTS_LOADING_NOTICE);
+    assert.equal(stale, hatenaCommentsLoadingNotice());
     assert.ok(!stale.includes(comment.user_name), '前のエントリーの名前が混入している');
     assert.ok(!stale.includes('これはコメントの本文です'), '前のエントリーの書き出しが混入している');
     assert.equal(hatenaCommentInfoSpeech(null, 0, 0, 'https://example.com/a/comments', 'https://example.com/a/comments'), null);

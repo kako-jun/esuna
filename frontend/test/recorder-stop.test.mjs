@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
-const { stopRecorderSafely, STOP_FAILED_MESSAGE, STOP_OK_MESSAGE } = await import('../src/lib/recorder-stop.ts');
+const { stopRecorderSafely } = await import('../src/lib/recorder-stop.ts');
 
 function mk(throws) {
   const log = { tracks: 0, saving: [], msgs: [] };
@@ -22,14 +22,14 @@ describe('stopRecorderSafely', () => {
     assert.equal(stopRecorderSafely(deps), true);
     assert.equal(log.tracks, 0);
     assert.deepEqual(log.saving, [true]);
-    assert.deepEqual(log.msgs, [STOP_OK_MESSAGE]);
+    assert.deepEqual(log.msgs, ['録音を停止しました']);
   });
   test('stop が throw: track を止め、busy を解除し、失敗を通知する', () => {
     const { log, deps } = mk(true);
     assert.equal(stopRecorderSafely(deps), false);
     assert.equal(log.tracks, 2);
     assert.deepEqual(log.saving, [true, false]);
-    assert.deepEqual(log.msgs, [STOP_FAILED_MESSAGE]);
+    assert.deepEqual(log.msgs, ['録音の停止に失敗しました。録音を最初からやり直してください。']);
   });
   test('stream が無くても落ちない', () => {
     const { log, deps } = mk(true);
