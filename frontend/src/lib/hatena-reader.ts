@@ -32,7 +32,7 @@ export function hatenaEntryTexts(entry: HatenaEntryLike): string[] {
   return texts
 }
 
-/** 記事一覧を開いた直後の自動開始のキュー（読み込みの案内＋最初の記事） */
+/** 記事一覧を開いたときに読むキュー（読み込みの案内＋最初の記事の題名と概要。この画面に記事の本文は無く、本文の自動開始は無い。#137） */
 export function hatenaEntryStartQueue(entries: HatenaEntryLike[]): string[] {
   if (entries.length === 0) return []
   return [`${entries.length}件の記事を読み込みました`, ...hatenaEntryTexts(entries[0])]
@@ -78,7 +78,7 @@ export function hatenaCommentsBelongToEntry(
 }
 
 /**
- * コメントを読む（4 番・前後移動・自動送り）ためのキューを、出典を確認して組み立てる。
+ * コメントを読む（4 番・自動送り）ためのキューを、出典を確認して組み立てる。
  * キャッシュが今のエントリーのものでないときは、前のエントリーのコメントを読まず、
  * 取得中の案内だけを返す。出典が合っていてコメントが無いときは空（何も読まない）
  */

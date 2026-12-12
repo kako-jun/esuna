@@ -211,8 +211,8 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         if (!stillCurrent(seq, selectedFeed.url)) return
         const texts = [
           resumed !== null
-            ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事から読み上げます。${progressNotice(lastSaved)}`
-            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事から読み上げます。${progressNotice(lastSaved)}`,
+            ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事です。${progressNotice(lastSaved)}`
+            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事です。${progressNotice(lastSaved)}`,
         ]
         if (start) texts.push(`記事 ${startIndex + 1}。${spokenTitle(start.title)}${start.description}`)
         props.speech.speakQueue(texts)

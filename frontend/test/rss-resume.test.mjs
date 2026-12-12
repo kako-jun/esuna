@@ -129,7 +129,7 @@ describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
   test('読み込み後は再開指定で記事へ移り、指定を消し、再開を案内する', () => {
     assert.ok(readerSource.includes('computeRSSStartIndex('), '開始位置の解決が配線されていない')
     assert.ok(readerSource.includes('store.setResumeArticleLocator(null)'), '再開指定を消していない')
-    assert.ok(readerSource.includes('番目の記事から読み上げます'), '再開の案内が無い')
+    assert.ok(readerSource.includes('番目の記事です'), '再開の案内が無い')
     assert.ok(readerSource.includes('progressNotice(lastSaved)'), '記録の案内が無い')
     // 開いただけでは上書きしない: 再開位置が baseline になる
     assert.ok(readerSource.includes('baseline = startIndex'), 'baseline が再開位置になっていない')
@@ -143,7 +143,7 @@ describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
   })
   test('通常の開き方でも記録の案内を読む (#142 レビュー S-3)', () => {
     assert.ok(
-      readerSource.includes('最新の記事から読み上げます。${progressNotice(lastSaved)}'),
+      readerSource.includes('最新の記事です。${progressNotice(lastSaved)}'),
       '通常時の案内に記録の案内が無い',
     )
   })

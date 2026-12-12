@@ -34,7 +34,8 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
     try {
       const entries = props.type === 'hot' ? await fetchHatenaHot() : await fetchHatenaLatest()
       store.setHatenaEntries(entries)
-      // 開いたら、読み込みの案内に続けて最初の記事を 1 本の鎖で読み始める (#131)
+      // 開いたら、読み込みの案内に続けて最初の記事の題名と概要を 1 本の鎖で読む。
+      // この画面に記事の本文は無く、題名と概要がタイトル級なので、本文の自動開始は無い (#137)
       const startQueue = hatenaEntryStartQueue(entries)
       if (startQueue.length > 0) {
         props.speech.speakQueue(startQueue)
@@ -152,7 +153,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
           const entries = store.state.hatenaEntries
           const currentEntry = store.getCurrentEntry()
           if (entries.length > 0 && currentEntry) {
-            // 読み込み済みのまま入り直したときも、案内に続けて今の記事を読み始める (#131)
+            // 読み込み済みのまま入り直したときも、案内に続けて今の記事の題名と概要までを読む (#137)
             props.speech.speakQueue([
               pageName,
               `${entries.length}件の記事があります`,

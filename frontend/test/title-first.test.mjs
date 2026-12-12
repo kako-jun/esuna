@@ -50,11 +50,12 @@ const actionsTexts = (src, name) => {
   return found[0];
 };
 
-/** 識別子 (単語境界) を含む行の一覧。本文を読む関数の出現箇所の棚卸しに使う */
-const linesWith = (src, ident) => {
-  const re = new RegExp(`\\b${ident}\\b`);
-  return src.split('\n').filter((line) => re.test(line));
-};
+/**
+ * 識別子 (単語境界) の出現回数。本文を読む関数の出現箇所の棚卸しに使う。
+ * 行単位でなく出現単位 (split ベース。他の箇所数固定と同じ流儀) で数えるので、
+ * すでに数えた行へ 2 回目の呼び出しを足しても回数が増えて落ちる
+ */
+const countOccurrences = (src, ident) => src.split(new RegExp(`\\b${ident}\\b`)).length - 1;
 
 describe('RSS 記事: 開いたとき・前/次は題名と概要までで、本文は 4 番だけ (#137 / 5.1・5.2・5.4・5.5・5.9・5.10)', () => {
   // 開いたときのキューを組み立てるブロック (開始記事の決定から speakQueue まで)
@@ -76,8 +77,8 @@ describe('RSS 記事: 開いたとき・前/次は題名と概要までで、本
   test('5.2: 続きから開いたときも、再開した記事の題名と概要までで、本文は読まない', () => {
     // 再開の案内は resumed の分岐。通常時と文面を分けていること
     assert.ok(openBlock.includes('resumed !== null'), '再開の分岐が無い');
-    assert.ok(openBlock.includes('${resumed + 1}番目の記事から読み上げます'), '再開の案内が無い');
-    assert.ok(openBlock.includes('最新の記事から読み上げます'), '通常時の案内が無い');
+    assert.ok(openBlock.includes('${resumed + 1}番目の記事です'), '再開の案内が無い');
+    assert.ok(openBlock.includes('最新の記事です'), '通常時の案内が無い');
     // どちらの分岐でも 2 本目は start (開始位置 = 再開した記事) の題名と概要
     assert.ok(openBlock.includes('${start.description}'), '再開した記事の概要を読んでいない');
     assert.ok(!openBlock.includes('.content'), '再開時のキューに記事本文が混入している');
@@ -242,7 +243,10 @@ describe('端の項目での前/次は、境界の知らせだけを読む (#137
       const texts = actionsTexts(src, name);
       assert.ok(texts[1].includes(`props.speech.speak('${first}')`), `前の端の知らせが無い: ${texts[1]}`);
       assert.ok(texts[2].includes(`props.speech.speak('${last}')`), `次の端の知らせが無い: ${texts[2]}`);
-      // 案内読みは移動できたとき (if 側) だけ。知らせはその後ろ (else 側) にある
+      // 案内読みは移動できたとき (if 側) だけ。知らせはその後ろ (else 側) にある。
+      // 順序の前に存在を固定する (indexOf が -1 だと順序の比較が空虚に通るため)
+      assert.ok(texts[1].includes(infoCall), `前に案内読み (${infoCall}) が無い: ${texts[1]}`);
+      assert.ok(texts[2].includes(infoCall), `次に案内読み (${infoCall}) が無い: ${texts[2]}`);
       assert.ok(texts[1].indexOf(infoCall) < texts[1].indexOf(first), `前の案内読みと知らせの順序が違う: ${texts[1]}`);
       assert.ok(texts[2].indexOf(infoCall) < texts[2].indexOf(last), `次の案内読みと知らせの順序が違う: ${texts[2]}`);
       // 端のマスからは本文読みへ進まない
@@ -252,50 +256,44 @@ describe('端の項目での前/次は、境界の知らせだけを読む (#137
 });
 
 describe('本文を読む関数の出現箇所の棚卸し (#137 / 8.1)', () => {
-  test('小説 speakSection: 定義・4 番・自動送り (onNext) の 3 行だけ', () => {
-    const lines = linesWith(novelSource, 'speakSection');
-    assert.equal(lines.length, 3, `speakSection の出現が 3 行でない: ${lines.join(' / ')}`);
-    assert.ok(lines.some((l) => l.includes('const speakSection')), '定義が無い');
-    assert.ok(lines.some((l) => l.includes("wrappedLabel('本文を\\n読む'), action: () => speakSection()")), '4 番の呼び出しが無い');
-    assert.ok(lines.some((l) => l.includes('later(speakSection, 100)')), '自動送りの呼び出しが無い');
+  test('小説 speakSection: 定義・4 番・自動送り (onNext) の 3 回だけ', () => {
+    assert.equal(countOccurrences(novelSource, 'speakSection'), 3, 'speakSection の出現が 3 回でない');
+    assert.ok(novelSource.includes('const speakSection'), '定義が無い');
+    assert.ok(novelSource.includes("wrappedLabel('本文を\\n読む'), action: () => speakSection()"), '4 番の呼び出しが無い');
+    assert.ok(novelSource.includes('later(speakSection, 100)'), '自動送りの呼び出しが無い');
     // 開いたとき・入り直しのブロックは本文読みを参照しない
     assert.ok(!block(novelSource, 'const startLoadedNovel', 'const loadNovel').includes('speakSection'), '入り直しが本文読みを参照している');
     assert.ok(!block(novelSource, 'const loadNovel', 'const reloadNovel').includes('speakSection'), '読み込みが本文読みを参照している');
   });
 
-  test('はてなコメント speakComment: 定義・4 番・自動送り (onNext) の 3 行だけ', () => {
-    const lines = linesWith(commentSource, 'speakComment');
-    assert.equal(lines.length, 3, `speakComment の出現が 3 行でない: ${lines.join(' / ')}`);
-    assert.ok(lines.some((l) => l.includes('const speakComment')), '定義が無い');
-    assert.ok(lines.some((l) => l.includes('action: speakComment')), '4 番の呼び出しが無い');
-    assert.ok(lines.some((l) => l.includes('setTimeout(speakComment, 100)')), '自動送りの呼び出しが無い');
+  test('はてなコメント speakComment: 定義・4 番・自動送り (onNext) の 3 回だけ', () => {
+    assert.equal(countOccurrences(commentSource, 'speakComment'), 3, 'speakComment の出現が 3 回でない');
+    assert.ok(commentSource.includes('const speakComment'), '定義が無い');
+    assert.ok(commentSource.includes('action: speakComment'), '4 番の呼び出しが無い');
+    assert.ok(commentSource.includes('setTimeout(speakComment, 100)'), '自動送りの呼び出しが無い');
     assert.ok(!block(commentSource, 'const loadComments', 'const speakComment').includes('speakQueue(hatenaCommentTexts'), '読み込みが本文の列を直接流している');
   });
 
-  test('SNS speakPost: 定義・4 番・自動送り (onNext) の 3 行だけ', () => {
-    const lines = linesWith(snsSource, 'speakPost');
-    assert.equal(lines.length, 3, `speakPost の出現が 3 行でない: ${lines.join(' / ')}`);
-    assert.ok(lines.some((l) => l.includes('const speakPost')), '定義が無い');
-    assert.ok(lines.some((l) => l.includes('action: speakPost')), '4 番の呼び出しが無い');
-    // 残る 1 行は自動送りのブロックの中にある
+  test('SNS speakPost: 定義・4 番・自動送り (onNext) の 3 回だけ', () => {
+    assert.equal(countOccurrences(snsSource, 'speakPost'), 3, 'speakPost の出現が 3 回でない');
+    assert.ok(snsSource.includes('const speakPost'), '定義が無い');
+    assert.ok(snsSource.includes('action: speakPost'), '4 番の呼び出しが無い');
+    // 残る 1 回は自動送りのブロックの中にある
     const nav = autoNavBlock(snsSource);
     assert.ok(nav.includes('speakPost()'), '自動送りの呼び出しが onNext の外にある');
   });
 
-  test('RSS speakBody: 定義と 4 番の 2 行だけ (自動送り・前/次・開いたときには無い)', () => {
-    const lines = linesWith(rssSource, 'speakBody');
-    assert.equal(lines.length, 2, `speakBody の出現が 2 行でない: ${lines.join(' / ')}`);
-    assert.ok(lines.some((l) => l.includes('const speakBody')), '定義が無い');
-    assert.ok(lines.some((l) => l.includes('action: speakBody')), '4 番の呼び出しが無い');
+  test('RSS speakBody: 定義と 4 番の 2 回だけ (自動送り・前/次・開いたときには無い)', () => {
+    assert.equal(countOccurrences(rssSource, 'speakBody'), 2, 'speakBody の出現が 2 回でない');
+    assert.ok(rssSource.includes('const speakBody'), '定義が無い');
+    assert.ok(rssSource.includes('action: speakBody'), '4 番の呼び出しが無い');
   });
 
-  test('Podcast 全文読み speakEpisodeInfo: 定義と 4 番の 2 行だけ。podcastEpisodeInfo の呼び出しは要約経路と 4 番の 2 箇所だけ', () => {
-    const lines = linesWith(podcastSource, 'speakEpisodeInfo');
-    assert.equal(lines.length, 2, `speakEpisodeInfo の出現が 2 行でない: ${lines.join(' / ')}`);
-    assert.ok(lines.some((l) => l.includes('const speakEpisodeInfo')), '定義が無い');
-    assert.ok(lines.some((l) => l.includes('action: speakEpisodeInfo')), '4 番の呼び出しが無い');
-    const calls = podcastSource.split('\n').filter((l) => l.includes('podcastEpisodeInfo('));
-    assert.equal(calls.length, 2, `podcastEpisodeInfo の呼び出しが 2 箇所でない: ${calls.join(' / ')}`);
+  test('Podcast 全文読み speakEpisodeInfo: 定義と 4 番の 2 回だけ。podcastEpisodeInfo の呼び出しは要約経路と 4 番の 2 箇所だけ', () => {
+    assert.equal(countOccurrences(podcastSource, 'speakEpisodeInfo'), 2, 'speakEpisodeInfo の出現が 2 回でない');
+    assert.ok(podcastSource.includes('const speakEpisodeInfo'), '定義が無い');
+    assert.ok(podcastSource.includes('action: speakEpisodeInfo'), '4 番の呼び出しが無い');
+    assert.equal(podcastSource.split('podcastEpisodeInfo(').length - 1, 2, 'podcastEpisodeInfo の呼び出しが 2 箇所でない');
     // 自動開始 (音声が無い回) は要約経路の speakEpisode だけを使い、全文読みは使わない
     const autoBlock = block(podcastSource, 'const autoStartOnEntry', '// 4 番');
     assert.ok(autoBlock.includes('speakEpisode()'), '自動開始が要約経路を使っていない');
