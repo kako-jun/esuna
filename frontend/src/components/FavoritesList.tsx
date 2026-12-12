@@ -37,10 +37,11 @@ export default function FavoritesList(props: FavoritesListProps) {
     const restored = recallListPosition('favorites', allFavorites.length);
     restoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
-    setTimeout(() => {
-      if (allFavorites.length === 0) { props.speech.speak(t('favoritesList.empty')); }
-      else { props.speech.speak(t('favoritesList.count', { count: allFavorites.length })); setTimeout(() => speakFavorite(), 2000); }
-    }, 500);
+    if (allFavorites.length === 0) {
+      props.speech.speak(t('favoritesList.empty'));
+    } else {
+      props.speech.speakQueue([t('favoritesList.count', { count: allFavorites.length }), favoriteInfoText(allFavorites[restored ?? 0])]);
+    }
   });
 
   const getTypeText = (type: FavoriteType): string => {
@@ -55,10 +56,14 @@ export default function FavoritesList(props: FavoritesListProps) {
     }
   };
 
+  const favoriteInfoText = (fav: Favorite): string => {
+    return t('favoritesList.itemInfo', { type: getTypeText(fav.type), title: fav.title, description: fav.description || '' });
+  };
+
   const speakFavorite = () => {
     const fav = favorites()[currentIndex()];
     if (!fav) return;
-    props.speech.speak(t('favoritesList.itemInfo', { type: getTypeText(fav.type), title: fav.title, description: fav.description || '' }), { interrupt: true });
+    props.speech.speak(favoriteInfoText(fav), { interrupt: true });
   };
 
   const actions = () => {
