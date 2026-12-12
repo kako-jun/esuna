@@ -135,3 +135,282 @@ describe('バックアップ取り込みの言語', () => {
     assert.equal(result.data.settings.ui.language, 'en')
   })
 })
+
+// ---------------------------------------------------------------------------
+// #117 テスト設計パスで追加した観点。言語はモジュール共有の signal なので、
+// 'en' に切り替えたテストは必ず 'ja' に戻す(try/finally)。
+// ---------------------------------------------------------------------------
+import { readFileSync, readdirSync } from 'node:fs'
+
+const voiceState = await import('../src/lib/voice/voice-state.ts')
+const srcText = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8')
+
+describe('t() のフォールバックと未知キー', () => {
+  test('英語辞書にキーが無い場合は日本語に落ちる', () => {
+    // 辞書オブジェクトを一時的に書き換えるのは、en にだけキーが欠けた状態を
+    // 作るため(実装の安全網 DICTIONARIES[lang][key] ?? ja[key] の固定)。
+    const saved = en['common.back']
+    try {
+      delete en['common.back']
+      i18n.setLanguage('en')
+      assert.equal(i18n.t('common.back'), '戻る')
+    } finally {
+      en['common.back'] = saved
+      i18n.setLanguage('ja')
+    }
+    assert.equal(en['common.back'], 'Back')
+  })
+  test('未知のキーはキー自体を返し、例外を投げない(ja/en とも)', () => {
+    for (const lang of ['ja', 'en']) {
+      try {
+        i18n.setLanguage(lang)
+        assert.equal(i18n.t('no.such.key'), 'no.such.key')
+      } finally {
+        i18n.setLanguage('ja')
+      }
+    }
+  })
+})
+
+describe('t() の差し込み', () => {
+  test('{count: 0} は "0" と描画される(ja/en とも)', () => {
+    try {
+      i18n.setLanguage('ja')
+      assert.equal(i18n.t('hatenaEntry.count', { count: 0 }), '0件の記事があります')
+      i18n.setLanguage('en')
+      assert.equal(i18n.t('hatenaEntry.count', { count: 0 }), 'There are 0 entries')
+    } finally {
+      i18n.setLanguage('ja')
+    }
+  })
+  test('複数変数を全部渡し、余分な変数を足しても全て置換され余分は無視される', () => {
+    try {
+      i18n.setLanguage('ja')
+      const out = i18n.t('sns.info', { index: 2, total: 5, author: '誰か', opening: '冒頭', extra: '無視' })
+      assert.equal(out, '投稿 2（全5件）。誰かさん。冒頭')
+      assert.ok(!out.includes('{'))
+    } finally {
+      i18n.setLanguage('ja')
+    }
+  })
+  test('weather.text に {city} だけ渡すと、残りのプレースホルダはそのまま残る', () => {
+    try {
+      i18n.setLanguage('en')
+      const out = i18n.t('weather.text', { city: 'Tokyo' })
+      assert.ok(out.startsWith('The weather in Tokyo is {description}'))
+      assert.ok(out.includes('{temperature}'))
+    } finally {
+      i18n.setLanguage('ja')
+    }
+  })
+})
+
+describe('voice.fallbackNotice の言語追従', () => {
+  test('t() と voice-state の関数形の両方が言語で変わる', () => {
+    try {
+      i18n.setLanguage('ja')
+      assert.equal(i18n.t('voice.fallbackNotice'), 'ブラウザの声で読んでいます')
+      assert.equal(voiceState.fallbackNotice(), 'ブラウザの声で読んでいます')
+      i18n.setLanguage('en')
+      assert.equal(i18n.t('voice.fallbackNotice'), 'Reading with the browser voice')
+      assert.equal(voiceState.fallbackNotice(), 'Reading with the browser voice')
+    } finally {
+      i18n.setLanguage('ja')
+    }
+  })
+})
+
+describe('辞書の完全性(追加観点)', () => {
+  const tokens = (v) => [...v.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort()
+  test('プレースホルダ集合が ja/en で一致する', () => {
+    for (const key of Object.keys(ja)) {
+      assert.deepEqual(tokens(en[key]), tokens(ja[key]), key)
+    }
+  })
+  test('空・空白だけの値が無い', () => {
+    for (const [dict, name] of [[ja, 'ja'], [en, 'en']]) {
+      for (const [key, value] of Object.entries(dict)) {
+        assert.ok(value.trim().length > 0, `${name}:${key}`)
+      }
+    }
+  })
+  test('波かっこが釣り合い、{...} は全て {名前} の形', () => {
+    for (const [dict, name] of [[ja, 'ja'], [en, 'en']]) {
+      for (const [key, value] of Object.entries(dict)) {
+        assert.equal((value.match(/\{/g) ?? []).length, (value.match(/\}/g) ?? []).length, `${name}:${key}`)
+        for (const m of value.matchAll(/\{[^}]*\}/g)) {
+          assert.match(m[0], /^\{\w+\}$/, `${name}:${key}: ${m[0]}`)
+        }
+      }
+    }
+  })
+  test('ja.ts / en.ts のソースに重複したリテラルキーが無い', () => {
+    for (const rel of ['../src/lib/i18n/ja.ts', '../src/lib/i18n/en.ts']) {
+      const keys = [...srcText(rel).matchAll(/^\s*['"]([^'"]+)':/gm)].map((m) => m[1])
+      assert.equal(new Set(keys).size, keys.length, rel)
+    }
+  })
+})
+
+describe('detectLanguage(追加観点)', () => {
+  test('大文字小文字・拡張サブタグ・型違い・その他の言語', () => {
+    assert.equal(i18n.detectLanguage('JA-JP'), 'ja')
+    assert.equal(i18n.detectLanguage('EN-us'), 'en')
+    assert.equal(i18n.detectLanguage('en-GB'), 'en')
+    assert.equal(i18n.detectLanguage('ja-JP-u-nu-latn'), 'ja')
+    assert.equal(i18n.detectLanguage(undefined), 'ja')
+    assert.equal(i18n.detectLanguage(42), 'ja')
+    for (const other of ['zh-CN', 'ko-KR', 'es', 'e', 'j']) {
+      assert.equal(i18n.detectLanguage(other), 'ja', other)
+    }
+  })
+})
+
+describe('言語の保存と読み直し', () => {
+  const seedSettings = (ui) =>
+    storage.setItem('esuna', JSON.stringify({ settings: { speech: {}, ui, weather: { city: 'Osaka', cityChosen: true } } }))
+  test('updateSetting で保存した言語が loadSettings と生の blob に残る(en→ja も)', () => {
+    seedSettings({ language: 'ja' })
+    storageLib.updateSetting('ui', { language: 'en' })
+    assert.equal(storageLib.loadSettings().ui.language, 'en')
+    assert.equal(JSON.parse(storage.getItem('esuna')).settings.ui.language, 'en')
+    storageLib.updateSetting('ui', { language: 'ja' })
+    assert.equal(storageLib.loadSettings().ui.language, 'ja')
+    assert.equal(JSON.parse(storage.getItem('esuna')).settings.ui.language, 'ja')
+  })
+  test('壊れた言語値は ja に戻り、他の設定は残る', () => {
+    for (const bad of [123, null, 'EN']) {
+      seedSettings({ language: bad, theme: 'dark' })
+      const loaded = storageLib.loadSettings()
+      assert.equal(loaded.ui.language, 'ja', String(bad))
+      assert.equal(loaded.ui.theme, 'dark')
+      assert.equal(loaded.weather.city, 'Osaka')
+    }
+    seedSettings({ theme: 'dark' })
+    const loaded = storageLib.loadSettings()
+    assert.equal(loaded.ui.language, 'ja')
+    assert.equal(loaded.ui.theme, 'dark')
+  })
+})
+
+describe('バックアップ取り込みの言語(追加観点)', () => {
+  const wrap = (ui) =>
+    JSON.stringify({ app: 'esuna', version: 1, exportedAt: '2026-01-01T00:00:00.000Z', data: { settings: { speech: {}, ui, weather: {} } } })
+  test('数値・大文字の言語は ok:true で ja に矯正される', () => {
+    for (const bad of [123, 'EN']) {
+      const result = backup.parseBackupJson(wrap({ language: bad }))
+      assert.equal(result.ok, true, String(bad))
+      assert.equal(result.data.settings.ui.language, 'ja')
+    }
+  })
+})
+
+describe('声の呼び名ルール(追加観点)', () => {
+  test('日本語辞書にブラウザの声を標準と呼ぶ文が無い', () => {
+    // 禁止語そのものは voice-term-unification の走査に掛かるので組み立てて書く
+    const banned = '標準' + 'の声'
+    // 標準 の正当な用法(ピッチ固定・音量・速度プリセット)は対象外にしない
+    assert.equal(ja['audio.pitchFixedNotice'], 'ダウンロードした声では、ピッチは標準に固定されます')
+    assert.equal(ja['audio.volumeStandard'], '標準')
+    assert.ok(ja['audio.speedPresetNormal'].includes('標準'))
+    for (const [key, value] of Object.entries(ja)) {
+      assert.ok(!value.includes(banned), key)
+      assert.ok(!(value.includes('ブラウザ') && value.includes('標準')), `${key}: ${value}`)
+    }
+  })
+  test('英語辞書の voice.* に standard が無く、ブラウザの声は browser voice と書く', () => {
+    for (const [key, value] of Object.entries(en)) {
+      if (key.startsWith('voice.')) assert.ok(!/standard/i.test(value), `${key}: ${value}`)
+    }
+    for (const key of ['voice.fallbackNotice', 'voice.announceMissing', 'voice.announceUnavailable', 'voice.downloadedJapaneseOnly']) {
+      assert.ok(en[key].includes('browser voice'), `en ${key}`)
+      assert.ok(ja[key].includes('ブラウザの声'), `ja ${key}`)
+    }
+  })
+})
+
+describe('日本語文面の同一性スポットチェック', () => {
+  // 期待値は origin/main の旧ソースから写したリテラル(出典を各行に記す)。
+  // #117 で新規追加したキー(caregiver.language* / voice.downloadedJapaneseOnly /
+  // caregiver.languageChanged)は対象外。
+  test('主要な文面が i18n 前と変わっていない', () => {
+    const cases = [
+      ['common.back', '戻る'], // origin/main frontend/src/App.tsx: label: '戻る'
+      ['voice.fallbackNotice', 'ブラウザの声で読んでいます'], // origin/main frontend/src/lib/voice/voice-state.ts: FALLBACK_NOTICE
+      ['weather.text', '{city}の天気は{description}、気温は{temperature}度、最高気温{tempMax}度、最低気温{tempMin}度です'], // origin/main frontend/src/lib/weather.ts のテンプレート
+      ['common.guideWrapped', '画面\n案内'], // origin/main frontend/src/App.tsx の画面案内セル
+      ['caregiver.title', '介助者メニュー'], // origin/main frontend/src/components/CaregiverMenu.tsx
+      ['novelReader.noContent', '本文なし'], // origin/main frontend/src/App.tsx の青空文庫リーダー
+      ['podcastPlayer.playbackEnded', '再生が終了しました'], // origin/main frontend/src/App.tsx の Podcast プレイヤー
+      ['sleep.off', 'おやすみタイマーを切りました'], // origin/main frontend/src/lib/sleep-timer.ts
+    ]
+    for (const [key, expected] of cases) assert.equal(ja[key], expected, key)
+  })
+})
+
+describe('setLanguage の <html lang> 追従と購読', () => {
+  test('document があれば lang を設定し、無ければ例外を投げない', () => {
+    globalThis.document = { documentElement: { lang: '' } }
+    try {
+      i18n.setLanguage('en')
+      assert.equal(globalThis.document.documentElement.lang, 'en-US')
+      i18n.setLanguage('ja')
+      assert.equal(globalThis.document.documentElement.lang, 'ja-JP')
+    } finally {
+      delete globalThis.document
+      i18n.setLanguage('ja')
+    }
+    assert.doesNotThrow(() => i18n.setLanguage('en'))
+    i18n.setLanguage('ja')
+  })
+  test('subscribeLanguage は切り替えで 1 回呼ばれ、解除後は呼ばれない', () => {
+    const seen = []
+    const unsubscribe = i18n.subscribeLanguage((lang) => seen.push(lang))
+    try {
+      i18n.setLanguage('en')
+      assert.deepEqual(seen, ['en'])
+      unsubscribe()
+      i18n.setLanguage('ja')
+      assert.deepEqual(seen, ['en'])
+    } finally {
+      unsubscribe()
+      i18n.setLanguage('ja')
+    }
+  })
+})
+
+describe('静的な配線チェック', () => {
+  test('index.html の先行スクリプトが保存済み言語を <html lang> に反映する', () => {
+    const html = srcText('../index.html')
+    assert.ok(html.includes("localStorage.getItem('esuna')"))
+    assert.ok(html.includes('stored.settings.ui.language') || /stored\.settings && stored\.settings\.ui && stored\.settings\.ui\.language/.test(html))
+    assert.ok(html.includes("savedLang === 'ja' || savedLang === 'en'"))
+    assert.ok(html.includes("document.documentElement.lang = lang === 'en' ? 'en-US' : 'ja-JP'"))
+  })
+  test('App.tsx が初期化時に保存済み言語を setLanguage する', () => {
+    assert.ok(srcText('../src/App.tsx').includes('setLanguage(settings.ui.language)'))
+  })
+  test('LanguageSection.choose は保存→切り替え→新しい言語で案内の順', () => {
+    const src = srcText('../src/components/LanguageSection.tsx')
+    assert.ok(src.includes("updateSetting('ui', { language: next })"))
+    assert.ok(src.includes('setLanguage(next)'))
+    assert.ok(src.includes('if (next === current()) return'))
+    assert.ok(src.indexOf('setLanguage(next)') < src.indexOf("t('caregiver.languageChanged')"))
+  })
+  test('本番コードは voice-state の凍結定数を import しない(関数形を使う)', () => {
+    const frozen = ['FALLBACK_NOTICE', 'SLOW_NOTICE', 'UPDATE_NOTICE', 'BUSY_NOTICE', 'UPDATE_FAILED_NOTICE']
+    const files = readdirSync(new URL('../src', import.meta.url), { recursive: true })
+      .map(String)
+      .filter((f) => /\.(ts|tsx)$/.test(f))
+    for (const file of files) {
+      if (file.endsWith('voice-state.ts')) continue
+      const src = srcText(`../src/${file}`)
+      for (const m of src.matchAll(/import\s*\{([^}]*)\}\s*from\s*'[^']*voice-state\.ts'/g)) {
+        for (const name of frozen) assert.ok(!new RegExp(`\\b${name}\\b`).test(m[1]), `${file}: ${name}`)
+      }
+    }
+    // speech.ts は関数形を import していることを固定する
+    const speech = srcText('../src/lib/speech.ts')
+    assert.ok(speech.includes("import { fallbackNotice, slowNotice, chooseBackend } from './voice/voice-state.ts'"))
+  })
+})
