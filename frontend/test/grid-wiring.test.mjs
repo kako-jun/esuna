@@ -31,9 +31,23 @@ function gridUsages(source) {
   }
 }
 
+// i18n(#117): 文言は辞書(lib/i18n/ja.ts)へ移ったので、静的検査は t('キー') を
+// 日本語辞書の値に置き換えたソースに対して行う(検査する文面そのものは従来どおり日本語)
+const { ja } = await import('../src/lib/i18n/ja.ts');
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key];
+    if (typeof v !== 'string') return m;
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`;
+  });
+
 const files = tsxFiles(SRC).map((p) => ({
   name: path.relative(SRC.pathname, p),
-  source: fs.readFileSync(p, 'utf8'),
+  source: resolveT(fs.readFileSync(p, 'utf8')),
 }));
 const withGrid = files.filter((f) => f.source.includes('<GridSystem'));
 

@@ -2,6 +2,45 @@ import type { GridAction } from '../components/GridSystem';
 import type { SpeechManager } from './speech';
 import { markedBreaks } from './phrase-break.ts';
 import { t } from './i18n/index.ts';
+import type { MessageKey } from './i18n/index.ts';
+
+// 画面名は createGuideAction の第 1 引数が正本で、事前合成の画面 ID でもあるため
+// 日本語のまま各画面に置く。読み上げる画面名だけをここで辞書に引き直す(#117)
+const PAGE_NAME_KEYS: Record<string, MessageKey> = {
+  メインメニュー: 'page.mainMenu',
+  ニュース: 'page.news',
+  SNS: 'page.sns',
+  お気に入りと道具: 'page.tools',
+  '設定・ヘルプ': 'page.settings',
+  音声の設定: 'page.audioSettings',
+  読み上げ速度設定: 'page.speechSettings',
+  介助者メニューの確認: 'page.caregiverConfirm',
+  ヘルプ: 'page.help',
+  音声番組メニュー: 'page.audioMenu',
+  '5ちゃんねる板名一覧': 'page.fivechBoards',
+  Podcastエピソード一覧: 'page.podcastEpisodes',
+  Podcast番組一覧: 'page.podcastList',
+  RSSニュースフィード一覧: 'page.rssFeeds',
+  RSSニュース記事一覧: 'page.rssArticles',
+  SNS投稿一覧: 'page.snsPosts',
+  おまかせモード: 'page.autoplay',
+  お気に入り一覧: 'page.favorites',
+  はてなブックマークコメント一覧: 'page.hatenaComments',
+  タイマープリセット一覧: 'page.timerPresets',
+  タイマー一覧: 'page.timers',
+  ラジオ再生画面: 'page.radioPlayer',
+  ラジオ局一覧: 'page.radioStations',
+  前回の続きの一覧: 'page.continueList',
+  青空文庫作品一覧: 'page.novelList',
+  青空文庫本文表示: 'page.novelContent',
+  音声メモ一覧: 'page.voiceMemos',
+}
+
+/** 読み上げる画面名(画面 ID の日本語名を辞書に引き直す。対応が無ければそのまま) */
+export function spokenPageName(pageName: string): string {
+  const key = PAGE_NAME_KEYS[pageName]
+  return key ? t(key) : pageName
+}
 
 /**
  * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める。
@@ -21,7 +60,7 @@ export function spokenText(action: Pick<GridAction, 'label' | 'spokenLabel'>): s
 }
 
 export function buildGridGuide(pageName: string, actions: GridAction[], note?: string): string {
-  const parts: string[] = [t('guide.page', { page: pageName })];
+  const parts: string[] = [t('guide.page', { page: spokenPageName(pageName) })];
 
   for (let index = 0; index < Math.min(actions.length, 8); index += 1) {
     const action = actions[index];
