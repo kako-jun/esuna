@@ -311,7 +311,7 @@ t('hatenaEntry.count', { count: 3 }) // {count} への差し込み
 
 - ブラウザの声の発話は、`utterance.lang` が選択中の言語の BCP 47 タグ（`currentBcp47()`）になり、声の選択もその言語に合うものを優先する（`lib/speech.ts` の `pickLanguageVoice`）。天気は `lib/weather.ts` が OpenWeather に `lang` を渡し、説明文が選んだ言語で届く
 - ダウンロードした声（つくよみちゃん）は日本語専用。日本語以外の言語では常にブラウザの声で読み、ダウンロードした声が有効なときは「ブラウザの声で読んでいます」と 1 回伝える。仕様は [speech-operation.md](./speech-operation.md) の「ダウンロードした声」
-- 用語: ブラウザ内蔵の声は「ブラウザの声」と呼ぶ。「標準の声」とは呼ばない（#160。英語辞書に "standard voice" と書かないこともテストで検査している）
+- 用語: ブラウザ内蔵の声は「ブラウザの声」と呼ぶ。「標準」とは呼ばない（#160。英語辞書に "standard voice" と書かないこともテストで検査している）
 
 ---
 
