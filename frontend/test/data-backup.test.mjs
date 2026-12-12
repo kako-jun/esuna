@@ -467,3 +467,58 @@ describe('書き出し時の検査', () => {
     assert.deepEqual(backup.exportCurrentData().skipped, [])
   })
 })
+
+// ---------------------------------------------------------------------------
+// #117: 言語 'en' の往復と、ui が無いバックアップを取り込んだときの言語
+// ---------------------------------------------------------------------------
+const storageLib = await import('../src/lib/storage.ts')
+
+describe('言語 en の往復(#117)', () => {
+  const enSample = () => ({
+    ...SAMPLE,
+    settings: { ...SAMPLE.settings, ui: { ...SAMPLE.settings.ui, language: 'en' } },
+  })
+
+  test('書き出し→取り込みの全段階で language en が保たれる', () => {
+    storage.setItem('esuna', JSON.stringify(enSample()))
+    // 書き出し(exportCurrentData / buildBackupJson 経由)
+    const exported = backup.exportCurrentData()
+    assert.deepEqual(exported.skipped, [])
+    assert.equal(JSON.parse(exported.json).data.settings.ui.language, 'en')
+    // buildBackupJson 単体でも保たれる
+    const built = JSON.parse(backup.buildBackupJson({ settings: enSample().settings }))
+    assert.equal(built.data.settings.ui.language, 'en')
+    // 検証(parseBackupJson)
+    const parsed = backup.parseBackupJson(exported.json)
+    assert.equal(parsed.ok, true)
+    assert.equal(parsed.data.settings.ui.language, 'en')
+    // 適用(applyBackup)→ 読み直し(loadSettings)
+    storage.removeItem('esuna')
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.equal(current().settings.ui.language, 'en')
+    assert.equal(storageLib.loadSettings().ui.language, 'en')
+  })
+
+  test('バックアップの ui 節が丸ごと無いと、保存済みの言語はリセットされる', () => {
+    // 実装の確認結果: applyBackup は「ファイルに無い対象キーは消す」ので、
+    // settings 自体が無いバックアップを取り込むと設定ごと消え、loadSettings は
+    // 既定(自動判定。テスト環境では ja)に戻る。言語は保持されない。
+    storage.setItem('esuna', JSON.stringify(enSample()))
+    assert.equal(storageLib.loadSettings().ui.language, 'en')
+    const parsed = backup.parseBackupJson(JSON.stringify({ app: 'esuna', version: 1, data: { favorites: [] } }))
+    assert.equal(parsed.ok, true)
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.equal(current().settings, undefined)
+    assert.equal(storageLib.loadSettings().ui.language, 'ja')
+  })
+
+  test('settings はあるが ui が無いバックアップでも、言語は既定に戻る', () => {
+    storage.setItem('esuna', JSON.stringify(enSample()))
+    const parsed = backup.parseBackupJson(
+      JSON.stringify({ app: 'esuna', version: 1, data: { settings: { speech: { rate: 1 } } } }),
+    )
+    assert.equal(parsed.ok, true)
+    assert.equal(backup.applyBackup(parsed.data), true)
+    assert.equal(storageLib.loadSettings().ui.language, 'ja')
+  })
+})
