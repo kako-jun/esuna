@@ -788,13 +788,13 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
       'HELP_COMMON_PROMISE に 1・8・9・7 の約束がそろっていない');
   });
 
-  test('GW-8g: メイン 5 の再開は一覧と同じ openProgress を使い、記録が無いときは NO_PROGRESS_MESSAGE を読む', () => {
+  test('GW-8g: メイン 5 の再開は一覧と同じ openProgress を使い、記録が無いときは noProgressMessage() を読む', () => {
     const app = byName('App.tsx').source;
     const start = app.indexOf('const resumeLatestProgress');
     assert.ok(start !== -1, 'App: resumeLatestProgress が無い');
     const block = app.slice(start, app.indexOf('const mainMenuActions'));
     assert.ok(block.includes('pickLatestProgress(getAllProgress())'), '直近の 1 件を lastReadAt で選んでいない');
-    assert.ok(block.includes('speechManager()?.speak(NO_PROGRESS_MESSAGE)'), '記録が無いときの案内が無い');
+    assert.ok(block.includes('speechManager()?.speak(noProgressMessage())'), '記録が無いときの案内が無い');
     assert.ok(block.includes('openProgress(latest)'), '直近の 1 件を openProgress で開いていない');
     assert.ok(app.includes('onSelectProgress={openProgress}'), '前回の続きの一覧が openProgress を共有していない');
   });

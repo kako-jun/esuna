@@ -28,7 +28,7 @@ import { loadSettings, updateSetting } from './lib/storage'
 import { setLanguage, t } from './lib/i18n'
 import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
-import { getAllProgress, pickLatestProgress, NO_PROGRESS_MESSAGE } from './lib/progress'
+import { getAllProgress, pickLatestProgress, noProgressMessage } from './lib/progress'
 import { clearSessionClosed } from './lib/list-position'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
@@ -309,7 +309,7 @@ export default function App() {
   const resumeLatestProgress = () => {
     const latest = pickLatestProgress(getAllProgress())
     if (!latest) {
-      speechManager()?.speak(NO_PROGRESS_MESSAGE)
+      speechManager()?.speak(noProgressMessage())
       return
     }
     openProgress(latest)
