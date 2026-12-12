@@ -188,9 +188,13 @@ function sanitizeSettings(v: unknown): Checked<unknown> {
     take(o, f, 'speakWeatherOnStart', bool) &&
     take(o, f, 'vibration', bool) &&
     // 言語(#117): 対応値でないものは落とさず日本語に倒す(下の後処理で欠けも日本語にする)
+    // 保存済み設定の無効値の扱い(storage.ts の loadSettings: 「未設定」として自動判定に
+    // 戻す)とは意図的に異なる。取り込むファイルは書き出した時点の状態を再現するもの
+    // なので、端末のブラウザ言語からの自動判定には戻さず日本語に倒すのが #117 の決定
     take(o, f, 'language', (x) => (isLanguage(x) ? x : 'ja')),
   )
-  // 言語が欠けた取り込みデータは日本語に倒す(#117 の決定。自動判定には戻さない)
+  // 言語が欠けた取り込みデータは日本語に倒す(#117 の決定。自動判定には戻さない。
+  // storage.ts の保存済み設定の無効値が自動判定に戻るのとは異なる扱い。上記参照)
   if (ui !== FAIL && ui && !isLanguage(ui.language)) ui.language = 'ja'
   const weather = sub(v, 'weather', (o, f) =>
     // 地域の規則は設定画面と同じ（空は未設定）。設定画面は前後の空白を除き NFC にそろえて保存するので、

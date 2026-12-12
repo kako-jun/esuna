@@ -106,8 +106,11 @@ describe('設定の言語', () => {
         },
       }),
     )
-    // テスト環境では document が無いので自動判定は日本語に倒れる
-    assert.equal(storageLib.loadSettings().ui.language, 'ja')
+    // 規則の固定: 保存済みの無効な言語は「未設定」として扱い、detectLanguage() の
+    // 結果に戻る(日本語への固定ではない)。この環境では document が無いので判定結果は
+    // たまたま 'ja' になるが、ここで固定するのはその一致ではなく規則そのもの。
+    // バックアップ取り込み(下の describe)は逆に日本語へ倒すのが規則で、意図的に異なる
+    assert.equal(storageLib.loadSettings().ui.language, i18n.detectLanguage())
   })
 })
 
@@ -278,17 +281,19 @@ describe('言語の保存と読み直し', () => {
     assert.equal(storageLib.loadSettings().ui.language, 'ja')
     assert.equal(JSON.parse(storage.getItem('esuna')).settings.ui.language, 'ja')
   })
-  test('壊れた言語値は ja に戻り、他の設定は残る', () => {
+  test('壊れた言語値は自動判定の結果に戻り、他の設定は残る', () => {
+    // 保存済みの無効値・欠けは「未設定」として detectLanguage() の結果に戻る規則を固定する
+    // (この環境では判定結果が 'ja' になるのは偶然。バックアップ取り込みの日本語固定とは別)
     for (const bad of [123, null, 'EN']) {
       seedSettings({ language: bad, theme: 'dark' })
       const loaded = storageLib.loadSettings()
-      assert.equal(loaded.ui.language, 'ja', String(bad))
+      assert.equal(loaded.ui.language, i18n.detectLanguage(), String(bad))
       assert.equal(loaded.ui.theme, 'dark')
       assert.equal(loaded.weather.city, 'Osaka')
     }
     seedSettings({ theme: 'dark' })
     const loaded = storageLib.loadSettings()
-    assert.equal(loaded.ui.language, 'ja')
+    assert.equal(loaded.ui.language, i18n.detectLanguage())
     assert.equal(loaded.ui.theme, 'dark')
   })
 })

@@ -293,9 +293,9 @@ t('hatenaEntry.count', { count: 3 }) // {count} への差し込み
 
 ### 言語設定
 
-- 保存先は `AppSettings.ui.language`（`lib/storage.ts`）。初期値は `detectLanguage()` が `navigator.language` から判定する（`ja*` は日本語、`en*` は英語、それ以外は日本語）。保存済みの値が対応言語でないときは、自動判定の既定に戻る
+- 保存先は `AppSettings.ui.language`（`lib/storage.ts`）。初期値は `detectLanguage()` が `navigator.language` から判定する（`ja*` は日本語、`en*` は英語、それ以外は日本語）。保存済みの値が対応言語でないときは、その値を「未設定」として扱い、自動判定（`detectLanguage()`）の結果に戻る（日本語への固定ではない）
 - 切り替えは介助者メニューの「使用準備」タブ（`components/LanguageSection.tsx`）。`setLanguage()` が `<html lang>` も追従させる。初回描画前の `<html lang>` は `frontend/index.html` の先行スクリプトが、保存済み言語（無ければブラウザ言語からの判定）で設定する
-- データの書き出し・取り込み（`lib/data-backup.ts`）にも言語は含まれる。取り込み時に値が欠けている・対応言語でないときは日本語に落とす
+- データの書き出し・取り込み（`lib/data-backup.ts`）にも言語は含まれる。取り込み時に値が欠けている・対応言語でないときは、自動判定には戻さず日本語に落とす（保存済み設定の無効値を自動判定に戻す扱いとは意図的に異なる）
 
 ### 言語を足す手順
 

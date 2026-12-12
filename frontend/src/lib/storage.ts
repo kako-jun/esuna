@@ -88,7 +88,11 @@ export const loadSettings = (): AppSettings => {
       }
     }
     const ui = { ...DEFAULT_SETTINGS.ui, ...parsed.ui }
-    // 言語が対応値でない（旧データ・壊れた値）ときは自動判定の既定に戻す
+    // 言語が対応値でない（旧データ・壊れた値）ときは、その値を「未設定」として扱い、
+    // 自動判定（detectLanguage()）の既定に戻す。DEFAULT_SETTINGS.ui.language は
+    // detectLanguage() の結果なので、ここは日本語への固定ではない。
+    // バックアップ取り込み（data-backup.ts の sanitizeSettings）とは意図的に異なる:
+    // あちらはファイルに有効な言語が無ければ日本語に倒す（自動判定には戻さない）
     if (!isLanguage(ui.language)) ui.language = DEFAULT_SETTINGS.ui.language
     return {
       speech: { ...DEFAULT_SETTINGS.speech, ...parsed.speech },
