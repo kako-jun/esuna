@@ -100,3 +100,74 @@ test('getWeatherSentence: 天気なしの場合は null（失敗・時間切れ�
   mockFetch(okJson(BODY))
   assert.match(await getWeatherSentence('Tokyo', 'key'), /^Tokyoの天気は曇り/)
 }))
+
+// ---------------------------------------------------------------------------
+// #117: 言語に応じた天気取得と時刻整形。言語はモジュール共有の signal
+// なので、各テストは必ず ja に戻す。
+// ---------------------------------------------------------------------------
+const weatherLib = await import('../src/lib/weather.ts')
+const i18n = await import('../src/lib/i18n/index.ts')
+
+test('fetchWeather の URL の lang は言語に従う(units=metric は共通)', async () => {
+  try {
+    i18n.setLanguage('en')
+    const enCalls = mockFetch(() => ({ ok: true, json: async () => BODY }))
+    await fetchWeather('Tokyo', 'key')
+    assert.match(enCalls[0], /lang=en/)
+    assert.match(enCalls[0], /units=metric/)
+    i18n.setLanguage('ja')
+    const jaCalls = mockFetch(() => ({ ok: true, json: async () => BODY }))
+    await fetchWeather('Tokyo', 'key')
+    assert.match(jaCalls[0], /lang=ja/)
+    assert.match(jaCalls[0], /units=metric/)
+  } finally {
+    i18n.setLanguage('ja')
+  }
+})
+
+test('en の getWeatherText は英語テンプレートで全変数が埋まる', async () => {
+  try {
+    i18n.setLanguage('en')
+    mockFetch(() => ({ ok: true, json: async () => BODY }))
+    const w = await fetchWeather('Tokyo', 'key')
+    const text = getWeatherText(w)
+    assert.equal(text, 'The weather in Tokyo is 曇り, 12 degrees, with a high of 14 degrees and a low of 8 degrees')
+    assert.ok(!text.includes('{'))
+  } finally {
+    i18n.setLanguage('ja')
+  }
+})
+
+test('en で取得に失敗すると fetchWeather は例外、getWeatherSentence は null', quiet(async () => {
+  try {
+    i18n.setLanguage('en')
+    mockFetch(() => ({ ok: false, status: 500, json: async () => ({}) }))
+    await assert.rejects(fetchWeather('Tokyo', 'key'))
+    assert.equal(await getWeatherSentence('Tokyo', 'key'), null)
+  } finally {
+    i18n.setLanguage('ja')
+  }
+}))
+
+test('getCurrentTimeText: ja は i18n 前の整形(分はゼロ埋めなし)、en は分をゼロ埋め', () => {
+  const RealDate = globalThis.Date
+  const fixedMs = new RealDate(2026, 0, 5, 9, 5, 0).getTime() // 2026-01-05(月) 09:05
+  class StubDate extends RealDate {
+    constructor(...args) {
+      super(...(args.length > 0 ? args : [fixedMs]))
+    }
+    static now() {
+      return fixedMs
+    }
+  }
+  try {
+    globalThis.Date = StubDate
+    i18n.setLanguage('ja')
+    assert.equal(weatherLib.getCurrentTimeText(), '今日は2026年1月5日、月曜日、午前9時5分です')
+    i18n.setLanguage('en')
+    assert.equal(weatherLib.getCurrentTimeText(), 'Today is Monday, 1/5/2026, 9:05 AM')
+  } finally {
+    globalThis.Date = RealDate
+    i18n.setLanguage('ja')
+  }
+})
