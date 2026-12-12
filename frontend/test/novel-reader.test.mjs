@@ -9,8 +9,23 @@ const {
   novelSectionSpeechText,
   novelStartQueueTexts,
 } = await import('../src/lib/novel-reader.ts');
+const { ja } = await import('../src/lib/i18n/ja.ts')
 
-const novelSource = fs.readFileSync(new URL('../src/components/NovelReader.tsx', import.meta.url), 'utf8');
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key]
+    if (typeof v !== 'string') return m
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`
+  })
+
+
+const novelSource = resolveT(fs.readFileSync(new URL('../src/components/NovelReader.tsx', import.meta.url), 'utf8'));
 
 const BODY = '私はその人を常に先生と呼んでいた。だからここでもただ先生と書くだけで本名は打ち明けない。';
 const untitled = { title: '', content: BODY };

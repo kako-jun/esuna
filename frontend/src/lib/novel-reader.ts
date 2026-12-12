@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 import { FORMAL_SERVICE_NAMES } from './service-copy.ts'
 
 /**
@@ -40,9 +41,9 @@ export function novelSectionLabel(
 ): string {
   const heading = novelHeading(section)
   if (heading) return heading
-  const base = `${workTitle} 区切り ${index + 1}/${total}`
+  const vars = { title: workTitle, index: index + 1, total }
   const opening = novelOpening(section.content)
-  return opening ? `${base} ${opening}` : base
+  return opening ? t('novel.sectionLabelOpening', { ...vars, opening }) : t('novel.sectionLabel', vars)
 }
 
 /** 本文読み上げ（4 番）の 1 テキスト。見出し（無ければ作品名つきの区切り番号）に本文を続ける */
@@ -51,8 +52,8 @@ export function novelSectionSpeechText(
   index: number,
   workTitle: string,
 ): string {
-  const heading = novelHeading(section) || `${workTitle}の区切り ${index + 1}`
-  return `${heading}。${section.content}`
+  const heading = novelHeading(section) || t('novel.sectionHeadingFallback', { title: workTitle, index: index + 1 })
+  return t('novel.sectionSpeech', { heading, content: section.content })
 }
 
 /**
@@ -66,7 +67,7 @@ export function novelSectionInfo(
   workTitle: string,
 ): string {
   const detail = novelHeading(section) || novelOpening(section.content, 20, false)
-  return `「${workTitle}」、区切り ${index + 1}（全${total}個）。${detail}`
+  return t('novel.sectionInfo', { title: workTitle, index: index + 1, total, detail })
 }
 
 /**
@@ -90,15 +91,17 @@ export function novelStartQueueTexts(args: {
   if (alreadyLoaded) {
     if (!section) return []
     return [
-      `「${workTitle}」を開きました。`,
+      t('novel.openedResume', { title: workTitle }),
       novelSectionInfo(section, index, sections.length, workTitle),
     ]
   }
-  const announcement =
-    `${FORMAL_SERVICE_NAMES.aozora} の「${workTitle}」を開きました。` +
-    `全${sections.length}個の区切りがあります。` +
-    `${resumed !== null ? `${resumed + 1}番目の区切りです` : '最初の区切りです'}。` +
-    `${progressNote}`
+  const announcement = t('novel.opened', {
+    service: FORMAL_SERVICE_NAMES.aozora,
+    title: workTitle,
+    total: sections.length,
+    start: resumed !== null ? t('novel.startResume', { index: resumed + 1 }) : t('novel.startBeginning'),
+    note: progressNote,
+  })
   if (!section) return [announcement]
   return [announcement, novelSectionInfo(section, index, sections.length, workTitle)]
 }

@@ -14,8 +14,25 @@ import ts from 'typescript';
 
 const { createEpisodeInfoReadState, podcastEpisodeInfo } = await import('../src/lib/podcasts.ts');
 
-const read = (rel) => fs.readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8');
+const { ja } = await import('../src/lib/i18n/ja.ts');
+
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key];
+    if (typeof v !== 'string') return m;
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`;
+  });
+
+const read = (rel) => resolveT(fs.readFileSync(new URL(`../src/${rel}`, import.meta.url), 'utf8'));
 const rssSource = read('components/RSSArticleReader.tsx');
+const rssRaw = fs.readFileSync(new URL('../src/components/RSSArticleReader.tsx', import.meta.url), 'utf8');
+const snsRaw = fs.readFileSync(new URL('../src/components/SNSPostReader.tsx', import.meta.url), 'utf8');
 const novelSource = read('components/NovelReader.tsx');
 const commentSource = read('components/HatenaCommentReader.tsx');
 const entrySource = read('components/HatenaEntryReader.tsx');
@@ -64,9 +81,10 @@ describe('RSS 記事: 開いたとき・前/次は題名と概要までで、本
   test('5.1: 開いたときのキューは [読み込みの案内, 「記事 N。題名。概要」] の 2 本で、本文 (.content) を参照しない', () => {
     assert.ok(openBlock.includes('const texts = ['), 'キューの組み立てが無い');
     assert.ok(openBlock.includes('件読み込みました'), '読み込みの案内がキューの 1 本目でない');
-    assert.ok(openBlock.includes('texts.push(`記事 ${startIndex + 1}。'), '記事の文が 2 本目に足されていない');
-    assert.ok(openBlock.includes('${spokenTitle(start.title)}'), '2 本目に題名が入っていない');
-    assert.ok(openBlock.includes('${start.description}'), '2 本目に概要が入っていない');
+    assert.ok(openBlock.includes('texts.push(') && openBlock.includes('記事 {index}。{title}{description}'), '記事の文が 2 本目に足されていない');
+    const rawOpenBlock = block(rssRaw, 'const start = rssFeed.items[startIndex]', 'props.speech.speakQueue(texts)');
+    assert.ok(rawOpenBlock.includes('title: spokenTitle(start.title)'), '2 本目に題名が入っていない');
+    assert.ok(rawOpenBlock.includes('description: start.description'), '2 本目に概要が入っていない');
     // 順序: 案内の配列 → push → (このブロックの直後の) speakQueue
     assert.ok(openBlock.indexOf('const texts = [') < openBlock.indexOf('texts.push('), '案内と記事の文の順序が逆');
     // 本文のセンチネル: 記事の本文フィールドは、開いたときの経路では一切参照しない
@@ -77,10 +95,10 @@ describe('RSS 記事: 開いたとき・前/次は題名と概要までで、本
   test('5.2: 続きから開いたときも、再開した記事の題名と概要までで、本文は読まない', () => {
     // 再開の案内は resumed の分岐。通常時と文面を分けていること
     assert.ok(openBlock.includes('resumed !== null'), '再開の分岐が無い');
-    assert.ok(openBlock.includes('${resumed + 1}番目の記事です'), '再開の案内が無い');
+    assert.ok(openBlock.includes('{index}番目の記事です'), '再開の案内が無い');
     assert.ok(openBlock.includes('最新の記事です'), '通常時の案内が無い');
     // どちらの分岐でも 2 本目は start (開始位置 = 再開した記事) の題名と概要
-    assert.ok(openBlock.includes('${start.description}'), '再開した記事の概要を読んでいない');
+    assert.ok(block(rssRaw, 'const start = rssFeed.items[startIndex]', 'props.speech.speakQueue(texts)').includes('description: start.description'), '再開した記事の概要を読んでいない');
     assert.ok(!openBlock.includes('.content'), '再開時のキューに記事本文が混入している');
   });
 
@@ -91,14 +109,15 @@ describe('RSS 記事: 開いたとき・前/次は題名と概要までで、本
     assert.ok(!texts[1].includes('speakBody') && !texts[2].includes('speakBody'), '前/次が本文読みを呼んでいる');
     // speakArticle 自体の文面: 記事 N。題名。概要 (interrupt 付き)。本文は含まない
     const speakArticleBlock = block(rssSource, 'const speakArticle', 'useAutoNavigation({');
-    assert.ok(speakArticleBlock.includes('`記事 ${currentIndex() + 1}。'), 'speakArticle の文面が変わっている');
-    assert.ok(speakArticleBlock.includes('${article.description}'), 'speakArticle が概要を読んでいない');
+    assert.ok(speakArticleBlock.includes('記事 {index}。{title}{description}'), 'speakArticle の文面が変わっている');
+    assert.ok(block(rssRaw, 'const speakArticle', 'useAutoNavigation({').includes('description: article.description'), 'speakArticle が概要を読んでいない');
     assert.ok(!speakArticleBlock.includes('.content'), 'speakArticle に記事本文が混入している');
   });
 
   test('5.9: 5 番 speakArticleInfo は題名だけ。概要も本文も含まない', () => {
     const infoBlock = block(rssSource, 'const speakArticleInfo', 'const centerCell');
-    assert.ok(infoBlock.includes('（全${articles().length}件）'), '何件目かの案内が無い');
+    assert.ok(infoBlock.includes('記事 {index}（全{total}件）'), '何件目かの案内が無い');
+    assert.ok(block(rssRaw, 'const speakArticleInfo', 'const centerCell').includes('total: articles().length'), '何件目かの案内が無い');
     assert.ok(infoBlock.includes('a.title'), '題名を読んでいない');
     assert.ok(!infoBlock.includes('description'), '記事の案内に概要が混入している');
     assert.ok(!infoBlock.includes('content'), '記事の案内に本文が混入している');
@@ -204,7 +223,9 @@ describe('Podcast: 要約読みは要約→全文の状態を消費しない (#1
 describe('SNS 投稿: 開いたとき・入り直しは件数だけ、案内は冒頭 20 字まで (#137 / 3.1・3.2・3.3・3.4)', () => {
   test('3.1: 読み込みで読むのは「N件読み込みました」だけで、投稿本文は読まない', () => {
     const loadBlock = block(snsSource, 'const loadPosts', 'const speakPost');
-    assert.ok(loadBlock.includes('`${platformName()} の投稿を${posts.length}件読み込みました。`'), '件数の案内が無い');
+    assert.ok(loadBlock.includes('{platform} の投稿を{count}件読み込みました。'), '件数の案内が無い');
+    const rawLoadBlock = block(snsRaw, 'const loadPosts', 'const speakPost');
+    assert.ok(rawLoadBlock.includes('platform: platformName()') && rawLoadBlock.includes('count: posts.length'), '件数の案内が無い');
     assert.ok(!loadBlock.includes('speakPost'), '読み込みが投稿読みを呼んでいる');
     assert.ok(!loadBlock.includes('speakQueue'), '読み込みがキューの読み上げをしている');
     assert.ok(!loadBlock.includes('.text'), '読み込みが投稿本文を参照している');
@@ -212,8 +233,10 @@ describe('SNS 投稿: 開いたとき・入り直しは件数だけ、案内は�
 
   test('3.2: 入り直し (onInit) は画面名と件数だけで、投稿本文も投稿者も読まない', () => {
     const initBlock = block(snsSource, 'onInit={() => {', '/>\n    </div>');
-    assert.ok(initBlock.includes('`${platformName()} の画面です。'), '画面名の案内が無い');
-    assert.ok(initBlock.includes('`${store.state.snsPosts.length}件の投稿があります`'), '件数の案内が無い');
+    assert.ok(initBlock.includes('{platform} の画面です。'), '画面名の案内が無い');
+    assert.ok(block(snsRaw, 'onInit={() => {', '/>\n    </div>').includes('platform: platformName()'), '画面名の案内が無い');
+    assert.ok(initBlock.includes('{count}件の投稿があります'), '件数の案内が無い');
+    assert.ok(block(snsRaw, 'onInit={() => {', '/>\n    </div>').includes('count: store.state.snsPosts.length'), '件数の案内が無い');
     assert.ok(!initBlock.includes('speakPost'), '入り直しが投稿読み・案内読みを呼んでいる');
     assert.ok(!initBlock.includes('.text') && !initBlock.includes('author'), '入り直しが投稿の中身を参照している');
   });
@@ -224,9 +247,13 @@ describe('SNS 投稿: 開いたとき・入り直しは件数だけ、案内は�
     assert.ok(infoBlock.includes(".replace(/\\s+/g, ' ').trim().slice(0, 20)"), '冒頭 20 字の切り出しが無い');
     assert.equal(infoBlock.split('currentPost.text').length - 1, 1, '案内が本文を複数回参照している');
     // 読み上げる文は、位置・投稿者・切り出した冒頭 (opening) だけで組み立てる
-    assert.ok(infoBlock.includes('投稿 ${store.state.currentSNSPostIndex + 1}（全${store.state.snsPosts.length}件）'), '何番目かの案内が無い');
-    assert.ok(infoBlock.includes('${currentPost.author}さん'), '投稿者を読んでいない');
-    assert.ok(infoBlock.includes('${opening}'), '読み上げが切り出した冒頭を使っていない');
+    assert.ok(infoBlock.includes('投稿 {index}（全{total}件）'), '何番目かの案内が無い');
+    assert.ok(infoBlock.includes('{author}さん'), '投稿者を読んでいない');
+    assert.ok(infoBlock.includes('{opening}'), '読み上げが切り出した冒頭を使っていない');
+    const rawInfoBlock = block(snsRaw, 'const speakPostInfo', 'useAutoNavigation({');
+    assert.ok(rawInfoBlock.includes('index: store.state.currentSNSPostIndex + 1') && rawInfoBlock.includes('total: store.state.snsPosts.length'), '何番目かの案内が無い');
+    assert.ok(rawInfoBlock.includes('author: currentPost.author'), '投稿者を読んでいない');
+    assert.ok(rawInfoBlock.includes('opening }') || rawInfoBlock.includes('opening,'), '読み上げが切り出した冒頭を使っていない');
   });
 });
 

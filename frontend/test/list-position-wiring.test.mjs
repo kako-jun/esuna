@@ -2,8 +2,23 @@ import assert from 'node:assert/strict'
 import { describe, test } from 'node:test'
 import fs from 'node:fs'
 
+const { ja } = await import('../src/lib/i18n/ja.ts')
+
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key]
+    if (typeof v !== 'string') return m
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`
+  })
+
 const read = (name) =>
-  fs.readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8')
+  resolveT(fs.readFileSync(new URL(`../src/components/${name}`, import.meta.url), 'utf8'))
 
 const radio = read('RadioStationList.tsx')
 const novel = read('NovelList.tsx')
@@ -17,7 +32,7 @@ const sns = read('SNSPostReader.tsx')
 const articleReader = read('RSSArticleReader.tsx')
 const novelReader = read('NovelReader.tsx')
 const podcastPlayer = read('PodcastPlayer.tsx')
-const app = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
+const app = resolveT(fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8'))
 
 describe('一覧の位置復元: 初期化子で復元する画面 (W-01〜W-04)', () => {
   test('W-01: RadioStationList は radio-stations を全站数で復元し、同キーで保存する', () => {

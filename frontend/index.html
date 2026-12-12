@@ -28,6 +28,16 @@
         if (resolved === 'light') {
           document.querySelector('meta[name="theme-color"]').setAttribute('content', '#d7deee')
         }
+        // 保存済み言語を初回描画前に <html lang> へ反映する(テーマと同じ仕組み)。
+        // 保存が無い・壊れているときはブラウザ言語から判定する(lib/i18n の detectLanguage と同じ規則)
+        var savedLang = stored.settings && stored.settings.ui && stored.settings.ui.language
+        var lang =
+          savedLang === 'ja' || savedLang === 'en'
+            ? savedLang
+            : (navigator.language || '').toLowerCase().split('-')[0] === 'en'
+              ? 'en'
+              : 'ja'
+        document.documentElement.lang = lang === 'en' ? 'en-US' : 'ja-JP'
       } catch (e) {}
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com">

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js'
 import { RSSReader } from '../lib/rss'
 import { useAppStore } from '../lib/store'
@@ -32,7 +33,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
   onMount(() => {
     setTimeout(() => {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.rss} の一覧です。${defaultFeeds.length}個のニュースサイトを並べています。外部サイトから取得するため、失敗する場合があります。`,
+        t('rssList.intro', { service: FORMAL_SERVICE_NAMES.rss, count: defaultFeeds.length }),
       )
       setTimeout(speakFeed, 2000)
     }, 500)
@@ -47,20 +48,20 @@ export default function RSSFeedList(props: RSSFeedListProps) {
   const speakFeed = () => {
     const feed = defaultFeeds[currentIndex()]
     if (!feed) return
-    props.speech.speak(`${feed.name}。フィード番号 ${currentIndex() + 1}`, { interrupt: true })
+    props.speech.speak(t('rssList.feedInfo', { name: feed.name, index: currentIndex() + 1 }), { interrupt: true })
   }
 
   const actions = () => {
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前のフィード',
+        label: t('rssList.prev'),
         action: () => {
           if (currentIndex() > 0) {
             setCurrentIndex(currentIndex() - 1)
@@ -68,12 +69,12 @@ export default function RSSFeedList(props: RSSFeedListProps) {
               props.speech.speak(`${defaultFeeds[currentIndex()].name}`, { interrupt: true })
             }, 100)
           } else {
-            props.speech.speak('最初のフィードです')
+            props.speech.speak(t('rssList.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\nフィード'),
+        ...wrappedLabel(t('rssList.nextLabel')),
         action: () => {
           if (currentIndex() < defaultFeeds.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -81,14 +82,14 @@ export default function RSSFeedList(props: RSSFeedListProps) {
               props.speech.speak(`${defaultFeeds[currentIndex()].name}`, { interrupt: true })
             }, 100)
           } else {
-            props.speech.speak('最後のフィードです')
+            props.speech.speak(t('rssList.last'))
           }
         },
       },
-      { ...wrappedLabel('フィード|名'), action: speakFeed },
+      { ...wrappedLabel(t('rssList.nameLabel')), action: speakFeed },
       {
-        label: defaultFeeds[currentIndex()] ? defaultFeeds[currentIndex()].name : 'フィードなし',
-        guideLabel: 'いまのフィードの名前',
+        label: defaultFeeds[currentIndex()] ? defaultFeeds[currentIndex()].name : t('rssList.noneLabel'),
+        guideLabel: t('rssList.currentGuide'),
         action: () => {
           const feed = defaultFeeds[currentIndex()]
           // 一覧から新しく選んだときは、前回の再開指定を持ち越さない (#142)
@@ -97,7 +98,7 @@ export default function RSSFeedList(props: RSSFeedListProps) {
             sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(feed))
           }
           props.speech.speak(
-            `${feed.name} の記事一覧を開いています。外部サイトから取得するため、少し待ってください。`,
+            t('rssList.opening', { name: feed.name }),
           )
           props.onSelectFeed()
         },
@@ -105,8 +106,8 @@ export default function RSSFeedList(props: RSSFeedListProps) {
       {
         // 6 番はお気に入りの追加 / 解除 (L の統一. #104 段階 3)。今の状態をラベルで表す
         ...(isFavoriteNow()
-          ? wrappedLabel('お気に|入りから\n外す')
-          : wrappedLabel('お気に|入りに\n追加')),
+          ? wrappedLabel(t('novelList.favRemoveLabel'))
+          : wrappedLabel(t('novelList.favAddLabel'))),
         action: () => {
           const feed = defaultFeeds[currentIndex()]
           if (!feed) return

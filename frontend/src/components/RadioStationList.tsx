@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js'
 import { getAllStations, RadioStation } from '../lib/radio'
 import { recallListPosition, saveListPosition } from '../lib/list-position'
@@ -35,7 +36,7 @@ export default function RadioStationList(props: RadioStationListProps) {
   onMount(() => {
     setTimeout(() => {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.radio} の一覧です。${allStations.length}局あります。`,
+        t('radioList.intro', { service: FORMAL_SERVICE_NAMES.radio, count: allStations.length }),
       )
       setTimeout(speakStation, 2000)
     }, 500)
@@ -45,7 +46,7 @@ export default function RadioStationList(props: RadioStationListProps) {
     const station = allStations[currentIndex()]
     if (!station) return
     props.speech.speak(
-      `${station.name}。${station.description}。ラジオ局番号 ${currentIndex() + 1}`,
+      t('radioList.stationInfo', { name: station.name, description: station.description, index: currentIndex() + 1 }),
       { interrupt: true },
     )
   }
@@ -53,11 +54,11 @@ export default function RadioStationList(props: RadioStationListProps) {
   const getServiceName = (service: string) => {
     switch (service) {
       case 'nhk':
-        return 'NHKらじるらじる'
+        return t('radioList.serviceNhk')
       case 'radiko':
         return 'radiko'
       case 'other':
-        return 'その他'
+        return t('radioList.serviceOther')
       default:
         return service
     }
@@ -67,14 +68,14 @@ export default function RadioStationList(props: RadioStationListProps) {
     // 規約: 1=戻る 2=前 3=次 4=局の紹介 5=主対象（再生） 6=お気に入り 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前の局',
+        label: t('radioList.prev'),
         action: () => {
           if (currentIndex() > 0) {
             setCurrentIndex(currentIndex() - 1)
@@ -82,12 +83,12 @@ export default function RadioStationList(props: RadioStationListProps) {
               props.speech.speak(`${allStations[currentIndex()].name}`, { interrupt: true })
             }, 100)
           } else {
-            props.speech.speak('最初のラジオ局です')
+            props.speech.speak(t('radioList.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n局'),
+        ...wrappedLabel(t('radioList.nextLabel')),
         action: () => {
           if (currentIndex() < allStations.length - 1) {
             setCurrentIndex(currentIndex() + 1)
@@ -95,27 +96,27 @@ export default function RadioStationList(props: RadioStationListProps) {
               props.speech.speak(`${allStations[currentIndex()].name}`, { interrupt: true })
             }, 100)
           } else {
-            props.speech.speak('最後のラジオ局です')
+            props.speech.speak(t('radioList.last'))
           }
         },
       },
       {
-        ...wrappedLabel('局の\n紹介'),
+        ...wrappedLabel(t('radioList.introLabel')),
         action: () => {
           const s = allStations[currentIndex()]
           props.speech.speak(
-            `ラジオ局番号 ${currentIndex() + 1}。名前：${s.name}。サービス：${getServiceName(s.service)}。説明：${s.description}`,
+            t('radioList.detailInfo', { index: currentIndex() + 1, name: s.name, service: getServiceName(s.service), description: s.description }),
           )
         },
       },
       {
         label: !allStations[currentIndex()] ? '' : allStations[currentIndex()].name,
-        guideLabel: 'いまの局の名前',
+        guideLabel: t('radioList.currentGuide'),
         status: 'default',
         action: () => {
           const station = allStations[currentIndex()]
           props.speech.speak(
-            `${station.name} を開いています。ブラウザによっては再生できない場合があります`,
+            t('radioList.opening', { name: station.name }),
           )
           props.onSelectStation(station)
         },
@@ -123,8 +124,8 @@ export default function RadioStationList(props: RadioStationListProps) {
       {
         // 6 番はお気に入りの追加 / 解除 (L の統一. #104 段階 3)。今の状態をラベルで表す
         ...(isFavoriteNow()
-          ? wrappedLabel('お気に|入りから\n外す')
-          : wrappedLabel('お気に|入りに\n追加')),
+          ? wrappedLabel(t('novelList.favRemoveLabel'))
+          : wrappedLabel(t('novelList.favAddLabel'))),
         action: () => {
           const station = allStations[currentIndex()]
           if (!station) return

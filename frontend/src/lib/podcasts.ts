@@ -1,3 +1,5 @@
+import { language, t } from './i18n/index.ts'
+
 /**
  * Podcastフィード一覧
  *
@@ -52,14 +54,21 @@ export function podcastEpisodeInfo(
   full: boolean,
 ): string {
   const header =
-    `${podcastTitle}。エピソード ${index + 1}（全${total}件）。${episode.title}。` +
-    `${isPlaying ? '再生中' : '一時停止中'}です`
+    t('podcastInfo.header', {
+      title: podcastTitle,
+      index: index + 1,
+      total,
+      episode: episode.title,
+      state: isPlaying ? t('podcastInfo.playing') : t('podcastInfo.pausedState'),
+    })
   const description = full
     ? (episode.description ?? '').replace(/\s+/g, ' ').trim()
     : summarizeEpisodeDescription(episode.description)
   const durationText =
-    episode.duration > 0 ? `再生時間は約${Math.floor(episode.duration / 60)}分です` : ''
-  return [header, description, durationText].filter(Boolean).join('。').replace(/。+/g, '。')
+    episode.duration > 0 ? t('podcastInfo.duration', { minutes: Math.floor(episode.duration / 60) }) : ''
+  const parts = [header, description, durationText].filter(Boolean)
+  if (language() === 'ja') return parts.join('。').replace(/。+/g, '。')
+  return parts.join('. ').replace(/\.\s*\./g, '.')
 }
 
 /**

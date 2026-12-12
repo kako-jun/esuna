@@ -31,9 +31,23 @@ function gridUsages(source) {
   }
 }
 
+// i18n(#117): 文言は辞書(lib/i18n/ja.ts)へ移ったので、静的検査は t('キー') を
+// 日本語辞書の値に置き換えたソースに対して行う(検査する文面そのものは従来どおり日本語)
+const { ja } = await import('../src/lib/i18n/ja.ts');
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key];
+    if (typeof v !== 'string') return m;
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`;
+  });
+
 const files = tsxFiles(SRC).map((p) => ({
   name: path.relative(SRC.pathname, p),
-  source: fs.readFileSync(p, 'utf8'),
+  source: resolveT(fs.readFileSync(p, 'utf8')),
 }));
 const withGrid = files.filter((f) => f.source.includes('<GridSystem'));
 
@@ -64,7 +78,7 @@ describe('GridSystem の配線 (静的検査)', () => {
     const rss = files.find((f) => f.name === 'components/RSSArticleReader.tsx');
     assert.ok(rss, 'RSSArticleReader.tsx が無い');
     assert.ok(
-      rss.source.includes('props.speech.speakQueue([`本文。${a.content}`])'),
+      rss.source.includes("props.speech.speakQueue(['本文。{content}'])"),
       'RSSArticleReader: speakBody の本文は speakQueue で読む',
     );
   });
@@ -774,13 +788,13 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
       'HELP_COMMON_PROMISE に 1・8・9・7 の約束がそろっていない');
   });
 
-  test('GW-8g: メイン 5 の再開は一覧と同じ openProgress を使い、記録が無いときは NO_PROGRESS_MESSAGE を読む', () => {
+  test('GW-8g: メイン 5 の再開は一覧と同じ openProgress を使い、記録が無いときは noProgressMessage() を読む', () => {
     const app = byName('App.tsx').source;
     const start = app.indexOf('const resumeLatestProgress');
     assert.ok(start !== -1, 'App: resumeLatestProgress が無い');
     const block = app.slice(start, app.indexOf('const mainMenuActions'));
     assert.ok(block.includes('pickLatestProgress(getAllProgress())'), '直近の 1 件を lastReadAt で選んでいない');
-    assert.ok(block.includes('speechManager()?.speak(NO_PROGRESS_MESSAGE)'), '記録が無いときの案内が無い');
+    assert.ok(block.includes('speechManager()?.speak(noProgressMessage())'), '記録が無いときの案内が無い');
     assert.ok(block.includes('openProgress(latest)'), '直近の 1 件を openProgress で開いていない');
     assert.ok(app.includes('onSelectProgress={openProgress}'), '前回の続きの一覧が openProgress を共有していない');
   });

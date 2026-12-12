@@ -1,4 +1,5 @@
 import { autoPhraseBreaks, markedBreaks } from '../phrase-break.ts'
+import { subscribeLanguage, t } from '../i18n/index.ts'
 
 // 「音声」タブの文言。折り返せる位置は「|」で文言側に指定する(読点・括弧の禁則は phrase-break.ts に任せる)。
 // 介助者メニューは word-break: keep-all + overflow-wrap: anywhere なので、指定のない所では
@@ -19,36 +20,45 @@ import { autoPhraseBreaks, markedBreaks } from '../phrase-break.ts'
 export const unbreakable = (text: string, rootFontSizePx = 16): string =>
   rootFontSizePx > 16 ? text.replace(/ (?=[A-Za-z]+$)/, '\u00A0') : text.replaceAll(' ', '\u00A0')
 
-export const voiceHeading = markedBreaks('ダウンロードして|使う声')
+export let voiceHeading = markedBreaks(t('voiceCopy.heading'))
 
 export const voiceDescription = (size: string, rootFontSizePx = 16): string =>
-  markedBreaks(
-    `ブラウザの声の|かわりに、|声のデータ|（${unbreakable(size, rootFontSizePx)}）を|ダウンロードして、|端末の中で作る声|（つくよみちゃん）で|読み上げます。|通信量に|ご注意ください。`,
-  )
+  markedBreaks(t('voiceCopy.description', { size: unbreakable(size, rootFontSizePx) }))
 
 /** ボタンの見た目の文字。容量は「111.0 MB）」を 1 まとまりにし、「約」の後ろだけで折り返せる。アクセシブル名は別に aria-label で持つ(ここの区切りを混ぜない) */
 export const startButtonLabel = (size: string, rootFontSizePx = 16): string =>
-  markedBreaks(`声を|ダウンロード|して使う|（${unbreakable(size, rootFontSizePx)}）`)
-export const startButtonName = (size: string): string => `声をダウンロードして使う（${size}）`
+  markedBreaks(t('voiceCopy.startLabel', { size: unbreakable(size, rootFontSizePx) }))
+export const startButtonName = (size: string): string => t('voiceCopy.startName', { size })
 
 export const sizeLine = (size: string, rootFontSizePx = 16): string =>
-  `${markedBreaks('ダウンロードする|データ:')} ${unbreakable(size, rootFontSizePx)}`
+  `${markedBreaks(t('voiceCopy.sizeLine'))} ${unbreakable(size, rootFontSizePx)}`
 
-export const stopButtonLabel = markedBreaks('ダウンロード|した声を|使わない')
-export const stopButtonName = 'ダウンロードした声を使わない'
-export const retryButtonLabel = markedBreaks('もう一度|ダウンロード|する')
-export const retryButtonName = 'もう一度ダウンロードする'
-export const updateButtonLabel = markedBreaks('更新を|ダウンロード|し直す')
-export const updateButtonName = '更新をダウンロードし直す'
-export const creditsButtonLabel = markedBreaks('クレジットを|見る')
-export const creditsButtonName = 'クレジットを見る'
+export let stopButtonLabel = markedBreaks(t('voiceCopy.stopLabel'))
+export let stopButtonName = t('voiceCopy.stopName')
+export let retryButtonLabel = markedBreaks(t('voiceCopy.retryLabel'))
+export let retryButtonName = t('voiceCopy.retryName')
+export let updateButtonLabel = markedBreaks(t('voiceCopy.updateLabel'))
+export let updateButtonName = t('voiceCopy.updateName')
+export let creditsButtonLabel = markedBreaks(t('voiceCopy.creditsLabel'))
+export let creditsButtonName = t('voiceCopy.creditsName')
 
-export const outdatedNote = markedBreaks(
-  '更新があります。|「更新を|ダウンロード|し直す」を|押すと更新します。|ダウンロード|し直すまでは、|いまの声を|使い続けます。',
-)
-export const failedNote = markedBreaks(
-  '失敗したときは、|ブラウザの声で|読み上げを|続けます。|「もう一度|ダウンロード|する」で、|やり直せます。',
-)
+export let outdatedNote = markedBreaks(t('voiceCopy.outdatedNote'))
+export let failedNote = markedBreaks(t('voiceCopy.failedNote'))
+
+// 定数として持つ文言は、言語が切り替わったら新しい言語で引き直す(#117)
+subscribeLanguage(() => {
+  voiceHeading = markedBreaks(t('voiceCopy.heading'))
+  stopButtonLabel = markedBreaks(t('voiceCopy.stopLabel'))
+  stopButtonName = t('voiceCopy.stopName')
+  retryButtonLabel = markedBreaks(t('voiceCopy.retryLabel'))
+  retryButtonName = t('voiceCopy.retryName')
+  updateButtonLabel = markedBreaks(t('voiceCopy.updateLabel'))
+  updateButtonName = t('voiceCopy.updateName')
+  creditsButtonLabel = markedBreaks(t('voiceCopy.creditsLabel'))
+  creditsButtonName = t('voiceCopy.creditsName')
+  outdatedNote = markedBreaks(t('voiceCopy.outdatedNote'))
+  failedNote = markedBreaks(t('voiceCopy.failedNote'))
+})
 
 /** 状態の文は動的に変わるので、折り返し位置は自動で入れる */
 export const statusDisplay = (text: string): string => autoPhraseBreaks(text)

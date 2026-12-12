@@ -1,3 +1,5 @@
+import { t } from './i18n/index.ts'
+
 // ── 状態別メッセージ生成 ──────────────────────────────────────
 // 利用者が「いま何が起きているか」「次にどうすればよいか」を
 // 常に把握できるよう、状態ごとに文言を統一する。
@@ -11,69 +13,71 @@
 
 /** 待機中メッセージ（UI 表示用・読み上げ用共通）*/
 export function loadingMessage(targetName: string): string {
-  return `${targetName}を開いています。少し待ってください。`
+  return t('service.loading', { target: targetName })
 }
 
 /** 失敗メッセージ（UI 表示用）*/
 export function failureMessage(targetName: string, cause: string): string {
-  return `${targetName}を取得できませんでした。${cause}`
+  return t('service.failure', { target: targetName, cause })
 }
 
 /** 失敗メッセージ（読み上げ用）。次の行動案内つき */
 export function failureSpeech(targetName: string, cause: string, canRetry: boolean = true): string {
-  const nav = canRetry ? '1番で戻るか、6番でもう一度試せます。' : '1番で戻ってください。'
-  return `${targetName}を取得できませんでした。${cause}${nav}`
+  return canRetry
+    ? t('service.failureSpeechRetry', { target: targetName, cause })
+    : t('service.failureSpeechBack', { target: targetName, cause })
 }
 
 /** 機能未成立メッセージ（UI 表示用）*/
 export function blockedMessage(targetName: string, reason: string): string {
-  return `${targetName}は現在使えません。${reason}`
+  return t('service.blocked', { target: targetName, reason })
 }
 
 /** 機能未成立メッセージ（読み上げ用）*/
 export function blockedSpeech(targetName: string, reason: string): string {
-  return `${targetName}は現在使えません。${reason}1番で戻ってください。`
+  return t('service.blockedSpeech', { target: targetName, reason })
 }
 
 /** 再試行中メッセージ（読み上げ用）*/
 export function retryingSpeech(targetName: string): string {
-  return `${targetName}をもう一度取得しています。少し待ってください。`
+  return t('service.retrying', { target: targetName })
 }
 
 /** 再試行失敗メッセージ（読み上げ用）*/
 export function retryFailureSpeech(targetName: string): string {
-  return `${targetName}を再取得できませんでした。1番で戻ってください。`
+  return t('service.retryFailure', { target: targetName })
 }
 
 // ──────────────────────────────────────────────────────────────
 
+// 正式名称は言語で変わるので、読むたびに辞書から引く形にする(キーの集合は従来どおり)
 export const FORMAL_SERVICE_NAMES = {
-  hatena: 'はてなブックマーク',
+  get hatena() { return t('service.nameHatena') },
   // SNS ハブ (どのサイト？) で Mastodon / Bluesky を選ぶ (#104 段階 4)
-  sns: 'SNS',
-  fivech: '5ちゃんねる',
-  rss: 'RSSニュース',
-  aozora: '青空文庫',
-  podcast: 'Podcast',
-  radio: 'ラジオ',
-} as const
+  get sns() { return t('service.nameSns') },
+  get fivech() { return t('service.nameFivech') },
+  get rss() { return t('service.nameRss') },
+  get aozora() { return t('service.nameAozora') },
+  get podcast() { return t('service.namePodcast') },
+  get radio() { return t('service.nameRadio') },
+}
 
 export function getFeatureStatusSummary(key: keyof typeof FORMAL_SERVICE_NAMES): string {
   switch (key) {
     case 'hatena':
-      return '人気記事とコメントを確認できます。'
+      return t('service.summaryHatena')
     case 'sns':
-      return 'Mastodon と Bluesky の公開投稿を確認できます。X には未対応です。'
+      return t('service.summarySns')
     case 'fivech':
-      return '現在未対応です。板名の確認までで、スレッド一覧とレス取得は使えません。'
+      return t('service.summaryFivech')
     case 'rss':
-      return '外部ニュースサイトの RSS を読み込みます。取得先によって失敗する場合があります。'
+      return t('service.summaryRss')
     case 'aozora':
-      return '青空文庫の作品を開きます。作品によっては本文の取得に失敗する場合があります。'
+      return t('service.summaryAozora')
     case 'podcast':
-      return '外部 Podcast 番組を読み込みます。番組によっては取得に失敗します。'
+      return t('service.summaryPodcast')
     case 'radio':
-      return 'radiko は接続元のエリアによっては再生できない場合があります。'
+      return t('service.summaryRadio')
   }
 }
 
@@ -92,7 +96,7 @@ export function getFormalProgressTypeName(type: string): string {
     case '5ch-thread':
       return FORMAL_SERVICE_NAMES.fivech
     default:
-      return 'コンテンツ'
+      return t('service.content')
   }
 }
 
@@ -120,5 +124,5 @@ export function centerTitle(
   fallback?: string,
 ): string {
   const normalized = (title ?? '').replace(/\s+/g, ' ').trim()
-  return normalized || fallback || `題名なし ${index + 1}件目`
+  return normalized || fallback || t('service.noTitle', { n: index + 1 })
 }

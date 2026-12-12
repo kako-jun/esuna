@@ -1,3 +1,4 @@
+import { currentBcp47, t } from './i18n/index.ts'
 import { getApiBaseUrl } from './api-client.ts'
 
 const CONTENT_NAMESPACE = 'http://purl.org/rss/1.0/modules/content/'
@@ -135,13 +136,13 @@ export class RSSReader {
       if (check.getUTCMonth() !== monthIndex || check.getUTCDate() !== Number(day ?? 1)) return ''
       // 時刻がなければ Date に通さない（UTC 扱いになると日付がずれうる）
       if (!hasTime) {
-        return `${year}年${month ? `${Number(month)}月` : ''}${day ? `${Number(day)}日` : ''}`
+        return t('rss.dateYMD', { year, monthPart: month ? t('rss.dateMonth', { month: Number(month) }) : '', dayPart: day ? t('rss.dateDay', { day: Number(day) }) : '' })
       }
     }
 
     const date = new Date(value)
     if (Number.isNaN(date.getTime())) return ''
-    return date.toLocaleDateString('ja-JP', {
+    return date.toLocaleDateString(currentBcp47(), {
       year: 'numeric',
       month: 'long',
       day: 'numeric',

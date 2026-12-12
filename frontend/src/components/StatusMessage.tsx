@@ -10,6 +10,7 @@
 
 import { onMount, onCleanup } from 'solid-js';
 import { isProtectedTarget } from '../lib/grid-input';
+import { t } from '../lib/i18n';
 
 export type StatusType = 'loading' | 'failure' | 'blocked';
 
@@ -21,15 +22,20 @@ interface StatusMessageProps {
   onBack?: () => void;
 }
 
-const TYPE_LABEL: Record<StatusType, string> = {
-  loading: '取得中',
-  failure: '取得できませんでした',
-  blocked: '現在使えません',
+const typeLabelFor = (type: StatusType): string => {
+  switch (type) {
+    case 'loading':
+      return t('status.loading');
+    case 'failure':
+      return t('status.failure');
+    case 'blocked':
+      return t('status.blocked');
+  }
 };
 
 export default function StatusMessage(props: StatusMessageProps) {
   const typeClass = props.type ? `status-message--${props.type}` : '';
-  const typeLabel = props.type ? TYPE_LABEL[props.type] : null;
+  const typeLabel = props.type ? typeLabelFor(props.type) : null;
 
   onMount(() => {
     if (!props.onBack) return;

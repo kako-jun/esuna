@@ -4,16 +4,27 @@
 // ラベルの「|」は折り返せる位置(wrappedLabel)。
 //
 // ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため。経緯は下の
-// PITCH_FIXED_NOTICE の節)。保存したピッチの値そのものは消さず、ブラウザの声の
+// ピッチ固定の案内の節)。保存したピッチの値そのものは消さず、ブラウザの声の
 // 読み上げでは SpeechManager がそのまま使う(storage.ts・data-backup.ts の形式も変えない)。
 
-export const SPEED_PRESETS = [
-  { rate: 0.5, label: '0.5倍（非常に遅い）' },
-  { rate: 0.7, label: '0.7倍（遅い）' },
-  { rate: 1.0, label: '1.0倍（標準）' },
-  { rate: 1.5, label: '1.5倍（速い）' },
-  { rate: 2.0, label: '2.0倍（非常に速い）' },
-] as const
+import { t } from './i18n/index.ts'
+import type { MessageKey } from './i18n/index.ts'
+
+const SPEED_PRESET_KEYS: { rate: number; key: MessageKey }[] = [
+  { rate: 0.5, key: 'audio.speedPresetVerySlow' },
+  { rate: 0.7, key: 'audio.speedPresetSlow' },
+  { rate: 1.0, key: 'audio.speedPresetNormal' },
+  { rate: 1.5, key: 'audio.speedPresetFast' },
+  { rate: 2.0, key: 'audio.speedPresetVeryFast' },
+]
+
+/** 速度のプリセット。ラベルは言語で変わるので、読むたびに辞書から引く */
+export const SPEED_PRESETS = SPEED_PRESET_KEYS.map(({ rate, key }) => ({
+  rate,
+  get label() {
+    return t(key, { rate })
+  },
+}))
 
 /**
  * ダウンロードした声が有効なとき、ピッチが標準に固定されることを声で伝える文(#119)。
@@ -24,7 +35,8 @@ export const SPEED_PRESETS = [
  * #113 の決定により、ピッチの設定は本人の画面から外した(介助者メニューへも移さない)。
  * 保存値は残し、この案内は「保存ピッチが標準以外なのに内蔵の声では効かない」ことを伝えるために残す
  */
-export const PITCH_FIXED_NOTICE = 'ダウンロードした声では、ピッチは標準に固定されます'
+/** ピッチ固定の案内。言語で変わるので関数で引く */
+export const pitchFixedNotice = (): string => t('audio.pitchFixedNotice')
 
 const same = (a: number, b: number) => Math.abs(a - b) < 0.005
 
@@ -43,7 +55,7 @@ export interface CellText {
 }
 
 export function rateName(rate: number): string {
-  return `${formatMultiplier(rate)}倍`
+  return t('audio.rateName', { value: formatMultiplier(rate) })
 }
 
 /**
@@ -54,17 +66,17 @@ export function speedCell(rate: number): CellText {
   return {
     // 「速度設定」は 4 字で中央のマスの幅いっぱいになる(文字特大)ので「：」は付けない(「：」だけ行頭に残る割れを防ぐ)。
     // 全角の空白で区切る: 幅があれば 1 行(横向きの低いマスに収まる)、なければ空白で 2 行に分かれる
-    label: `速度設定\u3000${rateName(rate)}`,
-    spoken: `速度設定、いまは${rateName(rate)}`,
+    label: t('audio.speedLabel', { value: rateName(rate) }),
+    spoken: t('audio.speedSpoken', { value: rateName(rate) }),
   }
 }
 
 /** 画面に出す名前(80%)。声では「80パーセント」と読む */
 export function volumeName(volume: number, spoken = false): string {
-  if (same(volume, 1)) return '標準'
-  if (same(volume, 0.5)) return '小'
+  if (same(volume, 1)) return t('audio.volumeStandard')
+  if (same(volume, 0.5)) return t('audio.volumeSmall')
   const percent = Math.round(volume * 100)
-  return spoken ? `${percent}パーセント` : `${percent}%`
+  return spoken ? t('audio.volumePercentSpoken', { percent }) : `${percent}%`
 }
 
 /** 音量の次の値(小以下なら標準へ、それ以外は小へ) */
@@ -75,8 +87,8 @@ export function nextVolume(volume: number): number {
 export function volumeCell(volume: number): CellText {
   const next = volumeName(nextVolume(volume), true)
   return {
-    label: `音量：\n${volumeName(volume)}`,
-    spoken: `音量、いまは${volumeName(volume, true)}。押すと${next}になります`,
+    label: t('audio.volumeLabel', { value: volumeName(volume) }),
+    spoken: t('audio.volumeSpoken', { value: volumeName(volume, true), next }),
   }
 }
 
@@ -87,8 +99,8 @@ export function nextValuesCell(volume: number): CellText {
   const nextVol = volumeName(nextVolume(volume))
   const nextVolSpoken = volumeName(nextVolume(volume), true)
   return {
-    label: `音量を|押すと|${nextVol}`,
-    spoken: `音量を押すと${nextVolSpoken}になります`,
+    label: t('audio.nextValuesLabel', { next: nextVol }),
+    spoken: t('audio.nextValuesSpoken', { next: nextVolSpoken }),
   }
 }
 
@@ -131,12 +143,12 @@ export function createBuiltinWatcher(opts: {
 
 /** 速度設定の画面のマス。いま選ばれている倍速には、色でなく文字で「いま」と出す */
 export function speedPresetCell(rate: number, current: number): CellText {
-  const base = `${rate}倍速`
+  const base = t('audio.presetLabel', { rate })
   if (!same(rate, current)) return { label: base, spoken: base }
-  return { label: base, badge: 'いま', spoken: `${base}、いま選ばれています` }
+  return { label: base, badge: t('audio.presetCurrentBadge'), spoken: t('audio.presetCurrentSpoken', { label: base }) }
 }
 
 /** 画面に入ったときの案内に添える、いまの値(本人の画面に出す速さ・音量だけ。#113) */
 export function audioSettingsSummary(rate: number, volume: number): string {
-  return `いまの設定は、速さは${rateName(rate)}、音量は${volumeName(volume, true)}です`
+  return t('audio.summary', { rate: rateName(rate), volume: volumeName(volume, true) })
 }

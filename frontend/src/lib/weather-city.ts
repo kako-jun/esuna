@@ -1,3 +1,4 @@
+import { subscribeLanguage, t } from './i18n/index.ts'
 /**
  * 天気の地域の入力規則。設定画面の入力と、データの取り込み(data-backup)で同じ関数を使う。
  * OpenWeather の `q` は「都市名,州コード,国コード」をカンマでつなぐ(https://openweathermap.org/current)。
@@ -10,8 +11,12 @@ export const CITY_MAX_LENGTH = 50
 const NAME = String.raw`\p{L}[\p{L}\p{M} .'-]*`
 const CITY_RE = new RegExp(`^${NAME}(,${NAME}){0,2}$`, 'u')
 
-export const CITY_ERROR_MESSAGE =
-  '地域は、文字で入力してください。国を分けるときは Tokyo,JP のようにカンマでつなぎます。'
+export const cityErrorMessage = (): string => t('weatherCity.invalid')
+export let CITY_ERROR_MESSAGE = t('weatherCity.invalid')
+
+subscribeLanguage(() => {
+  CITY_ERROR_MESSAGE = t('weatherCity.invalid')
+})
 
 /**
  * 入力・取り込みで共通の整え方: 前後の空白を除き、NFC（合成形）にそろえる。

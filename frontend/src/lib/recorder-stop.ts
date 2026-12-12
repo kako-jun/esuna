@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 /** 録音停止の依存(テストで差し替える) */
 export interface StopDeps {
   recorder: { stop(): void }
@@ -5,9 +6,6 @@ export interface StopDeps {
   setSaving(busy: boolean): void
   notify(message: string): void
 }
-
-export const STOP_OK_MESSAGE = '録音を停止しました'
-export const STOP_FAILED_MESSAGE = '録音の停止に失敗しました。録音を最初からやり直してください。'
 
 /**
  * 録音を止める。stop() が throw すると onstop が来ず、マイクの stream も保存中フラグも残るため、
@@ -20,10 +18,10 @@ export function stopRecorderSafely(deps: StopDeps): boolean {
   } catch {
     deps.stream?.getTracks().forEach((t) => t.stop())
     deps.setSaving(false)
-    deps.notify(STOP_FAILED_MESSAGE)
+    deps.notify(t('recorder.stopFailed'))
     return false
   }
-  deps.notify(STOP_OK_MESSAGE)
+  deps.notify(t('recorder.stopOk'))
   return true
 }
 

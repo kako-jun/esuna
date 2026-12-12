@@ -16,7 +16,8 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 - **Keyboard navigation** — Use number keys 1–9, arrow keys, Enter, and Escape.
 - **PWA** — Install to your home screen for offline-ready access.
 - **Caregiver menu** — A separate screen for sighted helpers (Settings, position 4, then confirm): install guidance, export/import of settings and favorites as one file (to move to another device), links, usage count, and version. It closes after 60 seconds unless a button or link is activated.
-- **Built-in voice (optional)** — Besides the browser's standard voice, Esuna can synthesize speech on the device with [piper-plus](https://github.com/ayutaz/piper-plus) and the Tsukuyomi-chan voice. It is off by default; a caregiver turns it on in the caregiver menu ("音声" tab), which downloads about 111 MB once and keeps it on the device. If the download or synthesis fails, Esuna keeps reading with the standard voice.
+- **Built-in voice (optional)** — Besides the browser voice, Esuna can synthesize speech on the device with [piper-plus](https://github.com/ayutaz/piper-plus) and the Tsukuyomi-chan voice. It is off by default; a caregiver turns it on in the caregiver menu ("音声" tab), which downloads about 111 MB once and keeps it on the device. If the download or synthesis fails, Esuna keeps reading with the browser voice. The built-in voice is Japanese-only: while English is selected, Esuna reads with the browser voice instead.
+- **Japanese / English UI** — Screen text and speech can be switched between Japanese and English in the caregiver menu (setup tab); the first language is detected from the browser. The content itself (Aozora Bunko novels, Japanese radio, RSS and podcast catalogues) stays Japanese.
 - **No account required** — Open the URL and start using immediately.
 
 ## Supported Content

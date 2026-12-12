@@ -1,8 +1,9 @@
+import { t } from '../lib/i18n';
 import { batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import { RSSReader, RSSItem } from '../lib/rss'
 import { useAppStore } from '../lib/store'
 import {
-  PROGRESS_GUIDE_NOTE,
+  progressGuideNote,
   computeRSSStartIndex,
   decideProgressSave,
   getProgress,
@@ -134,7 +135,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       // ときとそろえ、shouldClearRSSResumeLocator('no-feed') の判断を通す (#142 レビュー Nit-1)
       if (shouldClearRSSResumeLocator('no-feed')) store.setResumeArticleLocator(null)
       setLoading(false)
-      props.speech.speak('フィードが選択されていません。1番で戻ってください。')
+      props.speech.speak(t('rssReader.notSelected'))
       props.onBack()
       return
     }
@@ -156,7 +157,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       // フィード未選択のときと同じ 'no-feed' の判断を通して消す (#142 レビュー Nit-1)
       if (shouldClearRSSResumeLocator('no-feed')) store.setResumeArticleLocator(null)
       setLoading(false)
-      props.speech.speak('フィードが選択されていません。1番で戻ってください。')
+      props.speech.speak(t('rssReader.notSelected'))
       props.onBack()
       return
     }
@@ -211,10 +212,10 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         if (!stillCurrent(seq, selectedFeed.url)) return
         const texts = [
           resumed !== null
-            ? `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。${resumed + 1}番目の記事です。${progressNotice(lastSaved)}`
-            : `${selectedFeed.name} の記事を${rssFeed.items.length}件読み込みました。最新の記事です。${progressNotice(lastSaved)}`,
+            ? t('rssReader.loadedResumed', { name: selectedFeed.name, count: rssFeed.items.length, index: resumed + 1, notice: progressNotice(lastSaved) })
+            : t('rssReader.loadedLatest', { name: selectedFeed.name, count: rssFeed.items.length, notice: progressNotice(lastSaved) }),
         ]
-        if (start) texts.push(`記事 ${startIndex + 1}。${spokenTitle(start.title)}${start.description}`)
+        if (start) texts.push(t('rssReader.articleText', { index: startIndex + 1, title: spokenTitle(start.title), description: start.description }))
         props.speech.speakQueue(texts)
       }, 500)
     } catch (err) {
@@ -226,7 +227,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
       if (shouldClearRSSResumeLocator('failure')) store.setResumeArticleLocator(null)
       const msg = failureSpeech(
         `${selectedFeed.name}`,
-        '外部サイトの都合で取得に失敗することがあります。',
+        t('rssReader.loadFailedCause'),
         false,
       )
       setError(msg)
@@ -239,12 +240,12 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   }
 
   // 題名なしのときは題名の部分を読まない（番号が「記事 1。題名なし 1件目。」と二重にならない）
-  const spokenTitle = (title: string) => (title.trim() ? `${title}。` : '')
+  const spokenTitle = (title: string) => (title.trim() ? t('rssReader.titleSuffix', { title }) : '')
 
   const speakArticle = () => {
     const article = articles()[currentIndex()]
     if (!article) return
-    props.speech.speak(`記事 ${currentIndex() + 1}。${spokenTitle(article.title)}${article.description}`, {
+    props.speech.speak(t('rssReader.articleText', { index: currentIndex() + 1, title: spokenTitle(article.title), description: article.description }), {
       interrupt: true,
     })
   }
@@ -257,7 +258,7 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
         setCurrentIndex(currentIndex() + 1)
         speakArticle()
       } else {
-        props.speech.speak('最後の記事です')
+        props.speech.speak(t('hatenaEntry.last'))
       }
     },
     delay: 2000,
@@ -269,38 +270,38 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
   const speakArticleInfo = () => {
     const a = articles()[currentIndex()]
     if (!a) return
-    const title = a.title.trim() ? `。${a.title}` : ''
-    props.speech.speak(`記事 ${currentIndex() + 1}（全${articles().length}件）${title}`)
+    const title = a.title.trim() ? t('rssReader.infoTitlePrefix', { title: a.title }) : ''
+    props.speech.speak(t('rssReader.articleInfo', { index: currentIndex() + 1, total: articles().length, title }))
   }
 
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
-        label: `取得中…\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
-        spokenLabel: '取得中の案内',
-        guideLabel: 'いまのフィードの名前',
+        label: t('novelReader.loadingLabel', { title: feedName() || FORMAL_SERVICE_NAMES.rss }),
+        spokenLabel: t('novelReader.loadingSpoken'),
+        guideLabel: t('rssReader.currentFeedGuide'),
         action: () =>
           props.speech.speak(
-            `${loadingMessage(feedName() ? `${feedName()}の記事` : `${FORMAL_SERVICE_NAMES.rss}の記事`)}。外部ニュースサイトから記事一覧を取得しています。しばらく待っても進まない場合は、1番で戻って別のサイトを試してください。`,
+            t('rssReader.loadingSpeech', { loading: loadingMessage(t('rssReader.articlesOf', { name: feedName() || FORMAL_SERVICE_NAMES.rss })) }),
           ),
       }
     }
     if (error()) {
       return {
-        label: `取得失敗\n${feedName() || FORMAL_SERVICE_NAMES.rss}`,
-        spokenLabel: '取得失敗の案内',
-        guideLabel: 'いまのフィードの名前',
+        label: t('novelReader.failedLabel', { title: feedName() || FORMAL_SERVICE_NAMES.rss }),
+        spokenLabel: t('novelReader.failedSpoken'),
+        guideLabel: t('rssReader.currentFeedGuide'),
         action: () =>
-          props.speech.speak(`${error()!} 1番で戻り、別のニュースサイトを試してください。`),
+          props.speech.speak(t('rssReader.failedSpeech', { error: error()! })),
       }
     }
     return {
       label: articles()[currentIndex()]
         ? centerTitle(articles()[currentIndex()]!.title, currentIndex())
-        : '記事なし',
+        : t('hatenaEntry.noneLabel'),
       // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131 と同じ流儀)
-      spokenLabel: '記事の案内',
-      guideLabel: 'いまの記事の題名',
+      spokenLabel: t('rssReader.articleSpoken'),
+      guideLabel: t('hatenaEntry.currentGuide'),
       action: speakArticleInfo,
     }
   }
@@ -310,13 +311,13 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     if (a?.content) {
       // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
       // 一時停止が効かない機種の予備の再開で本文の頭から読み直しになるため (#104 段階 2a レビュー Q-1)
-      props.speech.speakQueue([`本文。${a.content}`])
+      props.speech.speakQueue([t('rssReader.bodyText', { content: a.content })])
     } else if (a) {
-      props.speech.speak(`この記事は本文も概要も配信されていません。${a.title.trim() ? `見出し。${a.title}` : ''}`, {
+      props.speech.speak(t('rssReader.noBody', { headline: a.title.trim() ? t('rssReader.headline', { title: a.title }) : '' }), {
         interrupt: true,
       })
     } else {
-      props.speech.speak('読み上げる記事がありません。')
+      props.speech.speak(t('rssReader.noArticleToRead'))
     }
   }
 
@@ -324,46 +325,46 @@ export default function RSSArticleReader(props: RSSArticleReaderProps) {
     // 規約: 1=戻る 2=前 3=次 4=記事の本文 5=記事の案内 6=記事を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前の記事',
+        label: t('hatenaEntry.prev'),
         action: () => {
           if (currentIndex() > 0) {
             setCurrentIndex(currentIndex() - 1)
             speakArticle()
           } else {
-            props.speech.speak('最初の記事です')
+            props.speech.speak(t('hatenaEntry.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n記事'),
+        ...wrappedLabel(t('hatenaEntry.nextLabel')),
         action: () => {
           if (currentIndex() < articles().length - 1) {
             setCurrentIndex(currentIndex() + 1)
             speakArticle()
           } else {
-            props.speech.speak('最後の記事です')
+            props.speech.speak(t('hatenaEntry.last'))
           }
         },
       },
-      { ...wrappedLabel('記事の\n本文'), action: speakBody },
+      { ...wrappedLabel(t('rssReader.bodyLabel')), action: speakBody },
       centerCell(),
       {
-        ...wrappedLabel('記事を\n再取得'),
+        ...wrappedLabel(t('rssReader.reloadLabel')),
         action: () => {
-          props.speech.speak('再読み込みします')
+          props.speech.speak(t('novelReader.reloading'))
           loadArticles()
         },
       },
       sleepTimer.action(),
       pauseResume.action(),
-      createGuideAction('RSSニュース記事一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
+      createGuideAction('RSSニュース記事一覧', props.speech, () => actionList, progressGuideNote()),
     ]
 
     return actionList

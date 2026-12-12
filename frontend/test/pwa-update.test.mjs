@@ -6,7 +6,7 @@ const {
   FALLBACK_RELOAD_MS,
   MAX_EDIT_DEFER_MS,
   MAX_SPEECH_BUSY_MS,
-  UPDATE_MESSAGE,
+  updateMessage,
   createOverlay,
   createBusyCheck,
   createSpeechBusyGate,
@@ -19,6 +19,8 @@ const {
   setUpdateBusy,
   shouldDefer,
 } = await import('../src/lib/pwa-update.ts');
+const i18n = await import('../src/lib/i18n/index.ts');
+const { ja } = await import('../src/lib/i18n/ja.ts');
 
 describe('isUpdateCooldownActive', () => {
   test('未更新は false', () => assert.equal(isUpdateCooldownActive(null, 1e6), false));
@@ -132,6 +134,16 @@ describe('録音まわりの busy(登録簿の使い方)', () => {
   });
 });
 
+describe('updateMessage の文面 (#117 リテラル固定)', () => {
+  test('日本語の文面は i18n 前と変わっていない', () => {
+    // 期待値は i18n 前の旧ソースから写したリテラル:
+    // origin/main frontend/src/lib/pwa-update.ts: UPDATE_MESSAGE
+    i18n.setLanguage('ja');
+    assert.equal(ja['pwa.updateMessage'], '新しいバージョンがあります。再起動します...');
+    assert.equal(updateMessage(), '新しいバージョンがあります。再起動します...');
+  });
+});
+
 describe('createOverlay(aria-live)', () => {
   function fakeDoc() {
     const mk = () => {
@@ -149,7 +161,7 @@ describe('createOverlay(aria-live)', () => {
     assert.equal(live.attrs.role, 'status');
     assert.equal(live.textContent, '');
     o.show();
-    assert.equal(live.textContent, UPDATE_MESSAGE);
+    assert.equal(live.textContent, updateMessage());
     assert.equal(doc.body.children.length, 2);
     assert.equal(doc.body.children[1].attrs['aria-hidden'], 'true');
     o.show(); // 二重表示しない
@@ -168,7 +180,7 @@ describe('createOverlay(aria-live)', () => {
     const doc = fakeDoc();
     createOverlay(doc).show();
     const live = doc.body.children[0];
-    assert.equal(live.textContent, UPDATE_MESSAGE);
+    assert.equal(live.textContent, updateMessage());
     createOverlay(doc);
     assert.equal(live.textContent, '');
   });

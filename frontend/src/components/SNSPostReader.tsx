@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { recallListPosition, saveListPosition } from '../lib/list-position'
@@ -59,12 +60,12 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
       restoreDone = true
       if (restored !== null) store.setCurrentSNSPostIndex(restored)
       props.speech.speak(
-        `${platformName()} の投稿を${posts.length}件読み込みました。`,
+        t('sns.loaded', { platform: platformName(), count: posts.length }),
       )
     } catch (err) {
       console.error('Failed to load posts:', err)
       props.speech.speak(
-        `${platformName()} の投稿を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、6番でもう一度試せます。`,
+        t('sns.loadFailed', { platform: platformName() }),
       )
     } finally {
       setLoading(false)
@@ -74,7 +75,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   const speakPost = () => {
     const currentPost = store.getCurrentSNSPost()
     if (!currentPost) return
-    props.speech.speakQueue([`${currentPost.author}さん`, currentPost.text])
+    props.speech.speakQueue([t('sns.author', { author: currentPost.author }), currentPost.text])
   }
 
   // 5 番「投稿の案内」。本文は読まず、何番目かと投稿者と本文の冒頭だけを伝える (#104 段階 3。R の 4/5 分担)
@@ -83,7 +84,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
     if (!currentPost) return
     const opening = currentPost.text.replace(/\s+/g, ' ').trim().slice(0, 20)
     props.speech.speak(
-      `投稿 ${store.state.currentSNSPostIndex + 1}（全${store.state.snsPosts.length}件）。${currentPost.author}さん。${opening}`,
+      t('sns.info', { index: store.state.currentSNSPostIndex + 1, total: store.state.snsPosts.length, author: currentPost.author, opening }),
     )
   }
 
@@ -97,7 +98,7 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         store.nextSNSPost()
         speakPost()
       } else {
-        props.speech.speak('最後の投稿です')
+        props.speech.speak(t('sns.last'))
       }
     },
     delay: 3000,
@@ -106,14 +107,14 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
   const actions = () => {
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前の投稿',
+        label: t('sns.prev'),
         action: () => {
           if (store.state.currentSNSPostIndex > 0) {
             store.prevSNSPost()
@@ -121,38 +122,38 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
             // 投稿本文は 4 番を押したときだけ始める
             speakPostInfo()
           } else {
-            props.speech.speak('最初の投稿です')
+            props.speech.speak(t('sns.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n投稿'),
+        ...wrappedLabel(t('sns.nextLabel')),
         action: () => {
           if (store.state.currentSNSPostIndex < store.state.snsPosts.length - 1) {
             store.nextSNSPost()
             // 前/次への移動では案内だけを読む (#137。前の投稿と同じ)
             speakPostInfo()
           } else {
-            props.speech.speak('最後の投稿です')
+            props.speech.speak(t('sns.last'))
           }
         },
       },
       // 規約: 1=戻る 2=前 3=次 4=投稿を読む 5=投稿の案内 6=投稿を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
       // SNS 切替の特例は廃止 (#104 段階 3)。Mastodon / Bluesky の選択は SNS ハブ (どのサイト？) で行う (#104 段階 4)
-      { ...wrappedLabel('投稿を\n読む'), action: speakPost },
+      { ...wrappedLabel(t('sns.readLabel')), action: speakPost },
       {
         label: loading()
-          ? `${platformName()}\n取得中…`
+          ? t('sns.loadingLabel', { platform: platformName() })
           : store.getCurrentSNSPost()
             ? `${store.getCurrentSNSPost()!.author}\n${previewText(store.getCurrentSNSPost()!.text, 58)}`
-            : '投稿なし',
+            : t('sns.noneLabel'),
         // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131 と同じ流儀)
-        spokenLabel: '投稿の案内',
-        guideLabel: 'いまの投稿',
+        spokenLabel: t('sns.infoSpoken'),
+        guideLabel: t('sns.currentGuide'),
         action: speakPostInfo,
       },
       {
-        ...wrappedLabel('投稿を\n再取得'),
+        ...wrappedLabel(t('sns.reloadLabel')),
         action: () => {
           loadPosts()
         },
@@ -172,9 +173,9 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         speech={props.speech}
         onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
-          props.speech.speak(`${platformName()} の画面です。X には未対応です。`)
+          props.speech.speak(t('sns.screenIntro', { platform: platformName() }))
           if (store.state.snsPosts.length > 0)
-            props.speech.speak(`${store.state.snsPosts.length}件の投稿があります`)
+            props.speech.speak(t('sns.count', { count: store.state.snsPosts.length }))
         }}
       />
     </div>

@@ -2,6 +2,7 @@
  * 続きから再生（進捗管理）
  */
 
+import { subscribeLanguage, t } from './i18n/index.ts'
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export type ProgressType = 'novel' | 'podcast' | 'rss-article' | '5ch-thread'
@@ -187,16 +188,24 @@ export function decideProgressSave(
 
 /** 位置の自動記録を伝える文。保存できなかったときは、そのとおり伝える */
 export function progressNotice(saved: boolean): string {
-  return saved
-    ? '読んだ位置は自動で記録され、メインの5番「前回の続きから」や、お気に入りと道具の「前回の続きの一覧」で再開できます'
-    : '読んだ位置を記録できませんでした。端末の空きが足りないかもしれません'
+  return saved ? t('progress.savedNote') : t('progress.saveFailedNote')
 }
 
 /** 画面案内（9 番）に足す、自動記録の説明 */
-export const PROGRESS_GUIDE_NOTE = '読んだ位置は自動で記録されます。再開は、メインの5番「前回の続きから」です。'
+export const progressGuideNote = (): string => t('progress.guideNote')
+/** 画面案内（9 番）に足す、自動記録の説明。言語が切り替わったら引き直す(#117) */
+export let PROGRESS_GUIDE_NOTE = t('progress.guideNote')
 
 /** 記録が無いときにメインの 5 番「前回の続きから」が読む文（#104 段階 4。正本は docs/grid-layout.md） */
-export const NO_PROGRESS_MESSAGE = '前回の続きはまだありません'
+/** 記録が無いときに読む文。言語で変わるので関数で引く */
+export const noProgressMessage = (): string => t('progress.none')
+/** 記録が無いときに読む文。言語が切り替わったら引き直す(#117) */
+export let NO_PROGRESS_MESSAGE = t('progress.none')
+
+subscribeLanguage(() => {
+  PROGRESS_GUIDE_NOTE = t('progress.guideNote')
+  NO_PROGRESS_MESSAGE = t('progress.none')
+})
 
 /**
  * メインの 5 番「前回の続きから」が再開する直近の 1 件。

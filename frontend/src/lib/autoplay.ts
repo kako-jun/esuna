@@ -3,6 +3,7 @@
  * ランダムにコンテンツを選択して連続再生する
  */
 
+import { t } from './i18n/index.ts'
 import { getSubKey, setSubKey } from './storage-root.ts'
 import { POPULAR_NOVELS } from './novels.ts'
 import { POPULAR_PODCASTS } from './podcasts.ts'
@@ -153,7 +154,7 @@ function getRandomItemByType(type: AutoplayContentType): AutoplayItem | null {
       return {
         type: 'novel',
         title: novel.title,
-        description: `青空文庫。${novel.author} の作品`,
+        description: t('autoplay.novelDescription', { author: novel.author }),
         data: novel,
       }
     }
@@ -188,7 +189,7 @@ function getRandomItemByType(type: AutoplayContentType): AutoplayItem | null {
       return {
         type: 'rss-news',
         title: feed.name,
-        description: 'RSSニュースのフィード',
+        description: t('autoplay.rssDescription'),
         data: feed,
       }
     }
@@ -196,8 +197,8 @@ function getRandomItemByType(type: AutoplayContentType): AutoplayItem | null {
     case 'hatena': {
       return {
         type: 'hatena',
-        title: 'はてなブックマーク',
-        description: '人気エントリー',
+        title: t('service.nameHatena'),
+        description: t('autoplay.hatenaDescription'),
         data: { category: 'hot' },
       }
     }
@@ -223,15 +224,15 @@ function shuffleArray<T>(array: T[]): void {
 export function getContentTypeName(type: AutoplayContentType): string {
   switch (type) {
     case 'novel':
-      return '青空文庫'
+      return t('service.nameAozora')
     case 'podcast':
-      return 'Podcast'
+      return t('service.namePodcast')
     case 'radio':
-      return 'ラジオ'
+      return t('service.nameRadio')
     case 'rss-news':
-      return 'RSSニュース'
+      return t('service.nameRss')
     case 'hatena':
-      return 'はてなブックマーク'
+      return t('service.nameHatena')
     default:
       return type
   }

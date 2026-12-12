@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount, onCleanup } from 'solid-js';
 import { recallListPosition, saveListPosition } from '../lib/list-position';
 import { SpeechManager } from '../lib/speech';
@@ -13,13 +14,13 @@ interface TimerManagerProps {
 
 const PRESET_TIMERS = [
   // テスト用のプリセット(10秒)は #113 で外した(本人の画面に出さない)
-  { title: '1分', seconds: 60 },
-  { title: '3分', seconds: 180 },
-  { title: '5分', seconds: 300 },
-  { title: '10分', seconds: 600 },
-  { title: '15分', seconds: 900 },
-  { title: '30分', seconds: 1800 },
-  { title: '1時間', seconds: 3600 },
+  { title: t('timer.preset1min'), seconds: 60 },
+  { title: t('timer.preset3min'), seconds: 180 },
+  { title: t('timer.preset5min'), seconds: 300 },
+  { title: t('timer.preset10min'), seconds: 600 },
+  { title: t('timer.preset15min'), seconds: 900 },
+  { title: t('timer.preset30min'), seconds: 1800 },
+  { title: t('timer.preset1hour'), seconds: 3600 },
 ];
 
 export default function TimerManager(props: TimerManagerProps) {
@@ -31,13 +32,13 @@ export default function TimerManager(props: TimerManagerProps) {
   const [allTimersPaused, setAllTimersPaused] = createSignal(isTimerGroupPaused());
   const toggleAllTimers = () => {
     const result = toggleTimerGroup();
-    if (result === 'none') { props.speech.speak('止めるものがありません'); return; }
+    if (result === 'none') { props.speech.speak(t('timer.nothingToStop')); return; }
     setTimers(getAllTimers());
     setAllTimersPaused(isTimerGroupPaused());
-    props.speech.speak(result === 'paused' ? '一時停止しました' : '再開しました');
+    props.speech.speak(result === 'paused' ? t('timer.paused') : t('timer.resumed'));
   };
   const timerPauseResumeAction = (): GridAction => ({
-    label: allTimersPaused() ? '再開' : '一時停止',
+    label: allTimersPaused() ? t('timer.resumeLabel') : t('timer.pauseLabel'),
     // ラベルはタイマー組の停止状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
     dynamic: true,
     action: toggleAllTimers,
@@ -79,8 +80,8 @@ export default function TimerManager(props: TimerManagerProps) {
     timerRestoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
-      if (allTimers.length === 0) { props.speech.speak('タイマーはまだ設定されていません。タイマーを作るボタンから設定できます'); }
-      else { props.speech.speak(`タイマー、${allTimers.length}件が設定されています`); if (allTimers.length > 0) { setTimeout(() => speakTimer(), 2000); } }
+      if (allTimers.length === 0) { props.speech.speak(t('timer.empty')); }
+      else { props.speech.speak(t('timer.count', { count: allTimers.length })); if (allTimers.length > 0) { setTimeout(() => speakTimer(), 2000); } }
     }, 500);
   };
 
@@ -92,7 +93,7 @@ export default function TimerManager(props: TimerManagerProps) {
         timer.remainingSeconds -= 1;
         updateTimerRemaining(timer.id, timer.remainingSeconds);
         updated = true;
-        if (timer.remainingSeconds === 0) { pauseTimer(timer.id); props.speech.speak(`タイマー「${timer.title}」が完了しました`, { interrupt: false }); }
+        if (timer.remainingSeconds === 0) { pauseTimer(timer.id); props.speech.speak(t('timer.completed', { title: timer.title }), { interrupt: false }); }
       }
     });
     if (updated) { setTimers([...allTimers]); }
@@ -101,40 +102,40 @@ export default function TimerManager(props: TimerManagerProps) {
   const speakTimer = () => {
     const timer = timers()[currentIndex()];
     if (!timer) return;
-    const status = timer.isActive ? '動作中' : '停止中';
-    props.speech.speak(`タイマー ${currentIndex() + 1}。${timer.title}。残り時間：${formatTime(timer.remainingSeconds)}。${status}`, { interrupt: true });
+    const status = timer.isActive ? t('timer.statusActive') : t('timer.statusStopped');
+    props.speech.speak(t('timer.info', { index: currentIndex() + 1, title: timer.title, remaining: formatTime(timer.remainingSeconds), status }), { interrupt: true });
   };
 
   const speakPreset = () => {
     const preset = PRESET_TIMERS[presetIndex()];
-    props.speech.speak(`プリセット ${presetIndex() + 1}。${preset.title}`, { interrupt: true });
+    props.speech.speak(t('timer.presetInfo', { index: presetIndex() + 1, title: preset.title }), { interrupt: true });
   };
 
   // 一覧の並びは #113 で確定: 6 番「タイマーを作る」、7 番は空き(タイマー一覧は O の例外で
   // おやすみタイマーを置かない)。削除は介助者メニューの「データ」タブへ移した
   const listActions = () => {
     const actionList: GridAction[] = [
-      { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
-      { label: '前のタイマー', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最初のタイマーです'); } } },
-      { ...wrappedLabel('次の\nタイマー'), action: () => { if (currentIndex() < timers().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakTimer, 100); } else { props.speech.speak('最後のタイマーです'); } } },
-      { ...wrappedLabel('残り時間|と|状態'), action: speakTimer },
+      { label: t('common.back'), action: () => { props.speech.stop(); props.onBack(); } },
+      { label: t('timer.prev'), action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); setTimeout(speakTimer, 100); } else { props.speech.speak(t('timer.first')); } } },
+      { ...wrappedLabel(t('timer.nextLabel')), action: () => { if (currentIndex() < timers().length - 1) { setCurrentIndex(currentIndex() + 1); setTimeout(speakTimer, 100); } else { props.speech.speak(t('timer.last')); } } },
+      { ...wrappedLabel(t('timer.remainingLabel')), action: speakTimer },
       {
         label: timers()[currentIndex()]
-          ? `${timers()[currentIndex()]!.title}\n残り ${formatTime(timers()[currentIndex()]!.remainingSeconds)}${timers()[currentIndex()]!.isActive ? '（動作中）' : ''}`
-          : 'タイマーなし',
-        guideLabel: 'いまのタイマー',
+          ? `${timers()[currentIndex()]!.title}\n${t('timer.remainingCell', { remaining: formatTime(timers()[currentIndex()]!.remainingSeconds) })}${timers()[currentIndex()]!.isActive ? t('timer.cellActive') : ''}`
+          : t('timer.noneLabel'),
+        guideLabel: t('timer.currentGuide'),
         action: () => {
           const timer = timers()[currentIndex()];
-          if (!timer) { props.speech.speak('タイマーがありません'); return; }
+          if (!timer) { props.speech.speak(t('timer.none')); return; }
           // 個別に動かした/止めたタイマーは、8 番で止めた組から外す(8 番の再開で勝手に動かさない)
           removeFromTimerGroup(timer.id);
           setAllTimersPaused(isTimerGroupPaused());
-          if (timer.isActive) { pauseTimer(timer.id); props.speech.speak('タイマーを一時停止しました'); }
-          else { startTimer(timer.id); props.speech.speak('タイマーを開始しました'); }
+          if (timer.isActive) { pauseTimer(timer.id); props.speech.speak(t('timer.timerPaused')); }
+          else { startTimer(timer.id); props.speech.speak(t('timer.timerStarted')); }
           loadTimers();
         },
       },
-      { ...wrappedLabel('タイマー|を|作る'), action: () => { setMode('preset'); props.speech.speak('プリセットタイマー選択モードに切り替えました'); setTimeout(speakPreset, 1000); } },
+      { ...wrappedLabel(t('timer.createLabel')), action: () => { setMode('preset'); props.speech.speak(t('timer.presetModeOn')); setTimeout(speakPreset, 1000); } },
       // 7 番は空き。タイマーの削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
       { label: '', action: () => {} },
       timerPauseResumeAction(),
@@ -146,20 +147,20 @@ export default function TimerManager(props: TimerManagerProps) {
 
   const presetActions = () => {
     const actionList: GridAction[] = [
-      { label: '戻る', action: () => { setMode('list'); props.speech.speak('タイマー一覧モードに切り替えました'); if (timers().length > 0) { setTimeout(speakTimer, 1000); } } },
-      { label: '前のプリセット', action: () => { if (presetIndex() > 0) { setPresetIndex(presetIndex() - 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最初のプリセットです'); } } },
-      { ...wrappedLabel('次の\nプリ|セット'), action: () => { if (presetIndex() < PRESET_TIMERS.length - 1) { setPresetIndex(presetIndex() + 1); setTimeout(speakPreset, 100); } else { props.speech.speak('最後のプリセットです'); } } },
-      { ...wrappedLabel('プリ|セット名'), action: speakPreset },
+      { label: t('common.back'), action: () => { setMode('list'); props.speech.speak(t('timer.listModeOn')); if (timers().length > 0) { setTimeout(speakTimer, 1000); } } },
+      { label: t('timer.prevPreset'), action: () => { if (presetIndex() > 0) { setPresetIndex(presetIndex() - 1); setTimeout(speakPreset, 100); } else { props.speech.speak(t('timer.firstPreset')); } } },
+      { ...wrappedLabel(t('timer.nextPresetLabel')), action: () => { if (presetIndex() < PRESET_TIMERS.length - 1) { setPresetIndex(presetIndex() + 1); setTimeout(speakPreset, 100); } else { props.speech.speak(t('timer.lastPreset')); } } },
+      { ...wrappedLabel(t('timer.presetNameLabel')), action: speakPreset },
       {
         label: PRESET_TIMERS[presetIndex()].title,
-        guideLabel: 'いまのプリセットの名前',
+        guideLabel: t('timer.currentPresetGuide'),
         action: () => {
           const preset = PRESET_TIMERS[presetIndex()];
           createTimer(preset.title, preset.seconds);
-          props.speech.speak(`${preset.title}のタイマーを作成しました`);
+          props.speech.speak(t('timer.created', { title: preset.title }));
           loadTimers();
           setMode('list');
-          props.speech.speak('タイマー一覧モードに切り替えました');
+          props.speech.speak(t('timer.listModeOn'));
         },
       },
       { label: '', action: () => {} },
@@ -174,7 +175,7 @@ export default function TimerManager(props: TimerManagerProps) {
   return <GridSystem actions={mode() === 'list' ? listActions() : presetActions()} speech={props.speech} onBack={() => {
     if (mode() === 'preset') {
       setMode('list');
-      props.speech.speak('タイマー一覧モードに切り替えました');
+      props.speech.speak(t('timer.listModeOn'));
       if (timers().length > 0) { setTimeout(speakTimer, 1000); }
     } else {
       props.speech.stop();

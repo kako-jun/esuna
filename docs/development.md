@@ -267,6 +267,54 @@ speech.speak('OK')   // 何が？
 
 ---
 
+## 🌐 多言語化（i18n、#117）
+
+画面表示と読み上げの文言は、自作の軽い辞書方式で多言語化している（追加の依存は入れない）。現在の対応言語は日本語と英語。
+
+### 辞書の置き場所と形
+
+- 辞書は `frontend/src/lib/i18n/` に置く。`ja.ts` が基準で、キーの正本（`MessageKey` 型は `ja.ts` のキーの集合から作る）
+- `en.ts` は `Record<MessageKey, string>` 型なので、日本語辞書と**まったく同じキー集合**でなければならない（キーの欠け・余分は型チェックで落ちる）。加えて `frontend/test/i18n.test.mjs`（`npm test`）が、キー集合の一致と、英語の値に日本語の文章が残っていないことを検査する
+- キーは「領域.名前」の形（例: `common.back`、`voice.fallbackNotice`）。値は画面・読み上げ・aria-label・エラー文言の**完成文**で持つ。読み上げ文は各言語の語順・助詞ごと 1 文で持ち、単語の継ぎ接ぎで組み立てない
+- クレジット・規約文（`lib/voice/credits.ts` の `CREDIT_LINES` と `lib/voice/manifest.ts` の `creditLine`）は意図的に辞書へ入れない（#117 の決定）。クレジット画面（`components/AboutSection.tsx`）も多言語化していない
+
+### t() の引き方
+
+```typescript
+import { t } from './lib/i18n' // パスは置き場所に合わせる
+
+t('common.back') // いまの言語の文
+t('hatenaEntry.count', { count: 3 }) // {count} への差し込み
+```
+
+- `{name}` は vars で差し込む。差し込みはここだけ（文の組み立ては辞書側で完結させる）。vars に無いプレースホルダはそのまま残る
+- フォールバック: 選んだ言語の辞書にキーが無ければ日本語に落ち、日本語にも無ければキー自体を返す（例外は投げない）
+- 言語は Solid の signal（`lib/i18n/index.ts` の `language()`）で持ち、切り替えると `t()` を読んでいる画面がそのまま描き直される。モジュール定数として文言を持つ lib は、呼ぶたびに引く関数にするか、`subscribeLanguage` で引き直す
+
+### 言語設定
+
+- 保存先は `AppSettings.ui.language`（`lib/storage.ts`）。初期値は `detectLanguage()` が `navigator.language` から判定する（`ja*` は日本語、`en*` は英語、それ以外は日本語）。保存済みの値が対応言語でないときは、その値を「未設定」として扱い、自動判定（`detectLanguage()`）の結果に戻る（日本語への固定ではない）
+- 切り替えは介助者メニューの「使用準備」タブ（`components/LanguageSection.tsx`）。`setLanguage()` が `<html lang>` も追従させる。初回描画前の `<html lang>` は `frontend/index.html` の先行スクリプトが、保存済み言語（無ければブラウザ言語からの判定）で設定する
+- データの書き出し・取り込み（`lib/data-backup.ts`）にも言語は含まれる。取り込み時に値が欠けている・対応言語でないときは、自動判定には戻さず日本語に落とす（保存済み設定の無効値を自動判定に戻す扱いとは意図的に異なる）
+
+### 言語を足す手順
+
+1. `frontend/src/lib/i18n/` に新しい辞書ファイル（例: `fr.ts`）を作り、`Record<MessageKey, string>` で全キーを訳す
+2. `index.ts` の `Language` 型・`LANGUAGES`・`DICTIONARIES` に足す（`isLanguage` の判定も追従させる）
+3. `detectLanguage()` の判定に、その言語の primary subtag を足す
+4. `bcp47()` に BCP 47 タグを足す（読み上げの `utterance.lang` と `<html lang>` に使う）。天気の説明文の言語も変える場合は `weatherLang()`（OpenWeather の `lang`）も足す
+5. `components/LanguageSection.tsx` に切り替えボタンを足す（`caregiver.language*` のキーも各辞書に足す）
+6. `frontend/index.html` の先行スクリプトの言語判定にも足す
+7. `frontend/test/i18n.test.mjs` の辞書の網羅検査の対象に新しい辞書を足し、`npm test` と型チェックを通す
+
+### 読み上げと声の言語
+
+- ブラウザの声の発話は、`utterance.lang` が選択中の言語の BCP 47 タグ（`currentBcp47()`）になり、声の選択もその言語に合うものを優先する（`lib/speech.ts` の `pickLanguageVoice`）。天気は `lib/weather.ts` が OpenWeather に `lang` を渡し、説明文が選んだ言語で届く
+- ダウンロードした声（つくよみちゃん）は日本語専用。日本語以外の言語では常にブラウザの声で読み、ダウンロードした声が有効なときは「ブラウザの声で読んでいます」と 1 回伝える。仕様は [speech-operation.md](./speech-operation.md) の「ダウンロードした声」
+- 用語: ブラウザ内蔵の声は「ブラウザの声」と呼ぶ。「標準」とは呼ばない（#160。英語辞書に "standard voice" と書かないこともテストで検査している）
+
+---
+
 ## 🔧 新機能の追加方法
 
 ### Step 1: 成立状況の確認

@@ -3,6 +3,7 @@ import { getBuiltinVoice } from '../lib/voice/builtin-voice'
 import { VOICE_MANIFEST, assetsFor, totalBytes } from '../lib/voice/manifest'
 import { formatBytes, statusText } from '../lib/voice/voice-state'
 import type { VoiceState } from '../lib/voice/voice-state'
+import { t } from '../lib/i18n'
 import {
   creditsButtonLabel,
   creditsButtonName,
@@ -82,9 +83,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
             <p class="voice-name">{entry.name}</p>
             <p class="voice-size">{sizeLine(sizeOf(entry.id), rootFontSize)}</p>
             <p class="voice-credit">{entry.creditLine}</p>
-            <p class="voice-credit-note">
-              クレジットと禁止事項の全文は「クレジット」タブにあります。
-            </p>
+            <p class="voice-credit-note">{t('voiceSection.creditNote')}</p>
             <button
               type="button"
               class="caregiver-button voice-credits-link"
@@ -149,7 +148,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
         )}
       </For>
       <p class="voice-status" role="status" aria-live="polite">
-        状態:{' '}
+        {t('voiceSection.statusLabel')}{' '}
         {/* 折り返し位置の ZWSP が読み上げ(aria-live)に混ざらないよう、表示用と読み上げ用を分ける */}
         <span class="voice-status-text" aria-hidden="true">
           {statusDisplay(statusText(state()))}
@@ -164,16 +163,16 @@ export default function VoiceSection(props: VoiceSectionProps) {
       </Show>
       <dl class="app-facts">
         <div>
-          <dt>端末内のデータ</dt>
+          <dt>{t('voiceSection.storedLabel')}</dt>
           <dd class="voice-stored">
-            {stored() === null ? '確認中' : stored() === 0 ? 'なし' : formatBytes(stored()!)}
+            {stored() === null ? t('voiceSection.storedChecking') : stored() === 0 ? t('voiceSection.storedNone') : formatBytes(stored()!)}
           </dd>
         </div>
         <Show when={persisted() !== null}>
           <div>
-            <dt>端末内の保持</dt>
+            <dt>{t('voiceSection.persistedLabel')}</dt>
             <dd class="voice-persisted">
-              {persisted() ? '消されにくい設定です' : '端末の空きが少ないと消えることがあります'}
+              {persisted() ? t('voiceSection.persistedYes') : t('voiceSection.persistedNo')}
             </dd>
           </div>
         </Show>
@@ -187,7 +186,7 @@ export default function VoiceSection(props: VoiceSectionProps) {
           void voice.deleteData().then(refreshStored)
         }}
       >
-        端末内のデータを削除
+        {t('voiceSection.delete')}
       </button>
     </div>
   )

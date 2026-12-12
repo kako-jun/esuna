@@ -26,6 +26,7 @@ const storage = installStorage()
 const radio = await import('../src/lib/radio.ts')
 const autoplay = await import('../src/lib/autoplay.ts')
 const backup = await import('../src/lib/data-backup.ts')
+const { ja } = await import('../src/lib/i18n/ja.ts')
 
 /**
  * フロントのラジオ（#8 radiko 同時配信 + NHK WORLD）のテスト。
@@ -169,21 +170,20 @@ describe('プレイヤーの配線（ソース突合）', () => {
 
   test('F-P1: RadioPlayer はサーバ由来の理由文をエラー表示と読み上げの両方に含める', () => {
     assert.match(radioPlayer, /const reason = err instanceof ServerReasonError \? err\.reason : ''/)
-    assert.match(radioPlayer, /setError\(`ラジオ局への接続に失敗しました。\$\{reason\}`\)/)
-    assert.match(
-      radioPlayer,
-      /props\.speech\.speak\(\s*`ラジオ局への接続に失敗しました。\$\{reason\} 1番で戻って別の局を試してください。`,?\s*\)/,
-    )
+    // #117 で辞書化されたため、配線は辞書キーで、文面は日本語辞書の値で固定する
+    assert.ok(radioPlayer.includes("t('radioPlayer.connectFailedReason', { reason })"), '理由文入りの表示が無い')
+    assert.ok(radioPlayer.includes("t('radioPlayer.connectFailedReasonSpeech', { reason })"), '理由文入りの読み上げが無い')
+    assert.equal(ja['radioPlayer.connectFailedReason'], 'ラジオ局への接続に失敗しました。{reason}')
+    assert.equal(ja['radioPlayer.connectFailedReasonSpeech'], 'ラジオ局への接続に失敗しました。{reason} 1番で戻って別の局を試してください。')
   })
 
   test('F-P2: 理由文が無い失敗では汎用文が表示と読み上げに使われる', () => {
     const generic = 'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。'
-    // 表示用と読み上げ用で2回現れる
-    assert.ok(radioPlayer.split(generic).length - 1 >= 2, '汎用文が表示・読み上げの両方に無い')
-    assert.match(
-      radioPlayer,
-      /'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。'/,
-    )
+    // 表示用と読み上げ用で2回現れる (#117 で辞書化: キーの配線と辞書の値で固定する)
+    assert.ok(radioPlayer.includes("t('radioPlayer.connectFailed')"), '汎用文の表示が無い')
+    assert.ok(radioPlayer.includes("t('radioPlayer.connectFailedSpeech')"), '汎用文の読み上げが無い')
+    assert.equal(ja['radioPlayer.connectFailed'], generic)
+    assert.equal(ja['radioPlayer.connectFailedSpeech'], `${generic}1番で戻って別の局を試してください。`)
   })
 
   test('F-P3: RadioPlayer は headers 有りならプレイリスト限定の xhrSetup を渡し、無しなら従来生成になる', () => {
@@ -209,7 +209,9 @@ describe('プレイヤーの配線（ソース突合）', () => {
 
   test('F-P5: RadioPlayer は headers 有りで hls.js が使えない場合、再生を試みず専用案内を出す', () => {
     assert.match(radioPlayer, /if \(headers && !Hls\.isSupported\(\)\) \{/)
-    assert.ok(radioPlayer.includes('このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。'))
+    assert.ok(radioPlayer.includes("t('radioPlayer.radikoUnsupported')"), '専用案内の表示が無い')
+    assert.ok(radioPlayer.includes("t('radioPlayer.radikoUnsupportedSpeech')"), '専用案内の読み上げが無い')
+    assert.equal(ja['radioPlayer.radikoUnsupported'], 'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。')
     // 専用案内の分岐は、ネイティブ再生（audio.src 代入）より前に return する
     const branch = radioPlayer.indexOf('if (headers && !Hls.isSupported())')
     const native = radioPlayer.indexOf('audio.src = streamUrl')
@@ -242,9 +244,9 @@ describe('プレイヤーの配線（ソース突合）', () => {
     )
     // media playlist の 4xx は放送休止の可能性として案内する
     assert.match(radioPlayer, /httpCode && httpCode >= 400 && httpCode < 500/)
-    assert.ok(radioPlayer.includes('現在放送休止中の可能性があります'))
+    assert.ok(radioPlayer.includes("t('radioPlayer.offAir'") && ja['radioPlayer.offAir'].includes('現在放送休止中の可能性があります'))
     // それ以外の致命的エラーは汎用の HLS 失敗文で案内する
-    assert.ok(radioPlayer.includes('HLS ストリーミングの読み込みに失敗しました'))
+    assert.ok(radioPlayer.includes("t('radioPlayer.hlsFailed')") && ja['radioPlayer.hlsFailed'].includes('HLS ストリーミングの読み込みに失敗しました'))
   })
 
   test('F-P8: RadioPlayer の再生開始の見張り（#153）は MANIFEST_PARSED でだけ張られ、15秒で失敗を案内する', () => {
@@ -260,20 +262,20 @@ describe('プレイヤーの配線（ソース突合）', () => {
     assert.ok(armSection.includes('if (!mounted || isPlaying() || error()) return'), '発火時ガードが無い')
     assert.ok(armSection.includes('setIsLoading(false)'), '発火時にローディングを解除していない')
     // 表示文は共有定数 PLAYBACK_WATCHDOG_ERROR で一か所に定義し、発火時はそれを表示する
-    assert.match(
-      radioPlayer,
-      /const PLAYBACK_WATCHDOG_ERROR =\s*'音声の再生に失敗しました。再生が始まりませんでした。'/,
+    assert.ok(
+      radioPlayer.includes("const PLAYBACK_WATCHDOG_ERROR = t('radioPlayer.watchdogError')"),
+      '見張りの表示文が辞書から引かれていない',
     )
+    assert.equal(ja['radioPlayer.watchdogError'], '音声の再生に失敗しました。再生が始まりませんでした。')
     assert.ok(
       armSection.includes('setError(PLAYBACK_WATCHDOG_ERROR)'),
       '発火時の表示文が無い',
     )
     assert.ok(
-      armSection.includes(
-        '`${PLAYBACK_WATCHDOG_ERROR}1番で戻って、もう一度試してください。`',
-      ),
+      armSection.includes("t('radioPlayer.watchdogSpeech', { error: PLAYBACK_WATCHDOG_ERROR })"),
       '発火時の読み上げ文が無い',
     )
+    assert.equal(ja['radioPlayer.watchdogSpeech'], '{error}1番で戻って、もう一度試してください。')
     // 張るのはちょうど1回だけ
     assert.equal((radioPlayer.match(/armPlaybackWatchdog\(\)/g) ?? []).length, 1, 'arm の呼び出しが1回でない')
     // その1回は MANIFEST_PARSED ハンドラの中、audio.play() より前にある
@@ -320,7 +322,8 @@ describe('プレイヤーの配線（ソース突合）', () => {
     // play() 拒否の読み上げ（MANIFEST_PARSED / canplay の2か所）は 1 番で戻る案内に統一する
     const rejectionSpeech =
       '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。'
-    assert.equal(radioPlayer.split(rejectionSpeech).length - 1, 2, 'play() 拒否の読み上げが2か所で新しい文になっていない')
+    assert.equal((radioPlayer.match(/t\('radioPlayer\.playFailedSettingSpeech'\)/g) ?? []).length, 2, 'play() 拒否の読み上げが2か所で新しい文になっていない')
+    assert.equal(ja['radioPlayer.playFailedSettingSpeech'], rejectionSpeech)
   })
 
   test('F-P9: AutoplayPlayer には再生開始の見張りが無い', () => {

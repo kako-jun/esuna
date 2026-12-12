@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js';
 import { useAppStore } from '../lib/store';
 import { recallListPosition, saveListPosition } from '../lib/list-position';
@@ -35,7 +36,7 @@ export default function PodcastList(props: PodcastListProps) {
 
   onMount(() => {
     setTimeout(() => {
-      props.speech.speak(`${FORMAL_SERVICE_NAMES.podcast} の番組一覧です。${POPULAR_PODCASTS.length}番組を並べています。番組によっては取得に失敗します。`);
+      props.speech.speak(t('podcastList.intro', { service: FORMAL_SERVICE_NAMES.podcast, count: POPULAR_PODCASTS.length }));
       setTimeout(speakPodcast, 2000);
     }, 500);
   });
@@ -43,50 +44,50 @@ export default function PodcastList(props: PodcastListProps) {
   const speakPodcast = () => {
     const podcast = POPULAR_PODCASTS[currentIndex()];
     if (!podcast) return;
-    props.speech.speak(`${podcast.category}カテゴリ、${podcast.title}。${podcast.description}`, { interrupt: true });
+    props.speech.speak(t('podcastList.introItem', { category: podcast.category, title: podcast.title, description: podcast.description }), { interrupt: true });
   };
 
   const actions = () => {
     const actionList: GridAction[] = [
-      { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
+      { label: t('common.back'), action: () => { props.speech.stop(); props.onBack(); } },
       {
-        label: '前の番組',
+        label: t('podcastList.prev'),
         action: () => {
           if (currentIndex() > 0) {
             setCurrentIndex(currentIndex() - 1);
-            setTimeout(() => { const p = POPULAR_PODCASTS[currentIndex()]; props.speech.speak(`${p.category}カテゴリ、${p.title}。${p.description}`, { interrupt: true }); }, 100);
-          } else { props.speech.speak('最初の番組です'); }
+            setTimeout(() => { const p = POPULAR_PODCASTS[currentIndex()]; props.speech.speak(t('podcastList.introItem', { category: p.category, title: p.title, description: p.description }), { interrupt: true }); }, 100);
+          } else { props.speech.speak(t('podcastList.first')); }
         },
       },
       {
-        ...wrappedLabel('次の\n番組'),
+        ...wrappedLabel(t('podcastList.nextLabel')),
         action: () => {
           if (currentIndex() < POPULAR_PODCASTS.length - 1) {
             setCurrentIndex(currentIndex() + 1);
-            setTimeout(() => { const p = POPULAR_PODCASTS[currentIndex()]; props.speech.speak(`${p.category}カテゴリ、${p.title}。${p.description}`, { interrupt: true }); }, 100);
-          } else { props.speech.speak('最後の番組です'); }
+            setTimeout(() => { const p = POPULAR_PODCASTS[currentIndex()]; props.speech.speak(t('podcastList.introItem', { category: p.category, title: p.title, description: p.description }), { interrupt: true }); }, 100);
+          } else { props.speech.speak(t('podcastList.last')); }
         },
       },
       {
-        ...wrappedLabel('番組の\n紹介'),
+        ...wrappedLabel(t('podcastList.introLabel')),
         action: speakPodcast,
       },
       {
         label: POPULAR_PODCASTS[currentIndex()]
           ? centerTitle(POPULAR_PODCASTS[currentIndex()].title, currentIndex())
-          : '番組なし',
-        guideLabel: 'いまの番組の題名',
+          : t('podcastList.noneLabel'),
+        guideLabel: t('podcastList.currentGuide'),
         action: () => {
           const podcast = POPULAR_PODCASTS[currentIndex()];
           store.setSelectedPodcast(podcast);
-          props.speech.speak(`${podcast.title} のエピソード一覧を開いています。外部配信を確認するため、少し待ってください。`);
+          props.speech.speak(t('podcastList.opening', { title: podcast.title }));
           props.onSelectPodcast();
         },
       },
       {
         ...(isFavoriteNow()
-          ? wrappedLabel('お気に|入りから\n外す')
-          : wrappedLabel('お気に|入りに\n追加')),
+          ? wrappedLabel(t('novelList.favRemoveLabel'))
+          : wrappedLabel(t('novelList.favAddLabel'))),
         // ラベルはお気に入りの状態で切り替わるので、固定文として事前合成しない(#130 レビュー SHOULD-1)
         dynamic: true,
         action: () => {

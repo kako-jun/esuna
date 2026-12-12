@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, createEffect, onMount, onCleanup, For, Show } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { isVibrationAvailable, triggerBoundaryVibration, triggerTapVibration } from '../lib/vibration';
@@ -107,7 +108,7 @@ export default function GridSystem(props: GridSystemProps) {
       return name;
     }
 
-    return `${index + 1}、${name}`;
+    return t('grid.announce', { n: index + 1, name });
   };
 
   const announceItem = (action: GridAction, index: number) => {
@@ -298,7 +299,7 @@ export default function GridSystem(props: GridSystemProps) {
       class={`grid-container ${usesDragVibration(isVibrationAvailable(), scale()) ? 'grid-container--drag-vibration' : ''}`}
       tabIndex={0}
       role="grid"
-      aria-label="操作パネル（タップで項目を確認、もう一度同じ場所をタップで実行。1〜9キー（テンキー可）はそのパネルのタップ、矢印キー・十字キーで移動、Enter・Aボタンで実行、Escape・Bボタンで戻る）"
+      aria-label={t('grid.panelLabel')}
       aria-activedescendant={selectedIndex() !== null ? `${gridId}-cell-${selectedIndex()}` : undefined}
     >
       <For each={Array.from({ length: 9 }, (_, i) => i)}>
@@ -333,7 +334,7 @@ export default function GridSystem(props: GridSystemProps) {
               }}
               role="gridcell"
               tabIndex={-1}
-              aria-label={!isEmpty() ? `${getAnnouncementText(action()!, index)}${isUnimplemented() ? '、未対応' : ''}` : `空のセル ${index + 1}`}
+              aria-label={!isEmpty() ? `${getAnnouncementText(action()!, index)}${isUnimplemented() ? t('grid.unimplementedSuffix') : ''}` : t('grid.emptyCell', { n: index + 1 })}
               aria-disabled={isEmpty()}
               aria-selected={isSelected()}
             >

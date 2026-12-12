@@ -1,6 +1,46 @@
 import type { GridAction } from '../components/GridSystem';
 import type { SpeechManager } from './speech';
 import { markedBreaks } from './phrase-break.ts';
+import { t } from './i18n/index.ts';
+import type { MessageKey } from './i18n/index.ts';
+
+// 画面名は createGuideAction の第 1 引数が正本で、事前合成の画面 ID でもあるため
+// 日本語のまま各画面に置く。読み上げる画面名だけをここで辞書に引き直す(#117)
+const PAGE_NAME_KEYS: Record<string, MessageKey> = {
+  メインメニュー: 'page.mainMenu',
+  ニュース: 'page.news',
+  SNS: 'page.sns',
+  お気に入りと道具: 'page.tools',
+  '設定・ヘルプ': 'page.settings',
+  音声の設定: 'page.audioSettings',
+  読み上げ速度設定: 'page.speechSettings',
+  介助者メニューの確認: 'page.caregiverConfirm',
+  ヘルプ: 'page.help',
+  音声番組メニュー: 'page.audioMenu',
+  '5ちゃんねる板名一覧': 'page.fivechBoards',
+  Podcastエピソード一覧: 'page.podcastEpisodes',
+  Podcast番組一覧: 'page.podcastList',
+  RSSニュースフィード一覧: 'page.rssFeeds',
+  RSSニュース記事一覧: 'page.rssArticles',
+  SNS投稿一覧: 'page.snsPosts',
+  おまかせモード: 'page.autoplay',
+  お気に入り一覧: 'page.favorites',
+  はてなブックマークコメント一覧: 'page.hatenaComments',
+  タイマープリセット一覧: 'page.timerPresets',
+  タイマー一覧: 'page.timers',
+  ラジオ再生画面: 'page.radioPlayer',
+  ラジオ局一覧: 'page.radioStations',
+  前回の続きの一覧: 'page.continueList',
+  青空文庫作品一覧: 'page.novelList',
+  青空文庫本文表示: 'page.novelContent',
+  音声メモ一覧: 'page.voiceMemos',
+}
+
+/** 読み上げる画面名(画面 ID の日本語名を辞書に引き直す。対応が無ければそのまま) */
+export function spokenPageName(pageName: string): string {
+  const key = PAGE_NAME_KEYS[pageName]
+  return key ? t(key) : pageName
+}
 
 /**
  * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める。
@@ -16,11 +56,11 @@ export function wrappedLabel(
 
 /** 読み上げ・aria-label・画面案内で使う名前。spokenLabel がなければ改行は区切りとして読む */
 export function spokenText(action: Pick<GridAction, 'label' | 'spokenLabel'>): string {
-  return action.spokenLabel ?? action.label.replace(/\n/g, '、');
+  return action.spokenLabel ?? action.label.replace(/\n/g, t('guide.spokenJoiner'));
 }
 
 export function buildGridGuide(pageName: string, actions: GridAction[], note?: string): string {
-  const parts: string[] = [`${pageName}です。`];
+  const parts: string[] = [t('guide.page', { page: spokenPageName(pageName) })];
 
   for (let index = 0; index < Math.min(actions.length, 8); index += 1) {
     const action = actions[index];
@@ -34,17 +74,17 @@ export function buildGridGuide(pageName: string, actions: GridAction[], note?: s
       // 画面が付けた静的な役割名(guideLabel)で名指しする: 「コンテンツ」のような
       // 中身の分からない言い方はしない(#130 レビュー SHOULD-2 の (b))。
       // guideLabel が無い中央は、値を含まない言い方に倒す(動的な値が案内に入らないことを優先)
-      parts.push(action.guideLabel ? `5 は ${action.guideLabel}です。` : '5 は状態で変わります。');
+      parts.push(action.guideLabel ? t('guide.centerItem', { label: action.guideLabel }) : t('guide.centerChanges'));
     } else if (action.dynamic) {
       // 状態で変わるラベル(dynamic)も、値そのものは案内に入れない。
       // 静的な役割名(guideLabel)が付いていればそれで名指しし、無ければ位置だけを固定文で伝える
-      parts.push(action.guideLabel ? `${index + 1} は ${action.guideLabel}。` : `${index + 1} は状態で変わります。`);
+      parts.push(action.guideLabel ? t('guide.item', { n: index + 1, label: action.guideLabel }) : t('guide.changes', { n: index + 1 }));
     } else {
-      parts.push(`${index + 1} は ${spokenText(action).trim()}。`);
+      parts.push(t('guide.item', { n: index + 1, label: spokenText(action).trim() }));
     }
   }
 
-  parts.push('右下は画面案内です。');
+  parts.push(t('guide.bottomRight'));
   if (note) parts.push(note);
   return parts.join('');
 }
@@ -94,7 +134,7 @@ export function createGuideAction(
   };
   queueMicrotask(register);
   return {
-    ...wrappedLabel('画面\n案内'),
+    ...wrappedLabel(t('common.guideWrapped')),
     action: () => {
       options?.onInvoke?.();
       register();

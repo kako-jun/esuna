@@ -2,6 +2,7 @@ import { createSignal, onCleanup } from 'solid-js'
 import type { GridAction } from '../components/GridSystem'
 import type { SpeechManager } from './speech'
 import { getSleepTimer, type SleepTimer } from './sleep-timer.ts'
+import { t } from './i18n/index.ts'
 
 /**
  * 8 番「一時停止 / 再開」の共通部品(#104 段階 2a)。
@@ -82,7 +83,7 @@ export function performPauseToggle(
   }
   const extraActive = options.extraActive?.() ?? false
   if (!extraActive && !speech.isSpeaking() && !speech.isPaused()) {
-    speech.speak('止めるものがありません')
+    speech.speak(t('common.nothingToPause'))
     return
   }
   // pauseExtra が失敗を返したら、一時停止の成功として扱わない (成功の案内を出さない。S-6)
@@ -123,7 +124,7 @@ export function createPauseResumeAction(speech: SpeechManager, options: PauseRes
   const toggle = () => performPauseToggle(speech, isPaused(), options)
 
   const action = (): GridAction => ({
-    label: isPaused() ? '再開' : '一時停止',
+    label: isPaused() ? t('common.resume') : t('common.pause'),
     // ラベルは一時停止の状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1)
     dynamic: true,
     action: toggle,

@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 // 無操作で自動的に閉じるまでの時間の管理(介助者メニュー)。DOM に依存しない。
 
 /** 介助者メニュー内の操作が途絶えたときに自動で閉じるまでの時間 */
@@ -73,7 +74,7 @@ export function watchActivity(target: ListenerTarget, onActivity: () => void): (
  */
 export function closeAnnouncement(reason: 'user' | 'idle', pageHidden: boolean): string | null {
   if (pageHidden) return null
-  return reason === 'idle' ? '60秒たったので、設定に戻りました' : '設定に戻りました'
+  return reason === 'idle' ? t('idle.returnedIdle') : t('idle.returned')
 }
 
 /**

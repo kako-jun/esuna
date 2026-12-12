@@ -1,11 +1,10 @@
 import { createSignal } from 'solid-js'
 import { loadSettings, updateSetting } from '../lib/storage'
-import { CITY_ERROR_MESSAGE, CITY_MAX_LENGTH, isValidCity, normalizeCity } from '../lib/weather-city'
+import { cityErrorMessage, CITY_MAX_LENGTH, isValidCity, normalizeCity } from '../lib/weather-city'
+import { t } from '../lib/i18n'
 
 const currentText = (city: string) =>
-  city === ''
-    ? '今は設定していません。設定するまで、天気は読み上げません。'
-    : `今の地域は ${city} です。`
+  city === '' ? t('weatherSection.currentNone') : t('weatherSection.current', { city })
 
 /**
  * 「使用準備」タブの天気の地域。起動時の読み上げに天気を入れるための地域で、既定は未設定。
@@ -24,7 +23,7 @@ export default function WeatherSection() {
     const value = normalizeCity(input())
     if (!isValidCity(value)) {
       setError(true)
-      setStatus(CITY_ERROR_MESSAGE)
+      setStatus(cityErrorMessage())
       // 入力し直せるよう、入力欄へフォーカスを戻す（読み上げ・スイッチ操作のため）
       inputEl?.focus()
       return
@@ -33,17 +32,15 @@ export default function WeatherSection() {
     setCity(value)
     setInput(value)
     setError(false)
-    setStatus(`保存しました。${currentText(value)}`)
+    setStatus(t('weatherSection.saved', { current: currentText(value) }))
   }
 
   return (
     <form class="caregiver-item weather-section" onSubmit={save}>
-      <h2>天気の地域</h2>
-      <p>
-        アプリを開いたときに、この地域の天気を読み上げます。地域を設定するまでは、天気は読み上げません。
-      </p>
+      <h2>{t('weatherSection.heading')}</h2>
+      <p>{t('weatherSection.intro')}</p>
       <label class="weather-label" for="weather-city">
-        地域（例: Tokyo,JP）
+        {t('weatherSection.label')}
       </label>
       <input
         id="weather-city"
@@ -59,9 +56,9 @@ export default function WeatherSection() {
         aria-describedby="weather-status"
         onInput={(e) => setInput(e.currentTarget.value)}
       />
-      <p class="app-desc">空欄で保存すると、設定していない状態に戻ります。</p>
+      <p class="app-desc">{t('weatherSection.clearNote')}</p>
       <button type="submit" class="caregiver-button weather-save">
-        保存
+        {t('weatherSection.save')}
       </button>
       <p
         id="weather-status"

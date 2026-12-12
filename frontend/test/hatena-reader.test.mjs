@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import fs from 'node:fs';
 
 const {
-  HATENA_COMMENTS_LOADING_NOTICE,
+  hatenaCommentsLoadingNotice,
   hatenaCommentInfo,
   hatenaCommentInfoSpeech,
   hatenaCommentInitQueue,
@@ -14,9 +14,25 @@ const {
   hatenaEntryStartQueue,
   hatenaEntryTexts,
 } = await import('../src/lib/hatena-reader.ts');
+const { ja } = await import('../src/lib/i18n/ja.ts')
+const i18n = await import('../src/lib/i18n/index.ts')
 
-const entrySource = fs.readFileSync(new URL('../src/components/HatenaEntryReader.tsx', import.meta.url), 'utf8');
-const commentSource = fs.readFileSync(new URL('../src/components/HatenaCommentReader.tsx', import.meta.url), 'utf8');
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key]
+    if (typeof v !== 'string') return m
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`
+  })
+
+
+const entrySource = resolveT(fs.readFileSync(new URL('../src/components/HatenaEntryReader.tsx', import.meta.url), 'utf8'));
+const commentSource = resolveT(fs.readFileSync(new URL('../src/components/HatenaCommentReader.tsx', import.meta.url), 'utf8'));
 
 const entry = { title: '記事の題名', description: '概要の文章。'.repeat(60), bookmark_count: 42 };
 const comment = { user_name: 'user1', text: 'これはコメントの本文です。もっと長く続きます。' };
@@ -45,6 +61,14 @@ describe('はてな記事 (#131)', () => {
 });
 
 describe('はてなコメント (#131)', () => {
+  test('取得中の案内の文面は i18n 前と変わっていない (#117 リテラル固定)', () => {
+    // 期待値は i18n 前の旧ソースから写したリテラル:
+    // d1cbe19 frontend/src/lib/hatena-reader.ts: HATENA_COMMENTS_LOADING_NOTICE
+    i18n.setLanguage('ja');
+    assert.equal(ja['hatena.commentsLoading'], 'コメントを取得中です');
+    assert.equal(hatenaCommentsLoadingNotice(), 'コメントを取得中です');
+  });
+
   test('読む (4 番) は名前と本文を 1 本の鎖にする列', () => {
     assert.deepEqual(hatenaCommentTexts(comment), ['user1さん', comment.text]);
   });
@@ -105,10 +129,10 @@ describe('はてなコメント (#131)', () => {
       ['user1さん', comment.text],
     );
     const stale = hatenaCommentReadQueue(comment, 'https://example.com/a/comments', 'https://example.com/b/comments');
-    assert.deepEqual(stale, [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(stale, [hatenaCommentsLoadingNotice()]);
     assert.ok(!stale.join('').includes(comment.text), '前のエントリーのコメント本文が混入している');
     assert.ok(!stale.join('').includes(comment.user_name), '前のエントリーの名前が混入している');
-    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [HATENA_COMMENTS_LOADING_NOTICE]);
+    assert.deepEqual(hatenaCommentReadQueue(comment, null, undefined), [hatenaCommentsLoadingNotice()]);
     assert.deepEqual(hatenaCommentReadQueue(null, 'https://example.com/a/comments', 'https://example.com/a/comments'), []);
   });
 
@@ -118,7 +142,7 @@ describe('はてなコメント (#131)', () => {
       hatenaCommentInfo(comment, 2, 7),
     );
     const stale = hatenaCommentInfoSpeech(comment, 2, 7, 'https://example.com/a/comments', 'https://example.com/b/comments');
-    assert.equal(stale, HATENA_COMMENTS_LOADING_NOTICE);
+    assert.equal(stale, hatenaCommentsLoadingNotice());
     assert.ok(!stale.includes(comment.user_name), '前のエントリーの名前が混入している');
     assert.ok(!stale.includes('これはコメントの本文です'), '前のエントリーの書き出しが混入している');
     assert.equal(hatenaCommentInfoSpeech(null, 0, 0, 'https://example.com/a/comments', 'https://example.com/a/comments'), null);

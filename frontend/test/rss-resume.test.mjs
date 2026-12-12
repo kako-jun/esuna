@@ -17,9 +17,25 @@ const map = installStorage()
 const prog = await import('../src/lib/progress.ts')
 const backup = await import('../src/lib/data-backup.ts')
 
-const readerSource = fs.readFileSync(new URL('../src/components/RSSArticleReader.tsx', import.meta.url), 'utf8')
-const appSource = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-const feedListSource = fs.readFileSync(new URL('../src/components/RSSFeedList.tsx', import.meta.url), 'utf8')
+const { ja } = await import('../src/lib/i18n/ja.ts')
+
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key]
+    if (typeof v !== 'string') return m
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`
+  })
+
+const readerRaw = fs.readFileSync(new URL('../src/components/RSSArticleReader.tsx', import.meta.url), 'utf8')
+const readerSource = resolveT(readerRaw)
+const appSource = resolveT(fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8'))
+const feedListSource = resolveT(fs.readFileSync(new URL('../src/components/RSSFeedList.tsx', import.meta.url), 'utf8'))
 
 const items = [
   { link: 'https://example.com/a1' },
@@ -130,7 +146,7 @@ describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
     assert.ok(readerSource.includes('computeRSSStartIndex('), '開始位置の解決が配線されていない')
     assert.ok(readerSource.includes('store.setResumeArticleLocator(null)'), '再開指定を消していない')
     assert.ok(readerSource.includes('番目の記事です'), '再開の案内が無い')
-    assert.ok(readerSource.includes('progressNotice(lastSaved)'), '記録の案内が無い')
+    assert.ok(readerRaw.includes('progressNotice(lastSaved)'), '記録の案内が無い')
     // 開いただけでは上書きしない: 再開位置が baseline になる
     assert.ok(readerSource.includes('baseline = startIndex'), 'baseline が再開位置になっていない')
   })
@@ -142,8 +158,9 @@ describe('RSS 記事画面の進捗保存の配線 (#142)', () => {
     )
   })
   test('通常の開き方でも記録の案内を読む (#142 レビュー S-3)', () => {
+    assert.ok(readerSource.includes('最新の記事です'), '通常時の案内が無い')
     assert.ok(
-      readerSource.includes('最新の記事です。${progressNotice(lastSaved)}'),
+      readerRaw.includes('notice: progressNotice(lastSaved)'),
       '通常時の案内に記録の案内が無い',
     )
   })

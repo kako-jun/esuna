@@ -1,4 +1,8 @@
 // ダウンロードした声の状態と、読み上げの経路の判定・短い文言。DOM に依存しない。
+// 文言は辞書(#117)から引く。言語で変わるので、定数でなく呼ぶたびに引く関数にする。
+// 定数(FALLBACK_NOTICE など)は互換のために残すが、値は読み込み時点の言語で固定される。
+
+import { t } from '../i18n/index.ts'
 
 export type VoiceState =
   | { kind: 'off' }
@@ -24,26 +28,33 @@ export function chooseBackend(state: VoiceState, fallbackNoticed: boolean): Back
 
 // 利用者にとっての「いつもの声」はダウンロードした声なので、ブラウザ内蔵の声は「標準」とは呼ばず、
 // 出どころが分かるよう「ブラウザの声」と言う(#160)
-export const FALLBACK_NOTICE = 'ブラウザの声で読んでいます'
-export const SLOW_NOTICE = '音声を作っています'
-export const UPDATE_NOTICE = 'ダウンロードした声の更新があります。介助者メニューの音声から、ダウンロードし直せます'
-export const BUSY_NOTICE = '別の画面で声をダウンロード中です。終わってから、もう一度押してください'
-export const UPDATE_FAILED_NOTICE = '声の更新をダウンロードできませんでした。いまの声を使い続けます'
+// 以下の定数は互換用に残す固定値。言語切替に追従しないので本番コードでは使わず、関数形を使うこと
+export const FALLBACK_NOTICE = t('voice.fallbackNotice')
+export const SLOW_NOTICE = t('voice.slowNotice')
+export const UPDATE_NOTICE = t('voice.updateNotice')
+export const BUSY_NOTICE = t('voice.busyNotice')
+export const UPDATE_FAILED_NOTICE = t('voice.updateFailedNotice')
+
+/** 経路の案内文(言語追従版。読み上げ経路の判定に使う) */
+export const fallbackNotice = (): string => t('voice.fallbackNotice')
+export const slowNotice = (): string => t('voice.slowNotice')
+export const busyNotice = (): string => t('voice.busyNotice')
+export const updateFailedNotice = (): string => t('voice.updateFailedNotice')
 
 /** 状態が変わったときに声で伝える短い文(伝えない遷移は null)。準備完了は、有効にした直後だけ伝える(呼び出し側が silent で抑える) */
 export function announcementFor(prev: VoiceState, next: VoiceState): string | null {
-  if (next.kind === 'ready' && next.outdated && !(prev.kind === 'ready' && prev.outdated)) return UPDATE_NOTICE
+  if (next.kind === 'ready' && next.outdated && !(prev.kind === 'ready' && prev.outdated)) return t('voice.updateNotice')
   if (prev.kind === next.kind) return null
   switch (next.kind) {
     case 'fetching':
-      return '声をダウンロードしています'
+      return t('voice.announceFetching')
     case 'ready':
-      return next.outdated ? null : 'ダウンロードした声の準備ができました'
+      return next.outdated ? null : t('voice.announceReady')
     case 'failed':
-      if (next.reason === 'busy') return BUSY_NOTICE
+      if (next.reason === 'busy') return t('voice.busyNotice')
       return next.reason === 'missing'
-        ? 'ダウンロードした声のデータが見つかりません。ブラウザの声で読みます'
-        : 'ダウンロードした声を使えませんでした。ブラウザの声で読みます'
+        ? t('voice.announceMissing')
+        : t('voice.announceUnavailable')
     default:
       return null
   }
@@ -52,39 +63,41 @@ export function announcementFor(prev: VoiceState, next: VoiceState): string | nu
 const mb = (bytes: number): string => `${Math.round(bytes / 1_000_000)}`
 
 /** 進み具合「55 / 111 MB」。狭い幅でも途中で割れないよう、間は割れない空白(U+00A0) */
-const progress = (done: number, total: number): string =>
-  `（${mb(done)}\u00A0/\u00A0${mb(total)}\u00A0MB）`
+const progressVars = (done: number, total: number) => ({
+  done: mb(done),
+  total: mb(total),
+})
 
 /** 画面に出す最小の状態表示 */
 export function statusText(state: VoiceState): string {
   switch (state.kind) {
     case 'off':
-      return '使っていません'
+      return t('voice.statusOff')
     case 'fetching': {
       const percent = state.totalBytes > 0 ? Math.floor((state.doneBytes / state.totalBytes) * 100) : 0
-      return `ダウンロード中 ${percent}%${progress(state.doneBytes, state.totalBytes)}`
+      return t('voice.statusFetching', { percent, ...progressVars(state.doneBytes, state.totalBytes) })
     }
     case 'loading':
-      return '準備中'
+      return t('voice.statusLoading')
     case 'ready':
       if (state.updating) {
         const percent = state.updating.totalBytes > 0 ? Math.floor((state.updating.doneBytes / state.updating.totalBytes) * 100) : 0
-        return `更新をダウンロード中 ${percent}%${progress(state.updating.doneBytes, state.updating.totalBytes)}`
+        return t('voice.statusUpdating', { percent, ...progressVars(state.updating.doneBytes, state.updating.totalBytes) })
       }
-      return state.outdated ? '使えます（更新があります）' : '使えます'
+      return state.outdated ? t('voice.statusReadyOutdated') : t('voice.statusReady')
     case 'failed':
       return state.reason === 'missing'
-        ? '端末内のデータが見つかりません'
+        ? t('voice.statusMissing')
         : state.reason === 'unsupported'
-          ? 'この端末では使えません'
+          ? t('voice.statusUnsupported')
           : state.reason === 'busy'
-            ? '別の画面でダウンロード中です'
-            : 'ダウンロードまたは準備に失敗しました'
+            ? t('voice.statusBusy')
+            : t('voice.statusFailed')
   }
 }
 
 /** 容量の表示(MB 単位。1MB 未満は KB) */
 export function formatBytes(bytes: number): string {
-  if (bytes >= 1_000_000) return `約 ${(bytes / 1_000_000).toFixed(1)} MB`
-  return `約 ${Math.max(0, Math.round(bytes / 1000))} KB`
+  if (bytes >= 1_000_000) return t('voice.bytesMb', { value: (bytes / 1_000_000).toFixed(1) })
+  return t('voice.bytesKb', { value: Math.max(0, Math.round(bytes / 1000)) })
 }
