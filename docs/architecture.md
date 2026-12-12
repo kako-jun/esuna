@@ -103,11 +103,13 @@ frontend/src/
 │   ├── AutoplaySection.tsx      # 介助者メニューの「おまかせ」タブ（おまかせ設定。#111 で本人の画面から移動）
 │   ├── CaregiverMenu.tsx        # 介助者メニュー（9マスではない画面）
 │   ├── InstallSection.tsx       # 介助者メニューのインストール欄
+│   ├── LanguageSection.tsx      # 介助者メニューの言語切り替え（#117）
 │   ├── IdleRing.tsx             # 自動で閉じるまでの円
 │   └── StatusMessage.tsx        # ステータス表示
 └── lib/
     ├── api-client.ts            # バックエンドAPIクライアント
     ├── speech.ts                # 音声合成管理（読み上げ層。ブラウザの声とダウンロードした声を切り替える）
+    ├── i18n/                    # 多言語辞書と t()（#117。ja.ts がキーの正本、en.ts は同じキー集合）
     ├── voice/                   # ダウンロードした声（#82）: manifest・voice-store・player・builtin-voice・engine-client／engine-worker／engine（合成は専用 Worker、遅延 import）・credits
     ├── storage-root.ts          # LocalStorageルート管理
     ├── data-backup.ts           # データの書き出し・取り込み（検証・適用。「データ」タブ）
