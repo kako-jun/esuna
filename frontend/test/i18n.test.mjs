@@ -327,7 +327,7 @@ describe('声の呼び名ルール(追加観点)', () => {
     for (const [key, value] of Object.entries(en)) {
       if (key.startsWith('voice.')) assert.ok(!/standard/i.test(value), `${key}: ${value}`)
     }
-    for (const key of ['voice.fallbackNotice', 'voice.announceMissing', 'voice.announceUnavailable', 'voice.downloadedJapaneseOnly']) {
+    for (const key of ['voice.fallbackNotice', 'voice.announceMissing', 'voice.announceUnavailable']) {
       assert.ok(en[key].includes('browser voice'), `en ${key}`)
       assert.ok(ja[key].includes('ブラウザの声'), `ja ${key}`)
     }
@@ -336,7 +336,7 @@ describe('声の呼び名ルール(追加観点)', () => {
 
 describe('日本語文面の同一性スポットチェック', () => {
   // 期待値は origin/main の旧ソースから写したリテラル(出典を各行に記す)。
-  // #117 で新規追加したキー(caregiver.language* / voice.downloadedJapaneseOnly /
+  // #117 で新規追加したキー(caregiver.language* /
   // caregiver.languageChanged)は対象外。
   test('主要な文面が i18n 前と変わっていない', () => {
     const cases = [

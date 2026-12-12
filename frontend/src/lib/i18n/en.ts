@@ -16,7 +16,6 @@ export const en: Record<MessageKey, string> = {
   'common.paused': 'Paused',
   'common.resumed': 'Resumed',
   'common.nothingToPause': 'There is nothing to pause',
-  'common.guideHint': 'Number 8 changes depending on the state.',
 
   'voice.fallbackNotice': 'Reading with the browser voice',
   'voice.slowNotice': 'Preparing the voice',
@@ -39,7 +38,6 @@ export const en: Record<MessageKey, string> = {
   'voice.statusFailed': 'Download or preparation failed',
   'voice.bytesMb': 'About {value} MB',
   'voice.bytesKb': 'About {value} KB',
-  'voice.downloadedJapaneseOnly': 'The downloaded voice is Japanese only. Reading with the browser voice',
 
   'weather.currentTime': 'Today is {dayOfWeek}, {month}/{date}/{year}, {hours}:{minutes} {period}',
   'weather.weekday0': 'Sunday',

@@ -17,7 +17,6 @@ export const ja = {
   'common.paused': '一時停止しました',
   'common.resumed': '再開しました',
   'common.nothingToPause': '止めるものがありません',
-  'common.guideHint': '8 は状態で変わります。',
 
   // 読み上げの声の経路・状態(lib/voice/voice-state.ts)
   'voice.fallbackNotice': 'ブラウザの声で読んでいます',
@@ -41,10 +40,6 @@ export const ja = {
   'voice.statusFailed': 'ダウンロードまたは準備に失敗しました',
   'voice.bytesMb': '約 {value} MB',
   'voice.bytesKb': '約 {value} KB',
-  // ダウンロードした声(piper-plus / つくよみちゃん)は日本語専用。他言語では
-  // ブラウザの声に落とす(#117)。他言語用のダウンロード声は追加しない
-  'voice.downloadedJapaneseOnly': 'ダウンロードした声は日本語専用です。ブラウザの声で読みます',
-
   // 天気・時刻・挨拶(lib/weather.ts)
   'weather.currentTime': '今日は{year}年{month}月{date}日、{dayOfWeek}、{period}{hours}時{minutes}分です',
   'weather.weekday0': '日曜日',

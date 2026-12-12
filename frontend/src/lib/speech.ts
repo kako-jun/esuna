@@ -110,7 +110,7 @@ export class SpeechManager {
     // ダウンロードした声(piper-plus / つくよみちゃん)は日本語専用なので、日本語以外の
     // 言語では使わない(#117)。ブラウザの声に落とし、ダウンロードした声を使う設定の
     // ときは既存の経路案内(ブラウザの声で読んでいます)を 1 回伝える。他言語用の
-    // ダウンロード声は追加しない(辞書の voice.downloadedJapaneseOnly も参照)
+    // ダウンロード声は追加しない
     if (language() !== 'ja') {
       const announce = this.builtin.getState().kind !== 'off' && !this.fallbackNoticed
       if (announce) this.fallbackNoticed = true
