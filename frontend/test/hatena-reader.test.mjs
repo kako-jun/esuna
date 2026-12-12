@@ -15,6 +15,7 @@ const {
   hatenaEntryTexts,
 } = await import('../src/lib/hatena-reader.ts');
 const { ja } = await import('../src/lib/i18n/ja.ts')
+const i18n = await import('../src/lib/i18n/index.ts')
 
 // #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
 // (grid-wiring.test.mjs と同じ前処理)
@@ -60,6 +61,14 @@ describe('はてな記事 (#131)', () => {
 });
 
 describe('はてなコメント (#131)', () => {
+  test('取得中の案内の文面は i18n 前と変わっていない (#117 リテラル固定)', () => {
+    // 期待値は i18n 前の旧ソースから写したリテラル:
+    // d1cbe19 frontend/src/lib/hatena-reader.ts: HATENA_COMMENTS_LOADING_NOTICE
+    i18n.setLanguage('ja');
+    assert.equal(ja['hatena.commentsLoading'], 'コメントを取得中です');
+    assert.equal(hatenaCommentsLoadingNotice(), 'コメントを取得中です');
+  });
+
   test('読む (4 番) は名前と本文を 1 本の鎖にする列', () => {
     assert.deepEqual(hatenaCommentTexts(comment), ['user1さん', comment.text]);
   });
