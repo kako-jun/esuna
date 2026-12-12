@@ -52,7 +52,8 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
       if (comments.length === 0) {
         props.speech.speak(t('hatenaComment.none'))
       } else {
-        // 開いたら、読み込みの案内に続けて最初のコメントを 1 本の鎖で読み始める (#131)
+        // 開いたら、読み込みの案内に続けて最初のコメントの案内だけを 1 本の鎖で読む。
+        // コメント本文は 4 番を押したときだけ始める (#137)
         props.speech.speakQueue(hatenaCommentStartQueue(comments))
       }
     } catch (err) {
@@ -142,7 +143,9 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         action: () => {
           if (store.state.currentCommentIndex > 0) {
             store.prevComment()
-            setTimeout(speakComment, 100)
+            // 前/次への移動は選択であって本文を読む操作ではないので、案内だけを読む (#137)。
+            // 本文は 4 番を押したときだけ始める
+            setTimeout(speakCommentInfo, 100)
           } else {
             props.speech.speak(t('hatenaComment.first'))
           }
@@ -153,7 +156,8 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         action: () => {
           if (store.state.currentCommentIndex < store.state.hatenaComments.length - 1) {
             store.nextComment()
-            setTimeout(speakComment, 100)
+            // 前/次への移動では案内だけを読む (#137。前のコメントと同じ)
+            setTimeout(speakCommentInfo, 100)
           } else {
             props.speech.speak(t('hatenaComment.last'))
           }
@@ -187,7 +191,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         speech={props.speech}
         onBack={() => { props.speech.stop(); props.onBack(); }}
         onInit={() => {
-          // 読み込み済みのまま入り直したときも、案内に続けて今のコメントを読み始める (#131)。
+          // 読み込み済みのまま入り直したときも、案内に続けて今のコメントの案内だけを読む (#137)。
           // ただしキャッシュが別エントリーのものなら、そのコメントは読まず画面名だけを伝える
           const entry = store.getCurrentEntry()
           props.speech.speakQueue(

@@ -597,6 +597,8 @@ describe('位置の統一 (静的検査・#104 段階 3)', () => {
     const texts = actionsTexts('components/SNSPostReader.tsx');
     assert.ok(texts[3].includes('投稿を') && texts[3].includes('action: speakPost'), `4 番が投稿を読むでない: ${texts[3]}`);
     assert.ok(texts[4].includes("spokenLabel: '投稿の案内'") && texts[4].includes('action: speakPostInfo'), `5 番が投稿の案内でない: ${texts[4]}`);
+    // 前/次への移動は選択なので、本文でなく案内だけを読む (#137)
+    assert.ok(texts[1].includes('speakPostInfo()') && texts[2].includes('speakPostInfo()'), '前/次の移動後が投稿の案内でない');
     assert.ok(texts[5].includes('再取得') && texts[5].includes('loadPosts()'), `6 番が投稿を再取得でない: ${texts[5]}`);
     const src = byName('components/SNSPostReader.tsx').source;
     assert.ok(!src.includes('に切り替えました') && !src.includes('setPlatform'), 'SNS 切替の特例が残っている');

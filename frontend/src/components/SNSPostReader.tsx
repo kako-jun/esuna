@@ -118,7 +118,9 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         action: () => {
           if (store.state.currentSNSPostIndex > 0) {
             store.prevSNSPost()
-            speakPost()
+            // 前/次への移動は選択であって投稿を読む操作ではないので、案内だけを読む (#137)。
+            // 投稿本文は 4 番を押したときだけ始める
+            speakPostInfo()
           } else {
             props.speech.speak(t('sns.first'))
           }
@@ -129,7 +131,8 @@ export default function SNSPostReader(props: SNSPostReaderProps) {
         action: () => {
           if (store.state.currentSNSPostIndex < store.state.snsPosts.length - 1) {
             store.nextSNSPost()
-            speakPost()
+            // 前/次への移動では案内だけを読む (#137。前の投稿と同じ)
+            speakPostInfo()
           } else {
             props.speech.speak(t('sns.last'))
           }

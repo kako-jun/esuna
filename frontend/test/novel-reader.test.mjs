@@ -84,10 +84,10 @@ describe('4 番「本文を読む」と 5 番「区切りの案内」の分離 (
   });
 });
 
-describe('開いた直後の自動開始 (#131)', () => {
+describe('開いたときはタイトルだけを読む (#137)', () => {
   const sections = [titled, untitled, { title: '二', content: '二の本文。' }];
 
-  test('開始案内と本文が 1 本のキューの 2 テキストになる', () => {
+  test('開始案内と区切りの案内が 1 本のキューの 2 テキストになり、本文は入らない', () => {
     const texts = novelStartQueueTexts({
       workTitle: 'こころ',
       sections,
@@ -97,11 +97,13 @@ describe('開いた直後の自動開始 (#131)', () => {
       alreadyLoaded: false,
     });
     assert.equal(texts.length, 2);
-    assert.ok(texts[0].includes('青空文庫 の「こころ」を開きました。全3個の区切りがあります。最初から読み上げます'));
-    assert.equal(texts[1], novelSectionSpeechText(sections[0], 0, 'こころ'));
+    assert.ok(texts[0].includes('青空文庫 の「こころ」を開きました。全3個の区切りがあります。最初の区切りです'));
+    assert.equal(texts[1], novelSectionInfo(sections[0], 0, sections.length, 'こころ'));
+    assert.ok(!texts.join('').includes('本名は打ち明けない'), '開いたときの読み上げに本文が混入している');
+    assert.notEqual(texts[1], novelSectionSpeechText(sections[0], 0, 'こころ'));
   });
 
-  test('続きから開いたときは案内がその旨になり、本文はその区切りから始まる', () => {
+  test('続きから開いたときは案内がその旨になり、読むのはその区切りの案内まで', () => {
     const texts = novelStartQueueTexts({
       workTitle: 'こころ',
       sections,
@@ -110,11 +112,12 @@ describe('開いた直後の自動開始 (#131)', () => {
       progressNote: '記録の案内',
       alreadyLoaded: false,
     });
-    assert.ok(texts[0].includes('3番目の区切りから読み上げます'));
-    assert.equal(texts[1], '二。二の本文。');
+    assert.ok(texts[0].includes('3番目の区切りです'));
+    assert.equal(texts[1], novelSectionInfo(sections[2], 2, sections.length, 'こころ'));
+    assert.ok(!texts.join('').includes('二の本文'), '開いたときの読み上げに本文が混入している');
   });
 
-  test('読み込み済みで入り直したときも、短い案内と本文のキューになる', () => {
+  test('読み込み済みで入り直したときも、短い案内と区切りの案内だけのキューになる', () => {
     const texts = novelStartQueueTexts({
       workTitle: 'こころ',
       sections,
@@ -124,8 +127,9 @@ describe('開いた直後の自動開始 (#131)', () => {
       alreadyLoaded: true,
     });
     assert.equal(texts.length, 2);
-    assert.ok(texts[0].includes('2番目の区切りから読み上げます'));
-    assert.equal(texts[1], novelSectionSpeechText(sections[1], 1, 'こころ'));
+    assert.ok(texts[0].includes('「こころ」を開きました'));
+    assert.equal(texts[1], novelSectionInfo(sections[1], 1, sections.length, 'こころ'));
+    assert.ok(!texts.join('').includes('本名は打ち明けない'), '入り直しの読み上げに本文が混入している');
   });
 
   test('区切りが無ければ案内だけ、入り直しでは何も読まない', () => {
@@ -141,8 +145,12 @@ describe('開いた直後の自動開始 (#131)', () => {
 
   test('コンポーネントに固定 2 秒タイマーで本文を割り込ませる配線が残っていない', () => {
     assert.ok(!novelSource.includes('later(() => speakSection(), 2000)'), '2 秒タイマーが残っている');
-    assert.ok(novelSource.includes('props.speech.speakQueue(texts)'), '案内と本文の 1 本キューになっていない');
-    // 入り直しの自動開始が配線されている
-    assert.ok(novelSource.includes('startLoadedNovel()'), '入り直しの自動開始が無い');
+    assert.ok(novelSource.includes('props.speech.speakQueue(texts)'), '案内の 1 本キューになっていない');
+    // 入り直しでもタイトル級の案内を読む配線がされている
+    assert.ok(novelSource.includes('startLoadedNovel()'), '入り直しの案内が無い');
+  });
+
+  test('前/次への移動では本文でなく区切りの案内を読む (#137)', () => {
+    assert.ok(novelSource.includes('later(speakSectionInfo, 100)'), '前/次の移動後が区切りの案内でない');
   });
 });

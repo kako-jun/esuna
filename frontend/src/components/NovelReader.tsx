@@ -128,12 +128,12 @@ export default function NovelReader(props: NovelReaderProps) {
         baseline = 0
         moved = false
       }
-      // 本文が読み込み済みのまま入り直したときも、開いたら読み始める (#131)
+      // 本文が読み込み済みのまま入り直したときも、開いたら題名と区切りの案内だけを読む (#137)
       startLoadedNovel()
     }
   })
 
-  // 読み込み済みの本文で入り直したときの自動開始。案内と本文を 1 本の鎖にする
+  // 読み込み済みの本文で入り直したときに読む案内。題名と区切りの案内だけを 1 本の鎖にし、本文は読まない (#137)
   const startLoadedNovel = () => {
     const content = store.state.novelContent
     if (!content) return
@@ -166,8 +166,8 @@ export default function NovelReader(props: NovelReaderProps) {
       if (!stillSelected(selectedNovel.id)) return
       const resumed = applyContent(content)
       later(() => {
-        // 開始案内と本文を 1 本の speakQueue にする。案内を speak してから
-        // 固定時間後に本文を割り込ませると、案内の末尾が切れるため (#131)
+        // 開始案内と区切りの案内を 1 本の speakQueue にする。本文は続けず、
+        // 4 番「本文を読む」を押したときだけ始める (#137)
         const texts = novelStartQueueTexts({
           workTitle: content.title,
           sections: content.sections,
@@ -337,7 +337,9 @@ export default function NovelReader(props: NovelReaderProps) {
         action: () => {
           if (store.state.currentSectionIndex > 0) {
             store.prevSection()
-            later(speakSection, 100)
+            // 前/次への移動は選択であって本文を読む操作ではないので、案内だけを読む (#137)。
+            // 本文は 4 番を押したときだけ始める
+            later(speakSectionInfo, 100)
           } else {
             props.speech.speak(t('novelReader.firstSection'))
           }
@@ -351,7 +353,8 @@ export default function NovelReader(props: NovelReaderProps) {
             store.state.currentSectionIndex < store.state.novelContent.sections.length - 1
           ) {
             store.nextSection()
-            later(speakSection, 100)
+            // 前/次への移動では案内だけを読む (#137。前の区切りと同じ)
+            later(speakSectionInfo, 100)
           } else {
             props.speech.speak(t('novelReader.lastSection'))
           }
