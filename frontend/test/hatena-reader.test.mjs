@@ -14,9 +14,24 @@ const {
   hatenaEntryStartQueue,
   hatenaEntryTexts,
 } = await import('../src/lib/hatena-reader.ts');
+const { ja } = await import('../src/lib/i18n/ja.ts')
 
-const entrySource = fs.readFileSync(new URL('../src/components/HatenaEntryReader.tsx', import.meta.url), 'utf8');
-const commentSource = fs.readFileSync(new URL('../src/components/HatenaCommentReader.tsx', import.meta.url), 'utf8');
+// #117 で文言が辞書化されたため、静的検査の前に t('キー') を日本語の値へ戻す
+// (grid-wiring.test.mjs と同じ前処理)
+const resolveT = (source) =>
+  source.replace(/(?<![\w.])t\('([a-zA-Z0-9_.]+)'(?:\s*,\s*\{[^{}]*\})?\)/g, (m, key) => {
+    const v = ja[key]
+    if (typeof v !== 'string') return m
+    return `'${v
+      .replace(/\\/g, '\\\\')
+      .replace(/'/g, "\\'")
+      .replace(/\n/g, '\\n')
+      .replace(/\r/g, '\\r')}'`
+  })
+
+
+const entrySource = resolveT(fs.readFileSync(new URL('../src/components/HatenaEntryReader.tsx', import.meta.url), 'utf8'));
+const commentSource = resolveT(fs.readFileSync(new URL('../src/components/HatenaCommentReader.tsx', import.meta.url), 'utf8'));
 
 const entry = { title: '記事の題名', description: '概要の文章。'.repeat(60), bookmark_count: 42 };
 const comment = { user_name: 'user1', text: 'これはコメントの本文です。もっと長く続きます。' };

@@ -78,7 +78,7 @@ describe('GridSystem の配線 (静的検査)', () => {
     const rss = files.find((f) => f.name === 'components/RSSArticleReader.tsx');
     assert.ok(rss, 'RSSArticleReader.tsx が無い');
     assert.ok(
-      rss.source.includes('props.speech.speakQueue([`本文。${a.content}`])'),
+      rss.source.includes("props.speech.speakQueue(['本文。{content}'])"),
       'RSSArticleReader: speakBody の本文は speakQueue で読む',
     );
   });
