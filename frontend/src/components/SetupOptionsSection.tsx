@@ -1,6 +1,7 @@
 import { createSignal, onCleanup, onMount } from 'solid-js'
 import { loadSettings, updateSetting } from '../lib/storage'
 import { useAppStore } from '../lib/store'
+import { t } from '../lib/i18n'
 
 type ThemeChoice = 'light' | 'dark'
 
@@ -51,7 +52,7 @@ export default function SetupOptionsSection() {
     updateSetting('ui', { vibration: next })
     store.setVibration(next)
     setVibration(next)
-    setStatus(`振動を${next ? 'ON' : 'OFF'}にしました。`)
+    setStatus(t('setupOptions.vibrationSet', { state: next ? 'ON' : 'OFF' }))
   }
 
   const toggleTheme = () => {
@@ -59,7 +60,7 @@ export default function SetupOptionsSection() {
     updateSetting('ui', { theme: next })
     applyTheme(next)
     setTheme(next)
-    setStatus(`表示を${next === 'light' ? '明るく' : '暗く'}しました。`)
+    setStatus(next === 'light' ? t('setupOptions.themeSetLight') : t('setupOptions.themeSetDark'))
   }
 
   const toggleAutoNavigation = () => {
@@ -67,15 +68,13 @@ export default function SetupOptionsSection() {
     updateSetting('ui', { autoNavigation: next })
     store.setAutoNavigation(next)
     setAutoNavigation(next)
-    setStatus(`自動で次へを${next ? 'ON' : 'OFF'}にしました。`)
+    setStatus(t('setupOptions.autoNavigationSet', { state: next ? 'ON' : 'OFF' }))
   }
 
   return (
     <div class="caregiver-item setup-options-section">
-      <h2>振動・表示・自動で次へ</h2>
-      <p>
-        本人の画面から移した設定です。ボタンを押すと切り替わり、その場で保存されます。
-      </p>
+      <h2>{t('setupOptions.heading')}</h2>
+      <p>{t('setupOptions.intro')}</p>
       <div class="voice-actions">
         <button
           type="button"
@@ -83,7 +82,7 @@ export default function SetupOptionsSection() {
           aria-pressed={vibration()}
           onClick={toggleVibration}
         >
-          振動：{vibration() ? 'ON' : 'OFF'}
+          {t('setupOptions.vibration', { state: vibration() ? 'ON' : 'OFF' })}
         </button>
         <button
           type="button"
@@ -91,7 +90,7 @@ export default function SetupOptionsSection() {
           aria-pressed={theme() === 'light'}
           onClick={toggleTheme}
         >
-          表示：{theme() === 'light' ? '明るい' : '暗い'}
+          {t('setupOptions.theme', { state: theme() === 'light' ? t('setupOptions.themeLight') : t('setupOptions.themeDark') })}
         </button>
         <button
           type="button"
@@ -99,7 +98,7 @@ export default function SetupOptionsSection() {
           aria-pressed={autoNavigation()}
           onClick={toggleAutoNavigation}
         >
-          自動で次へ：{autoNavigation() ? 'ON' : 'OFF'}
+          {t('setupOptions.autoNavigation', { state: autoNavigation() ? 'ON' : 'OFF' })}
         </button>
       </div>
       <p class="setup-options-status" role="status" aria-live="polite">

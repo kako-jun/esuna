@@ -6,6 +6,7 @@ import type { Progress, ProgressType } from '../lib/progress'
 import { formatTime, getAllTimers, deleteTimer } from '../lib/timer'
 import type { Timer } from '../lib/timer'
 import { removeFromTimerGroup } from '../lib/timer-group'
+import { t } from '../lib/i18n'
 
 type Deletable =
   | { kind: 'favorite'; id: string; label: string }
@@ -40,7 +41,7 @@ export default function DataDeletionSection() {
 
   const askDelete = (item: Deletable) => {
     setPending(item)
-    setStatus(`「${item.label}」を削除します。よろしいですか。`)
+    setStatus(t('deletion.ask', { label: item.label }))
   }
 
   const confirmDelete = () => {
@@ -66,16 +67,12 @@ export default function DataDeletionSection() {
     }
     setPending(null)
     refresh()
-    setStatus(
-      deleted
-        ? `「${item.label}」を削除しました。`
-        : `「${item.label}」を削除できませんでした。`,
-    )
+    setStatus(deleted ? t('deletion.deleted', { label: item.label }) : t('deletion.deleteFailed', { label: item.label }))
   }
 
   const cancelDelete = () => {
     setPending(null)
-    setStatus('削除をやめました。')
+    setStatus(t('deletion.cancelled'))
   }
 
   const deleteButton = (item: Deletable) => (
@@ -84,20 +81,17 @@ export default function DataDeletionSection() {
       class="caregiver-button data-delete"
       onClick={() => askDelete(item)}
     >
-      削除
+      {t('deletion.delete')}
     </button>
   )
 
   return (
     <div class="caregiver-item data-deletion-section">
-      <h2>データの削除</h2>
-      <p>
-        お気に入り・前回の続き・タイマーを、1 件ずつ選んで削除します。削除すると元に戻せません。
-        「削除」を押したあと、確認でもう一度押してから削除します。
-      </p>
+      <h2>{t('deletion.heading')}</h2>
+      <p>{t('deletion.intro')}</p>
 
-      <h3>お気に入り</h3>
-      <Show when={favorites().length > 0} fallback={<p class="app-desc">お気に入りはありません。</p>}>
+      <h3>{t('deletion.favorites')}</h3>
+      <Show when={favorites().length > 0} fallback={<p class="app-desc">{t('deletion.noFavorites')}</p>}>
         <ul class="data-delete-list" role="list">
           <For each={favorites()}>
             {(fav) => (
@@ -110,8 +104,8 @@ export default function DataDeletionSection() {
         </ul>
       </Show>
 
-      <h3>前回の続き</h3>
-      <Show when={progressList().length > 0} fallback={<p class="app-desc">前回の続きはありません。</p>}>
+      <h3>{t('deletion.progress')}</h3>
+      <Show when={progressList().length > 0} fallback={<p class="app-desc">{t('deletion.noProgress')}</p>}>
         <ul class="data-delete-list" role="list">
           <For each={progressList()}>
             {(p) => (
@@ -124,14 +118,14 @@ export default function DataDeletionSection() {
         </ul>
       </Show>
 
-      <h3>タイマー</h3>
-      <Show when={timers().length > 0} fallback={<p class="app-desc">タイマーはありません。</p>}>
+      <h3>{t('deletion.timers')}</h3>
+      <Show when={timers().length > 0} fallback={<p class="app-desc">{t('deletion.noTimers')}</p>}>
         <ul class="data-delete-list" role="list">
           <For each={timers()}>
             {(timer) => (
               <li>
                 <span class="data-delete-label">
-                  {timer.title}（残り {formatTime(timer.remainingSeconds)}）
+                  {timer.title}{t('deletion.remaining', { time: formatTime(timer.remainingSeconds) })}
                 </span>
                 {deleteButton({ kind: 'timer', id: timer.id, label: timer.title })}
               </li>
@@ -145,7 +139,7 @@ export default function DataDeletionSection() {
       </p>
 
       <Show when={pending()}>
-        <div class="data-confirm" role="group" aria-label="削除の確認">
+        <div class="data-confirm" role="group" aria-label={t('deletion.confirmLabel')}>
           <div class="voice-actions">
             <button
               type="button"
@@ -153,10 +147,10 @@ export default function DataDeletionSection() {
               ref={noButton}
               onClick={cancelDelete}
             >
-              いいえ、やめる
+              {t('deletion.confirmNo')}
             </button>
             <button type="button" class="caregiver-button data-delete-confirm" onClick={confirmDelete}>
-              はい、削除する
+              {t('deletion.confirmYes')}
             </button>
           </div>
         </div>
