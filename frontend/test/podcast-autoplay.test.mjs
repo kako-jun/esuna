@@ -76,6 +76,16 @@ describe('PodcastPlayer の自動開始の配線 (#135)', () => {
     playerSource.indexOf('const playAudio'),
   );
 
+  test('前/次と音声が無い回で読む speakEpisode は説明の要約までで、全文は読まない (#137)', () => {
+    const episodeBlock = playerSource.slice(
+      playerSource.indexOf('const speakEpisode'),
+      playerSource.indexOf('const autoStartOnEntry'),
+    );
+    assert.ok(episodeBlock.includes('podcastEpisodeInfo('), 'speakEpisode が回の情報を使っていない');
+    // podcastEpisodeInfo の最後の引数 (full) が false = 要約。全文は 4 番の 2 回押しだけ
+    assert.ok(/isPlaying\(\),\s*false,/.test(episodeBlock), 'speakEpisode が説明の全文を読んでいる');
+  });
+
   test('読み込みの続きは speakEpisode でなく自動開始で、案内は実際に起きることに合わせる', () => {
     assert.ok(loadBlock.includes('later(() => autoStartOnEntry(), 2000)'), '読み込み後の続きが自動開始でない');
     assert.ok(!loadBlock.includes('later(() => speakEpisode(), 2000)'), '従来の情報読み上げが残っている');
