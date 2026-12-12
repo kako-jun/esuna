@@ -2,6 +2,7 @@
  * タイマー・アラーム管理
  */
 
+import { t } from './i18n/index.ts'
 import { getSubKey, setSubKey, removeSubKey } from './storage-root.ts'
 
 export interface Timer {
@@ -93,11 +94,11 @@ export function formatTime(seconds: number): string {
   const secs = seconds % 60
 
   if (hours > 0) {
-    return `${hours}時間${minutes}分${secs}秒`
+    return t('timer.formatHMS', { hours, minutes, seconds: secs })
   } else if (minutes > 0) {
-    return `${minutes}分${secs}秒`
+    return t('timer.formatMS', { minutes, seconds: secs })
   } else {
-    return `${secs}秒`
+    return t('timer.formatS', { seconds: secs })
   }
 }
 

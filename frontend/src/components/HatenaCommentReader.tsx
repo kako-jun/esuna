@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { fetchHatenaComments } from '../lib/api-client'
@@ -40,7 +41,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
   const loadComments = async () => {
     const entry = store.getCurrentEntry()
     if (!entry || !entry.comments_url) {
-      props.speech.speak('コメントのURLが見つかりません。1番で戻ってください。')
+      props.speech.speak(t('hatenaComment.noUrl'))
       return
     }
 
@@ -49,7 +50,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
       const comments = await fetchHatenaComments(entry.comments_url)
       store.setHatenaComments(comments, entry.comments_url)
       if (comments.length === 0) {
-        props.speech.speak('コメントがありません')
+        props.speech.speak(t('hatenaComment.none'))
       } else {
         // 開いたら、読み込みの案内に続けて最初のコメントを 1 本の鎖で読み始める (#131)
         props.speech.speakQueue(hatenaCommentStartQueue(comments))
@@ -57,7 +58,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
     } catch (err) {
       console.error('Failed to load comments:', err)
       props.speech.speak(
-        'はてなブックマークのコメントを取得できませんでした。外部サービスへの接続に失敗しました。1番で戻るか、6番でもう一度試せます。',
+        t('hatenaComment.loadFailed'),
       )
     } finally {
       setLoading(false)
@@ -102,7 +103,7 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
         store.nextComment()
         setTimeout(speakComment, 100)
       } else {
-        props.speech.speak('最後のコメントです')
+        props.speech.speak(t('hatenaComment.last'))
       }
     },
     delay: 3000,
@@ -115,11 +116,11 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
       fetchHatenaComments(entry.comments_url)
         .then((comments) => {
           store.setHatenaComments(comments, entry.comments_url)
-          props.speech.speak(`${comments.length}件のコメントを再読み込みしました`)
+          props.speech.speak(t('hatenaComment.reloaded', { count: comments.length }))
         })
         .catch(() => {
           props.speech.speak(
-            'はてなブックマークのコメントを再取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
+            t('hatenaComment.reloadFailed'),
           )
         })
         .finally(() => setLoading(false))
@@ -130,47 +131,47 @@ export default function HatenaCommentReader(props: HatenaCommentReaderProps) {
     // 規約: 1=戻る 2=前 3=次 4=コメントを読む 5=コメントの案内 6=コメントを再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前のコメント',
+        label: t('hatenaComment.prev'),
         action: () => {
           if (store.state.currentCommentIndex > 0) {
             store.prevComment()
             setTimeout(speakComment, 100)
           } else {
-            props.speech.speak('最初のコメントです')
+            props.speech.speak(t('hatenaComment.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\nコメント'),
+        ...wrappedLabel(t('hatenaComment.nextLabel')),
         action: () => {
           if (store.state.currentCommentIndex < store.state.hatenaComments.length - 1) {
             store.nextComment()
             setTimeout(speakComment, 100)
           } else {
-            props.speech.speak('最後のコメントです')
+            props.speech.speak(t('hatenaComment.last'))
           }
         },
       },
-      { ...wrappedLabel('コメント|を|読む'), action: speakComment },
+      { ...wrappedLabel(t('hatenaComment.readLabel')), action: speakComment },
       {
         label: loading()
-          ? 'コメント\n取得中…'
+          ? t('hatenaComment.loadingLabel')
           : store.getCurrentComment()
             ? `${store.getCurrentComment()!.user_name}\n${previewText(store.getCurrentComment()!.text, 58)}`
-            : 'コメントなし',
+            : t('hatenaComment.noneLabel'),
         // 画面案内と 1 回目のタップでは役割の名前を読み、4 番との違いをラベルで伝える (#131)
-        spokenLabel: 'コメントの案内',
-        guideLabel: 'いまのコメント',
+        spokenLabel: t('hatenaComment.infoSpoken'),
+        guideLabel: t('hatenaComment.currentGuide'),
         action: speakCommentInfo,
       },
-      { ...wrappedLabel('コメント|を|再取得'), action: reload },
+      { ...wrappedLabel(t('hatenaComment.reloadLabel')), action: reload },
       sleepTimer.action(),
       pauseResume.action(),
       createGuideAction('はてなブックマークコメント一覧', props.speech, () => actionList),

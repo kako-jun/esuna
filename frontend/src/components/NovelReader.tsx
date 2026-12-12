@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { batch, createEffect, createSignal, onCleanup, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { fetchNovelContent } from '../lib/api-client'
@@ -21,7 +22,7 @@ import { createGuideAction, wrappedLabel } from '../lib/grid-guide'
 import { createPauseResumeAction } from '../lib/pause-action';
 import { createSleepTimerAction } from '../lib/sleep-action';
 import {
-  PROGRESS_GUIDE_NOTE,
+  progressGuideNote,
   clampResumeIndex,
   decideProgressSave,
   getProgress,
@@ -153,7 +154,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const selectedNovel = store.state.selectedNovel
     if (!selectedNovel) {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.aozora} の作品が選択されていません。1番で戻ってください。`,
+        t('novelReader.notSelected', { service: FORMAL_SERVICE_NAMES.aozora }),
       )
       props.onBack()
       return
@@ -181,8 +182,8 @@ export default function NovelReader(props: NovelReaderProps) {
       console.error('Failed to load novel:', err)
       if (!stillSelected(selectedNovel.id)) return
       const msg = failureSpeech(
-        `${FORMAL_SERVICE_NAMES.aozora} の「${selectedNovel.title}」`,
-        '外部サイトへの接続に失敗しました。',
+        t('novelReader.loadFailedTitle', { service: FORMAL_SERVICE_NAMES.aozora, title: selectedNovel.title }),
+        t('novelReader.loadFailedCause'),
         false,
       )
       setError(msg)
@@ -198,11 +199,11 @@ export default function NovelReader(props: NovelReaderProps) {
     if (!selectedNovel) return
     if (loading()) {
       props.speech.speak(
-        loadingMessage(`${FORMAL_SERVICE_NAMES.aozora} の「${selectedNovel.title}」`),
+        loadingMessage(t('novelReader.loadFailedTitle', { service: FORMAL_SERVICE_NAMES.aozora, title: selectedNovel.title })),
       )
       return
     }
-    props.speech.speak('再読み込みします')
+    props.speech.speak(t('novelReader.reloading'))
     setLoading(true)
     setError(null)
     // 再読み込みでも今の区切りを保つ。再取得は入場ではなく訪問中の操作で、利用者は
@@ -219,7 +220,7 @@ export default function NovelReader(props: NovelReaderProps) {
       const content = await fetchNovelContent(selectedNovel.authorId, selectedNovel.fileId)
       if (!stillSelected(selectedNovel.id)) return
       applyContent(content)
-      props.speech.speak('再読み込みしました')
+      props.speech.speak(t('novelReader.reloaded'))
     } catch (err) {
       console.error('Failed to reload novel:', err)
       if (!stillSelected(selectedNovel.id)) return
@@ -239,7 +240,7 @@ export default function NovelReader(props: NovelReaderProps) {
     const idx = indexOverride ?? store.state.currentSectionIndex
     if (!section) return
     const workTitle =
-      store.state.novelContent?.title ?? store.state.selectedNovel?.title ?? '作品'
+      store.state.novelContent?.title ?? store.state.selectedNovel?.title ?? t('novelReader.workFallback')
     // 本文は長文なので speakQueue (文単位の鎖) で読む。speak の全文 1 単位だと、
     // 一時停止が効かない機種の予備の再開で区切りの頭から読み直しになるため (#104 段階 2a レビュー Q-1)
     props.speech.speakQueue([novelSectionSpeechText(section, idx, workTitle)])
@@ -268,7 +269,7 @@ export default function NovelReader(props: NovelReaderProps) {
         store.nextSection()
         later(speakSection, 100)
       } else {
-        props.speech.speak('最後の区切りです')
+        props.speech.speak(t('novelReader.lastSection'))
       }
     },
     delay: 2000,
@@ -279,24 +280,24 @@ export default function NovelReader(props: NovelReaderProps) {
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
-        label: `取得中…\n${store.state.selectedNovel?.title ?? '作品'}`,
+        label: t('novelReader.loadingLabel', { title: store.state.selectedNovel?.title ?? t('novelReader.workFallback') }),
         // 取得中・失敗の間も、最初のタップと画面案内では役割の名前を読む (通常時と同じ流儀)
-        spokenLabel: '取得中の案内',
-        guideLabel: 'いまの作品の題名',
+        spokenLabel: t('novelReader.loadingSpoken'),
+        guideLabel: t('novelReader.currentWorkGuide'),
         action: () =>
           props.speech.speak(
-            `${loadingMessage(`${FORMAL_SERVICE_NAMES.aozora} の「${store.state.selectedNovel?.title ?? '作品'}」`)}。外部サイトから本文を取得しています。しばらく待っても進まない場合は、1番で戻って別の作品を試してください。`,
+            t('novelReader.loadingSpeech', { loading: loadingMessage(t('novelReader.loadFailedTitle', { service: FORMAL_SERVICE_NAMES.aozora, title: store.state.selectedNovel?.title ?? t('novelReader.workFallback') })) }),
           ),
       }
     }
     if (error()) {
       return {
-        label: `取得失敗\n${store.state.selectedNovel?.title ?? '作品'}`,
-        spokenLabel: '取得失敗の案内',
-        guideLabel: 'いまの作品の題名',
+        label: t('novelReader.failedLabel', { title: store.state.selectedNovel?.title ?? t('novelReader.workFallback') }),
+        spokenLabel: t('novelReader.failedSpoken'),
+        guideLabel: t('novelReader.currentWorkGuide'),
         action: () =>
           props.speech.speak(
-            `${error()!} 1番で戻り、別の作品を試してください。 6番で本文を再取得することもできます。`,
+            t('novelReader.failedSpeech', { error: error()! }),
           ),
       }
     }
@@ -305,10 +306,10 @@ export default function NovelReader(props: NovelReaderProps) {
     return {
       label: section && content
         ? novelSectionLabel(section, store.state.currentSectionIndex, content.sections.length, content.title)
-        : '本文なし',
+        : t('novelReader.noContent'),
       // 画面案内と 1 回目のタップでは役割の名前を読み、本文との違いをラベルで伝える (#131)
-      spokenLabel: '区切りの案内',
-      guideLabel: 'いまの区切りの題名',
+      spokenLabel: t('novelReader.sectionSpoken'),
+      guideLabel: t('novelReader.currentSectionGuide'),
       action: () => speakSectionInfo(),
     }
   }
@@ -328,22 +329,22 @@ export default function NovelReader(props: NovelReaderProps) {
     // 規約: 1=戻る 2=前 3=次 4=本文を読む 5=区切りの案内 6=本文を再取得 7=おやすみタイマー 8=一時停止/再開 9=画面案内
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: closeAndBack,
       },
       {
-        label: '前の区切り',
+        label: t('novelReader.prevSection'),
         action: () => {
           if (store.state.currentSectionIndex > 0) {
             store.prevSection()
             later(speakSection, 100)
           } else {
-            props.speech.speak('最初の区切りです')
+            props.speech.speak(t('novelReader.firstSection'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n区切り'),
+        ...wrappedLabel(t('novelReader.nextSectionLabel')),
         action: () => {
           if (
             store.state.novelContent &&
@@ -352,16 +353,16 @@ export default function NovelReader(props: NovelReaderProps) {
             store.nextSection()
             later(speakSection, 100)
           } else {
-            props.speech.speak('最後の区切りです')
+            props.speech.speak(t('novelReader.lastSection'))
           }
         },
       },
-      { ...wrappedLabel('本文を\n読む'), action: () => speakSection() },
+      { ...wrappedLabel(t('novelReader.readLabel')), action: () => speakSection() },
       centerCell(),
-      { ...wrappedLabel('本文を\n再取得'), action: reloadNovel },
+      { ...wrappedLabel(t('novelReader.reloadLabel')), action: reloadNovel },
       sleepTimer.action(),
       pauseResume.action(),
-      createGuideAction('青空文庫本文表示', props.speech, () => actionList, PROGRESS_GUIDE_NOTE),
+      createGuideAction('青空文庫本文表示', props.speech, () => actionList, progressGuideNote()),
     ]
 
     return actionList

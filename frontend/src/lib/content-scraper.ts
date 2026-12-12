@@ -1,3 +1,4 @@
+import { t } from './i18n/index.ts'
 import { getApiBaseUrl } from './api-client'
 
 export interface ScrapedContent {
@@ -22,7 +23,7 @@ export class ContentScraper {
       return this.parseHtmlContent(htmlContent, url)
     } catch (error) {
       console.error('Web scraping error:', error)
-      throw new Error('Webサイトの取得に失敗しました')
+      throw new Error(t('scraper.fetchFailed'))
     }
   }
 
@@ -32,7 +33,7 @@ export class ContentScraper {
 
     const title = doc.querySelector('title')?.textContent?.trim() ||
                   doc.querySelector('h1')?.textContent?.trim() ||
-                  'タイトルなし'
+                  t('scraper.untitled')
 
     const contentSelectors = [
       'article',
@@ -106,7 +107,7 @@ export class ContentScraper {
       const xmlDoc = parser.parseFromString(xmlText, 'text/xml')
 
       const items = Array.from(xmlDoc.querySelectorAll('item')).slice(0, 10).map(item => {
-        const title = item.querySelector('title')?.textContent || 'タイトルなし'
+        const title = item.querySelector('title')?.textContent || t('scraper.untitled')
         const description = item.querySelector('description')?.textContent || ''
         const link = item.querySelector('link')?.textContent || ''
         const pubDate = item.querySelector('pubDate')?.textContent || ''

@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { batch, createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import { useAppStore } from '../lib/store'
@@ -16,7 +17,7 @@ import { createSleepTimerAction } from '../lib/sleep-action'
 import { getSleepTimer, registerGlobalStop } from '../lib/sleep-timer'
 import { EPISODE_SUMMARY_LIMIT, createEpisodeInfoReadState, decidePodcastAutoStart, podcastEpisodeInfo } from '../lib/podcasts'
 import {
-  PROGRESS_GUIDE_NOTE,
+  progressGuideNote,
   clampResumeIndex,
   decideProgressSave,
   getProgress,
@@ -151,7 +152,9 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         if (decision === 'none') return
         const index = store.state.currentEpisodeIndex
         props.speech.speak(
-          `${podcast.title} のエピソードは読み込み済みです。${index + 1}番目のエピソードから${decision === 'start-audio' ? '再生' : '説明'}します。`,
+          decision === 'start-audio'
+          ? t('podcastPlayer.alreadyLoadedPlay', { title: podcast.title, index: index + 1 })
+          : t('podcastPlayer.alreadyLoadedDescribe', { title: podcast.title, index: index + 1 }),
         )
         later(() => autoStartOnEntry(), 2000)
       }, 500)
@@ -166,7 +169,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     const selectedPodcast = store.state.selectedPodcast
     if (!selectedPodcast) {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.podcast} の番組が選択されていません。1番で戻ってください。`,
+        t('podcastPlayer.notSelected', { service: FORMAL_SERVICE_NAMES.podcast }),
       )
       props.onBack()
       return
@@ -208,7 +211,13 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         })
         if (decision === 'none') return
         props.speech.speak(
-          `${selectedPodcast.title} のエピソードを${episodes.length}件読み込みました。${resumed !== null ? `${currentIndex + 1}番目のエピソードから` : '最新のエピソードから'}${decision === 'start-audio' ? '再生' : '説明'}します。${progressNotice(lastSaved)}`,
+          resumed !== null
+          ? decision === 'start-audio'
+            ? t('podcastPlayer.loadedResumedPlay', { title: selectedPodcast.title, count: episodes.length, index: currentIndex + 1, notice: progressNotice(lastSaved) })
+            : t('podcastPlayer.loadedResumedDescribe', { title: selectedPodcast.title, count: episodes.length, index: currentIndex + 1, notice: progressNotice(lastSaved) })
+          : decision === 'start-audio'
+            ? t('podcastPlayer.loadedLatestPlay', { title: selectedPodcast.title, count: episodes.length, notice: progressNotice(lastSaved) })
+            : t('podcastPlayer.loadedLatestDescribe', { title: selectedPodcast.title, count: episodes.length, notice: progressNotice(lastSaved) }),
         )
         later(() => autoStartOnEntry(), 2000)
       }, 500)
@@ -217,7 +226,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       if (!stillSelected(selectedPodcast.id)) return
       const msg = failureSpeech(
         `${selectedPodcast.title}`,
-        '番組によっては外部フィードの取得に失敗します。',
+        t('podcastPlayer.loadFailedCause'),
         false,
       )
       setError(msg)
@@ -278,7 +287,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     const ep = store.getCurrentEpisode()
     const podcast = store.state.selectedPodcast
     if (!ep || !podcast) {
-      props.speech.speak('エピソードが選択されていません')
+      props.speech.speak(t('podcastPlayer.noEpisodeSelected'))
       return
     }
     const index = store.state.currentEpisodeIndex
@@ -316,12 +325,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       audioRef.addEventListener('ended', () => {
         setIsPlaying(false)
         setAudioPaused(false)
-        props.speech.speak('再生が終了しました')
+        props.speech.speak(t('podcastPlayer.playbackEnded'))
       })
       audioRef.addEventListener('error', () => {
         setIsPlaying(false)
         setAudioPaused(false)
-        props.speech.speak('音声の再生に失敗しました。ファイル形式か接続に問題があります。')
+        props.speech.speak(t('podcastPlayer.audioPlayFailed'))
       })
     }
     return audioRef
@@ -355,7 +364,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       setIsPlaying(true)
       setAudioPaused(false)
       getSleepTimer().setPaused(false)
-      if (announce) props.speech.speak('再生を開始します')
+      if (announce) props.speech.speak(t('podcastPlayer.playbackStarting'))
       return true
     } catch (err) {
       if (stale()) return false
@@ -363,8 +372,8 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       setIsPlaying(false)
       props.speech.speak(
         announce
-          ? '再生に失敗しました。もう一度5番をタップしてください。ブラウザの自動再生制限の可能性があります。'
-          : '再生に失敗しました。5番をタップすると再生できます。ブラウザの自動再生制限の可能性があります。',
+          ? t('podcastPlayer.playFailedRetry')
+          : t('podcastPlayer.playFailedTap'),
       )
       return false
     }
@@ -375,7 +384,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     autoStartSuperseded = true
     const ep = store.getCurrentEpisode()
     if (!ep?.audio_url) {
-      props.speech.speak('音声ファイルが見つかりません')
+      props.speech.speak(t('podcastPlayer.noAudioFile'))
       return
     }
     if (isPlaying()) {
@@ -384,7 +393,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       setAudioPaused(true)
       // おやすみタイマーのカウントも止める(8 番の連動と同じ。#104 段階 2b)
       getSleepTimer().setPaused(true)
-      props.speech.speak('再生を一時停止しました')
+      props.speech.speak(t('podcastPlayer.playbackPaused'))
       return
     }
     await startAudio(true)
@@ -396,7 +405,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     audioRef.currentTime = 0
     setIsPlaying(false)
     setAudioPaused(false)
-    props.speech.speak('再生を停止しました')
+    props.speech.speak(t('podcastPlayer.playbackStopped'))
   }
 
   // 8 番: 音声と読み上げの両方を一時停止/再開する。5 番と一時停止の状態を共有する
@@ -437,12 +446,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
         return true
       } catch {
         if (stale()) return false
-        props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。')
+        props.speech.speak(t('podcastPlayer.playFailedAutoplay'))
         return false
       }
     },
-    pauseMessage: '一時停止しました',
-    resumeMessage: '再開しました',
+    pauseMessage: t('podcastPlayer.paused'),
+    resumeMessage: t('podcastPlayer.resumed'),
   })
   // 8 番は、押した時点で自動開始を取り消す包みを通す (#135 レビュー M-1)。
   // 配列側の表記 (pauseResume.action()) は位置の静的検査に合わせて変えない
@@ -472,27 +481,27 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
   const centerCell = (): GridAction => {
     if (loading()) {
       return {
-        label: `取得中…\n${store.state.selectedPodcast?.title ?? '番組'}`,
-        guideLabel: 'いまの番組の題名',
+        label: t('podcastPlayer.loadingLabel', { title: store.state.selectedPodcast?.title ?? t('podcastPlayer.programFallback') }),
+        guideLabel: t('podcastPlayer.currentProgramGuide'),
         action: () =>
           props.speech.speak(
-            `${loadingMessage(`${store.state.selectedPodcast?.title ?? '番組'}のエピソード`)}。外部の番組フィードを取得しています。しばらく待っても進まない場合は、1番で戻って別の番組を試してください。`,
+            t('podcastPlayer.loadingSpeech', { loading: loadingMessage(t('podcastPlayer.episodesOf', { title: store.state.selectedPodcast?.title ?? t('podcastPlayer.programFallback') })) }),
           ),
       }
     }
     if (error()) {
       return {
-        label: `取得失敗\n${store.state.selectedPodcast?.title ?? '番組'}`,
-        guideLabel: 'いまの番組の題名',
-        action: () => props.speech.speak(`${error()!} 1番で戻り、別の番組を試してください。`),
+        label: t('podcastPlayer.failedLabel', { title: store.state.selectedPodcast?.title ?? t('podcastPlayer.programFallback') }),
+        guideLabel: t('podcastPlayer.currentProgramGuide'),
+        action: () => props.speech.speak(t('podcastPlayer.failedSpeech', { error: error()! })),
       }
     }
     // 5 番は再生 / 一時停止。中央のラベルは題名と再生状態 (#104 段階 3)
     return {
       label: store.getCurrentEpisode()
-        ? `${centerTitle(store.getCurrentEpisode()!.title, store.state.currentEpisodeIndex)}\n${isPlaying() ? '再生中' : '一時停止中'}`
-        : 'エピソードなし',
-      guideLabel: 'いまのエピソードの題名',
+        ? `${centerTitle(store.getCurrentEpisode()!.title, store.state.currentEpisodeIndex)}\n${isPlaying() ? t('podcastPlayer.playing') : t('podcastPlayer.pausedState')}`
+        : t('podcastPlayer.noEpisode'),
+      guideLabel: t('podcastPlayer.currentEpisodeGuide'),
       action: playAudio,
     }
   }
@@ -513,11 +522,11 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
     const actionList: GridAction[] = [
       // 規約: 1=戻る 2=前 3=次 4=エピソードの説明 5=再生/一時停止(中央は題名と再生状態) 6=空き(再生の操作は段階5) 7=おやすみタイマー 8=一時停止/再開 9=画面案内
       {
-        label: '戻る',
+        label: t('common.back'),
         action: closeAndBack,
       },
       {
-        label: '前のエピソード',
+        label: t('podcastPlayer.prevEpisode'),
         action: () => {
           autoStartSuperseded = true
           if (store.state.currentEpisodeIndex > 0) {
@@ -526,12 +535,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
             store.prevEpisode()
             later(speakEpisode, 100)
           } else {
-            props.speech.speak('最初のエピソードです')
+            props.speech.speak(t('podcastPlayer.firstEpisode'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\nエピ|ソード'),
+        ...wrappedLabel(t('podcastPlayer.nextEpisodeLabel')),
         action: () => {
           autoStartSuperseded = true
           if (store.state.currentEpisodeIndex < store.state.podcastEpisodes.length - 1) {
@@ -540,12 +549,12 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
             store.nextEpisode()
             later(speakEpisode, 100)
           } else {
-            props.speech.speak('最後のエピソードです')
+            props.speech.speak(t('podcastPlayer.lastEpisode'))
           }
         },
       },
       {
-        ...wrappedLabel('エピソードの\n説明'),
+        ...wrappedLabel(t('podcastPlayer.descriptionLabel')),
         action: speakEpisodeInfo,
       },
       centerCell(),
@@ -553,7 +562,7 @@ export default function PodcastPlayer(props: PodcastPlayerProps) {
       sleepTimer.action(),
       pauseResume.action(),
       // 9 番は grid-guide の opt-in フックで、押した時点で自動開始を取り消す (レビュー M-2)
-      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, PROGRESS_GUIDE_NOTE, {
+      createGuideAction('Podcastエピソード一覧', props.speech, () => actionList, progressGuideNote(), {
         onInvoke: () => {
           autoStartSuperseded = true
         },

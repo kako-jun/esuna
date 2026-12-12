@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, onMount } from 'solid-js';
 import { useAppStore } from '../lib/store';
 import { fetch5chBoards } from '../lib/api-client';
@@ -28,10 +29,10 @@ export default function FivechBoardList(props: FivechBoardListProps) {
     try {
       const boards = await fetch5chBoards();
       store.set5chBoards(boards);
-      props.speech.speak(`${boards.length}個の板名を表示しました。ただし現在、スレッド一覧とレス取得は未対応です。`);
+      props.speech.speak(t('fivechBoard.shown', { count: boards.length }));
     } catch (err) {
       console.error('Failed to load boards:', err);
-      props.speech.speak('5ちゃんねるの板名一覧を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。');
+      props.speech.speak(t('fivechBoard.loadFailed'));
     } finally {
       setLoading(false);
     }
@@ -48,45 +49,45 @@ export default function FivechBoardList(props: FivechBoardListProps) {
     speech: props.speech,
     onNext: () => {
       if (store.state.currentBoardIndex < store.state.fivechBoards.length - 1) { store.nextBoard(); setTimeout(speakBoard, 100); }
-      else { props.speech.speak('最後の板です'); }
+      else { props.speech.speak(t('fivechBoard.last')); }
     },
     delay: 3000,
   });
 
   const actions = () => {
     const actionList: GridAction[] = [
-    { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
+    { label: t('common.back'), action: () => { props.speech.stop(); props.onBack(); } },
     {
-      label: '前の板',
+      label: t('fivechBoard.prev'),
       action: () => {
         if (store.state.currentBoardIndex > 0) { store.prevBoard(); setTimeout(speakBoard, 100); }
-        else { props.speech.speak('最初の板です'); }
+        else { props.speech.speak(t('fivechBoard.first')); }
       },
     },
     {
-      ...wrappedLabel('次の\n板'),
+      ...wrappedLabel(t('fivechBoard.nextLabel')),
       action: () => {
         if (store.state.currentBoardIndex < store.state.fivechBoards.length - 1) { store.nextBoard(); setTimeout(speakBoard, 100); }
-        else { props.speech.speak('最後の板です'); }
+        else { props.speech.speak(t('fivechBoard.last')); }
       },
     },
-    { ...wrappedLabel('板の\n名前'), action: speakBoard },
+    { ...wrappedLabel(t('fivechBoard.nameLabel')), action: speakBoard },
     {
       label: loading()
-        ? '5ちゃんねる\n板名取得中…'
+        ? t('fivechBoard.loadingLabel')
         : store.getCurrentBoard()
           ? centerTitle(store.getCurrentBoard()!.title, store.state.currentBoardIndex)
-          : '板なし',
-      guideLabel: 'いまの板の名前',
+          : t('fivechBoard.noneLabel'),
+      guideLabel: t('fivechBoard.currentGuide'),
       action: speakBoard,
     },
     {
-      ...wrappedLabel('スレッド\n一覧\n未対応', 'スレッド一覧、未対応'),
+      ...wrappedLabel(t('fivechBoard.threadsLabel'), t('fivechBoard.threadsSpoken')),
       status: 'unimplemented',
       action: () => {
         if (store.getCurrentBoard()) {
-          props.speech.speak('現在、5ちゃんねるのスレッド一覧は未対応です。この先へは進めません');
-        } else { props.speech.speak('板を選択してください'); }
+          props.speech.speak(t('fivechBoard.threadsUnsupported'));
+        } else { props.speech.speak(t('fivechBoard.selectBoard')); }
       },
     },
     { label: '', action: () => {} },
@@ -100,8 +101,8 @@ export default function FivechBoardList(props: FivechBoardListProps) {
   return (
     <div class="h-screen w-screen">
       <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); props.onBack(); }} onInit={() => {
-        props.speech.speak('5ちゃんねるの板名一覧です。現在この機能は未対応で、板名の確認までしかできません');
-        if (store.state.fivechBoards.length > 0) props.speech.speak(`${store.state.fivechBoards.length}個の板名があります`);
+        props.speech.speak(t('fivechBoard.intro'));
+        if (store.state.fivechBoards.length > 0) props.speech.speak(t('fivechBoard.count', { count: store.state.fivechBoards.length }));
       }} />
     </div>
   );

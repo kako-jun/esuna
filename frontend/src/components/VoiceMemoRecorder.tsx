@@ -1,3 +1,4 @@
+import { currentBcp47, t } from '../lib/i18n';
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import { setUpdateBusy } from '../lib/pwa-update';
 import { startRecorderSafely, stopRecorderSafely } from '../lib/recorder-stop';
@@ -73,18 +74,18 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     restoreDone = true;
     if (restored !== null) setCurrentIndex(restored);
     setTimeout(() => {
-      if (allMemos.length === 0) { props.speech.speak('音声メモはまだ録音されていません。6番で録音を開始できます'); }
-      else { props.speech.speak(`音声メモ、${allMemos.length}件が保存されています`); if (allMemos.length > 0) { setTimeout(() => speakMemo(), 2000); } }
+      if (allMemos.length === 0) { props.speech.speak(t('memo.empty')); }
+      else { props.speech.speak(t('memo.count', { count: allMemos.length })); if (allMemos.length > 0) { setTimeout(() => speakMemo(), 2000); } }
     }, 500);
   };
 
   const speakMemo = () => {
     const memo = memos()[currentIndex()];
     if (!memo) return;
-    const createdDate = new Date(memo.createdAt).toLocaleString('ja-JP');
+    const createdDate = new Date(memo.createdAt).toLocaleString(currentBcp47());
     const minutes = Math.floor(memo.duration / 60);
     const seconds = Math.floor(memo.duration % 60);
-    props.speech.speak(`メモ ${currentIndex() + 1}。タイトル：${memo.title}。長さ：${minutes}分${seconds}秒。録音日時：${createdDate}`, { interrupt: true });
+    props.speech.speak(t('memo.info', { index: currentIndex() + 1, title: memo.title, minutes, seconds, date: createdDate }), { interrupt: true });
   };
 
   // 保存中は複数重なりうる（保存中に再録音→停止）ので、カウンタで数えて 0 になるまで busy を保つ
@@ -117,13 +118,13 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           const base64Data = await blobToBase64(audioBlob);
           const finalDuration = recordingTimeRef;
           const now = new Date();
-          const result = await saveMemo({ title: `音声メモ ${now.toLocaleString('ja-JP')}`, audioData: base64Data, duration: finalDuration, tags: [] });
+          const result = await saveMemo({ title: t('memo.title', { date: now.toLocaleString(currentBcp47()) }), audioData: base64Data, duration: finalDuration, tags: [] });
           if (result.ok) {
-            props.speech.speak(`音声メモを保存しました。長さは${finalDuration}秒です`);
+            props.speech.speak(t('memo.saved', { seconds: finalDuration }));
           } else if (result.reason === 'quota_exceeded') {
-            props.speech.speak(`音声メモの保存に失敗しました。ストレージ容量が不足しています。不要なメモを削除してから再試行してください。`);
+            props.speech.speak(t('memo.saveFailedStorage'));
           } else {
-            props.speech.speak('音声メモの保存に失敗しました。1番で戻るか、6番でもう一度録音できます。');
+            props.speech.speak(t('memo.saveFailed'));
           }
           await loadMemos();
         } finally {
@@ -134,14 +135,14 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
       setIsRecording(true);
       setRecPaused(false);
-      props.speech.speak('録音を開始しました');
+      props.speech.speak(t('memo.recordingStarted'));
 
       recordingTimerRef = setInterval(() => {
         setRecordingTime((prev) => { const next = prev + 1; recordingTimeRef = next; return next; });
       }, 1000);
     } catch (error) {
       console.error('Failed to start recording:', error);
-      props.speech.speak('録音の開始に失敗しました。マイクへのアクセスが許可されていません。ブラウザの設定でマイクを許可してから再試行してください。');
+      props.speech.speak(t('memo.recordStartFailed'));
     } finally {
       setUpdateBusy('memo-start', false);
     }
@@ -206,7 +207,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     resumeExtra: async () => {
       if (recPaused()) {
         if (!resumeRecording()) {
-          props.speech.speak('録音の再開に失敗しました');
+          props.speech.speak(t('memo.resumeFailed'));
           return false;
         }
         return true;
@@ -221,14 +222,14 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           setMemoPaused(false);
           return true;
         } catch {
-          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          props.speech.speak(t('memo.playFailedAutoplay'));
           return false;
         }
       }
       return true;
     },
-    pauseMessage: '一時停止しました',
-    resumeMessage: '再開しました',
+    pauseMessage: t('memo.paused'),
+    resumeMessage: t('memo.resumedLabel'),
   });
 
   // おやすみタイマーの時間が来たら、メモの再生も止める(録音は止めない。#104 段階 2b)
@@ -236,8 +237,8 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
   const playMemo = () => {
     const memo = memos()[currentIndex()];
-    if (!memo) { props.speech.speak('再生するメモがありません'); return; }
-    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); getSleepTimer().setPaused(true); props.speech.speak('再生を一時停止しました'); return; }
+    if (!memo) { props.speech.speak(t('memo.noPlayable')); return; }
+    if (isPlaying()) { audioRef?.pause(); setIsPlaying(false); setMemoPaused(true); getSleepTimer().setPaused(true); props.speech.speak(t('memo.playbackPaused')); return; }
     // 5 番と 8 番は一時停止の状態を共有する: 一時停止中なら新しい URL を作り直さず、止めた位置から再開する。
     // play() の Promise は捨てず、成功で状態を進め、失敗は案内する (resumeExtra と同じ形。#104 レビュー S-1)
     if (memoPaused() && audioRef) {
@@ -247,10 +248,10 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           setIsPlaying(true);
           setMemoPaused(false);
           getSleepTimer().setPaused(false);
-          props.speech.speak('再生を再開しました');
+          props.speech.speak(t('memo.playbackResumed'));
         })
         .catch(() => {
-          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          props.speech.speak(t('memo.playFailedAutoplay'));
         });
       return;
     }
@@ -261,7 +262,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
       currentAudioUrlRef = audioUrl;
       if (!audioRef) {
         audioRef = new Audio(audioUrl);
-        audioRef.addEventListener('ended', () => { setIsPlaying(false); setMemoPaused(false); props.speech.speak('再生が終了しました'); });
+        audioRef.addEventListener('ended', () => { setIsPlaying(false); setMemoPaused(false); props.speech.speak(t('memo.playbackEnded')); });
       } else { audioRef.src = audioUrl; }
       void audioRef
         .play()
@@ -269,22 +270,22 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
           setIsPlaying(true);
           setMemoPaused(false);
           getSleepTimer().setPaused(false);
-          props.speech.speak('再生を開始します');
+          props.speech.speak(t('memo.playbackStarting'));
         })
         .catch(() => {
-          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          props.speech.speak(t('memo.playFailedAutoplay'));
         });
     } catch (error) {
       console.error('Failed to play memo:', error);
-      props.speech.speak('音声メモの再生に失敗しました。データが壊れている可能性があります。');
+      props.speech.speak(t('memo.playFailedData'));
     }
   };
 
   const deleteCurrent = async () => {
     const memo = memos()[currentIndex()];
-    if (!memo) { props.speech.speak('削除するメモがありません'); return; }
+    if (!memo) { props.speech.speak(t('memo.noDeletable')); return; }
     await deleteMemo(memo.id);
-    props.speech.speak('メモを削除しました');
+    props.speech.speak(t('memo.deleted'));
     const updated = await getAllMemos();
     setMemos(updated);
     if (currentIndex() >= updated.length && updated.length > 0) { setCurrentIndex(updated.length - 1); }
@@ -293,20 +294,20 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
 
   const actions = () => {
     const actionList: GridAction[] = [
-      { label: '戻る', action: () => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); } },
-      { label: '前のメモ', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakMemo(); } else { props.speech.speak('最初のメモです'); } } },
-      { ...wrappedLabel('次の\nメモ'), action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak('最後のメモです'); } } },
-      { ...wrappedLabel('メモの\n長さと\n日時'), action: speakMemo },
+      { label: t('common.back'), action: () => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); } },
+      { label: t('memo.prev'), action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakMemo(); } else { props.speech.speak(t('memo.first')); } } },
+      { ...wrappedLabel(t('memo.nextLabel')), action: () => { if (currentIndex() < memos().length - 1) { setCurrentIndex(currentIndex() + 1); speakMemo(); } else { props.speech.speak(t('memo.last')); } } },
+      { ...wrappedLabel(t('memo.infoLabel')), action: speakMemo },
       {
         label: memos()[currentIndex()]
-          ? `${memos()[currentIndex()]!.title}\n${Math.floor(memos()[currentIndex()]!.duration / 60)}分${Math.floor(memos()[currentIndex()]!.duration % 60)}秒${isPlaying() ? '（再生中）' : ''}`
-          : 'メモなし',
-        guideLabel: 'いまのメモ',
+          ? `${memos()[currentIndex()]!.title}\n${t('memo.lengthCell', { minutes: Math.floor(memos()[currentIndex()]!.duration / 60), seconds: Math.floor(memos()[currentIndex()]!.duration % 60) })}${isPlaying() ? t('memo.playingSuffix') : ''}`
+          : t('memo.noneLabel'),
+        guideLabel: t('memo.currentGuide'),
         action: playMemo,
       },
       // ラベルは録音状態で切り替わるので、固定文として事前合成しない(#130 レビュー M1 残件)
-      { label: isRecording() ? '録音停止' : '録音開始', dynamic: true, action: isRecording() ? stopRecording : startRecording },
-      { ...wrappedLabel('この|メモを\n削除'), action: deleteCurrent },
+      { label: isRecording() ? t('memo.stopLabel') : t('memo.startLabel'), dynamic: true, action: isRecording() ? stopRecording : startRecording },
+      { ...wrappedLabel(t('memo.deleteLabel')), action: deleteCurrent },
       pauseResume.action(),
       createGuideAction('音声メモ一覧', props.speech, () => actionList),
     ];
@@ -318,7 +319,7 @@ export default function VoiceMemoRecorder(props: VoiceMemoRecorderProps) {
     <div>
       <Show when={isRecording()}>
         <div class="ff-status-bar ff-status-bar--recording" role="status" aria-live="polite">
-          ● REC {recordingTime()}秒
+          {t('memo.recIndicator', { seconds: recordingTime() })}
         </div>
       </Show>
       <GridSystem actions={actions()} speech={props.speech} onBack={() => { props.speech.stop(); if (isRecording()) { stopRecording(); } if (isPlaying()) { audioRef?.pause(); } props.onBack(); }} />

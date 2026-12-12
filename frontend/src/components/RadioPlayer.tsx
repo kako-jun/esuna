@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, onMount, onCleanup, createEffect } from 'solid-js'
 import { setUpdateBusy } from '../lib/pwa-update'
 import Hls from 'hls.js'
@@ -36,8 +37,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
   // 見張りが表示する失敗文。再生が遅れて成功したときに消してよいのは
   // この文だけ（他の経路のエラーを再生成功で消してはいけない）なので、
   // 表示文は共有の定数で一か所に定義する
-  const PLAYBACK_WATCHDOG_ERROR =
-    '音声の再生に失敗しました。再生が始まりませんでした。'
+  const PLAYBACK_WATCHDOG_ERROR = t('radioPlayer.watchdogError')
   let playbackWatchdog: ReturnType<typeof setTimeout> | null = null
   const clearPlaybackWatchdog = () => {
     if (playbackWatchdog) {
@@ -53,7 +53,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       setIsLoading(false)
       setError(PLAYBACK_WATCHDOG_ERROR)
       props.speech.speak(
-        `${PLAYBACK_WATCHDOG_ERROR}1番で戻って、もう一度試してください。`,
+        t('radioPlayer.watchdogSpeech', { error: PLAYBACK_WATCHDOG_ERROR }),
       )
     }, 15000)
   }
@@ -81,10 +81,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         // 必ず失敗する。無言で失敗させず、理由と対処を案内して止める
         setIsLoading(false)
         setError(
-          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。',
+          t('radioPlayer.radikoUnsupported'),
         )
         props.speech.speak(
-          'このブラウザでは radiko を再生できません。パソコンや Android など、別の端末のブラウザなら再生できる場合があります。1番で戻ってください。',
+          t('radioPlayer.radikoUnsupportedSpeech'),
         )
         return
       }
@@ -117,17 +117,17 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           const httpCode = (data as { response?: { code?: number } }).response?.code
           if (httpCode && httpCode >= 400 && httpCode < 500) {
             setError(
-              `${props.station.name} は現在放送休止中の可能性があります。時間帯によっては聴けない番組があります。`,
+              t('radioPlayer.offAir', { name: props.station.name }),
             )
             props.speech.speak(
-              `${props.station.name} は現在放送休止中の可能性があります。時間帯によっては聴けない番組があります。少し時間を置いて試すか、1番で戻って別の局を選んでください。`,
+              t('radioPlayer.offAirSpeech', { name: props.station.name }),
             )
           } else {
             setError(
-              'HLS ストリーミングの読み込みに失敗しました。この局は現在利用できないか、ネットワークの問題かもしれません。',
+              t('radioPlayer.hlsFailed'),
             )
             props.speech.speak(
-              'ストリーミングの読み込みに失敗しました。1番で戻って別の局を試してください。',
+              t('radioPlayer.streamFailedBack'),
             )
           }
         })
@@ -137,7 +137,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           if (playStarted || !mounted) return
           playStarted = true
           setIsLoading(false)
-          props.speech.speak(`${props.station.name} の再生を開始します`)
+          props.speech.speak(t('radioPlayer.starting', { name: props.station.name }))
           // play() が解決も拒否もされないまま固まる場合に備えて見張りを張る（#153）
           armPlaybackWatchdog()
           audio
@@ -152,10 +152,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
               clearPlaybackWatchdog()
               console.error('Play error:', err)
               setError(
-                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
+                t('radioPlayer.playFailedSetting'),
               )
               props.speech.speak(
-                '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。',
+                t('radioPlayer.playFailedSettingSpeech'),
               )
             })
         })
@@ -169,7 +169,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         if (playStarted || !mounted) return
         playStarted = true
         setIsLoading(false)
-        props.speech.speak(`${props.station.name} の再生を開始します`)
+        props.speech.speak(t('radioPlayer.starting', { name: props.station.name }))
         audio
           .play()
           .then(() => {
@@ -182,10 +182,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
             clearPlaybackWatchdog()
             console.error('Play error:', err)
             setError(
-              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。',
+              t('radioPlayer.playFailedSetting'),
             )
             props.speech.speak(
-              '音声の再生に失敗しました。ブラウザの設定で自動再生が制限されている可能性があります。1番で戻って、もう一度試してください。',
+              t('radioPlayer.playFailedSettingSpeech'),
             )
           })
       })
@@ -194,10 +194,10 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         clearPlaybackWatchdog()
         setIsLoading(false)
         setError(
-          'ストリーミングの読み込みに失敗しました。この局は現在利用できないか、ブラウザが対応していません。',
+          t('radioPlayer.streamUnsupported'),
         )
         props.speech.speak(
-          'ストリーミングの読み込みに失敗しました。この局は現在利用できないか、ブラウザが対応していません。1番で戻って別の局を試してください。',
+          t('radioPlayer.streamUnsupportedSpeech'),
         )
       })
       audio.addEventListener('ended', () => {
@@ -214,16 +214,16 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       // （Failed to fetch 等）は表示・読み上げに素通ししない
       const reason = err instanceof ServerReasonError ? err.reason : ''
       if (reason) {
-        setError(`ラジオ局への接続に失敗しました。${reason}`)
+        setError(t('radioPlayer.connectFailedReason', { reason }))
         props.speech.speak(
-          `ラジオ局への接続に失敗しました。${reason} 1番で戻って別の局を試してください。`,
+          t('radioPlayer.connectFailedReasonSpeech', { reason }),
         )
       } else {
         setError(
-          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。',
+          t('radioPlayer.connectFailed'),
         )
         props.speech.speak(
-          'ラジオ局への接続に失敗しました。ブラウザや取得先の都合で再生できない場合があります。1番で戻って別の局を試してください。',
+          t('radioPlayer.connectFailedSpeech'),
         )
       }
     }
@@ -255,7 +255,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       setAudioPaused(true)
       // おやすみタイマーのカウントも止める(8 番の連動と同じ。#104 段階 2b)
       getSleepTimer().setPaused(true)
-      props.speech.speak('一時停止しました')
+      props.speech.speak(t('radioPlayer.paused'))
     } else {
       audioRef
         .play()
@@ -264,11 +264,11 @@ export default function RadioPlayer(props: RadioPlayerProps) {
           setIsPlaying(true)
           setAudioPaused(false)
           getSleepTimer().setPaused(false)
-          props.speech.speak('再生を再開しました')
+          props.speech.speak(t('radioPlayer.playbackResumed'))
         })
         .catch(() => {
           props.speech.speak(
-            '再生に失敗しました。ブラウザの設定を確認するか、1番で戻って別の局を試してください。',
+            t('radioPlayer.resumeFailed'),
           )
         })
     }
@@ -295,13 +295,13 @@ export default function RadioPlayer(props: RadioPlayerProps) {
         return true
       } catch {
         props.speech.speak(
-          '再生に失敗しました。ブラウザの設定を確認するか、1番で戻って別の局を試してください。',
+          t('radioPlayer.resumeFailed'),
         )
         return false
       }
     },
-    pauseMessage: '一時停止しました',
-    resumeMessage: '再開しました',
+    pauseMessage: t('radioPlayer.paused'),
+    resumeMessage: t('radioPlayer.resumed'),
   })
   const sleepTimer = createSleepTimerAction(props.speech)
   // おやすみタイマーの時間が来たら、この画面の再生も止める(#104 段階 2b。lib/sleep-timer.ts)
@@ -318,35 +318,35 @@ export default function RadioPlayer(props: RadioPlayerProps) {
     if (audioRef) {
       audioRef.volume = newVolume
     }
-    props.speech.speak(`音量を${Math.round(newVolume * 100)}パーセントに設定しました`)
+    props.speech.speak(t('radioPlayer.volumeSet', { percent: Math.round(newVolume * 100) }))
   }
 
   // 中央(5 番)の案内での名指しは、状態(準備中・再生不可・再生状態)によらない静的な役割名で統一する
   const centerCell = (): GridAction => {
     if (isLoading()) {
       return {
-        label: `準備中…\n${props.station.name}`,
-        guideLabel: '局の名前と再生状態',
+        label: t('radioPlayer.preparingLabel', { name: props.station.name }),
+        guideLabel: t('radioPlayer.stationStateGuide'),
         action: () =>
           props.speech.speak(
-            `${props.station.name} のストリーミングを準備しています。ブラウザや局の都合で失敗する場合があります。しばらく待っても始まらない場合は、1番で戻って別の局を試してください。`,
+            t('radioPlayer.preparingSpeech', { name: props.station.name }),
           ),
       }
     }
     if (error()) {
       return {
-        label: `再生不可\n${props.station.name}`,
-        guideLabel: '局の名前と再生状態',
+        label: t('radioPlayer.cannotPlayLabel', { name: props.station.name }),
+        guideLabel: t('radioPlayer.stationStateGuide'),
         action: () =>
           props.speech.speak(
-            `${props.station.name} を再生できません。${error()!} 1番で戻って別の局を試してください。`,
+            t('radioPlayer.cannotPlaySpeech', { name: props.station.name, error: error()! }),
           ),
       }
     }
     // 5 番は再生 / 一時停止。中央のラベルは局名と再生状態 (#104 段階 3)
     return {
-      label: `${props.station.name}\n${isPlaying() ? '再生中' : '一時停止中'}`,
-      guideLabel: '局の名前と再生状態',
+      label: `${props.station.name}\n${isPlaying() ? t('radioPlayer.playing') : t('radioPlayer.pausedState')}`,
+      guideLabel: t('radioPlayer.stationStateGuide'),
       action: togglePlay,
     }
   }
@@ -354,7 +354,7 @@ export default function RadioPlayer(props: RadioPlayerProps) {
   const actions = () => {
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           if (audioRef) {
             audioRef.pause()
@@ -366,18 +366,18 @@ export default function RadioPlayer(props: RadioPlayerProps) {
       { label: '', action: () => {} },
       { label: '', action: () => {} },
       {
-        ...wrappedLabel('局と\n再生状態'),
+        ...wrappedLabel(t('radioPlayer.statusLabel')),
         action: () => {
           const status = isLoading()
-            ? '準備中'
+            ? t('radioPlayer.statusPreparing')
             : error()
-              ? '再生不可'
+              ? t('radioPlayer.statusCannotPlay')
               : isPlaying()
-                ? '再生中'
-                : '一時停止中'
-          const prefix = status === '再生中' ? '現在再生中：' : ''
+                ? t('radioPlayer.playing')
+                : t('radioPlayer.pausedState')
+          const prefix = status === t('radioPlayer.playing') ? t('radioPlayer.nowPlayingPrefix') : ''
           props.speech.speak(
-            `${prefix}${props.station.name}。${props.station.description}。状態：${status}`,
+            t('radioPlayer.statusInfo', { prefix, name: props.station.name, description: props.station.description, status }),
           )
         },
       },

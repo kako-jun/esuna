@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { recallListPosition, saveListPosition } from '../lib/list-position'
@@ -36,7 +37,7 @@ export default function NovelList(props: NovelListProps) {
   onMount(() => {
     setTimeout(() => {
       props.speech.speak(
-        `${FORMAL_SERVICE_NAMES.aozora} の作品一覧です。${POPULAR_NOVELS.length}作品を並べています。`,
+        t('novelList.intro', { service: FORMAL_SERVICE_NAMES.aozora, count: POPULAR_NOVELS.length }),
       )
       setTimeout(speakNovel, 2000)
     }, 500)
@@ -45,7 +46,7 @@ export default function NovelList(props: NovelListProps) {
   const speakNovel = () => {
     const novel = POPULAR_NOVELS[currentIndex()]
     if (!novel) return
-    props.speech.speak(`${novel.author} 作、${novel.title}。${novel.description}`, {
+    props.speech.speak(t('novelList.introItem', { author: novel.author, title: novel.title, description: novel.description }), {
       interrupt: true,
     })
   }
@@ -53,66 +54,66 @@ export default function NovelList(props: NovelListProps) {
   const actions = () => {
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前の作品',
+        label: t('novelList.prev'),
         action: () => {
           if (currentIndex() > 0) {
             setCurrentIndex(currentIndex() - 1)
             setTimeout(() => {
               const novel = POPULAR_NOVELS[currentIndex()]
-              props.speech.speak(`${novel.author} 作、${novel.title}。${novel.description}`, {
+              props.speech.speak(t('novelList.introItem', { author: novel.author, title: novel.title, description: novel.description }), {
                 interrupt: true,
               })
             }, 100)
           } else {
-            props.speech.speak('最初の作品です')
+            props.speech.speak(t('novelList.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n作品'),
+        ...wrappedLabel(t('novelList.nextLabel')),
         action: () => {
           if (currentIndex() < POPULAR_NOVELS.length - 1) {
             setCurrentIndex(currentIndex() + 1)
             setTimeout(() => {
               const novel = POPULAR_NOVELS[currentIndex()]
-              props.speech.speak(`${novel.author} 作、${novel.title}。${novel.description}`, {
+              props.speech.speak(t('novelList.introItem', { author: novel.author, title: novel.title, description: novel.description }), {
                 interrupt: true,
               })
             }, 100)
           } else {
-            props.speech.speak('最後の作品です')
+            props.speech.speak(t('novelList.last'))
           }
         },
       },
       {
-        ...wrappedLabel('作品の\n紹介'),
+        ...wrappedLabel(t('novelList.introLabel')),
         action: speakNovel,
       },
       {
         label: POPULAR_NOVELS[currentIndex()]
           ? centerTitle(POPULAR_NOVELS[currentIndex()].title, currentIndex())
-          : '作品なし',
-        guideLabel: 'いまの作品の題名',
+          : t('novelList.noneLabel'),
+        guideLabel: t('novelList.currentGuide'),
         action: () => {
           const novel = POPULAR_NOVELS[currentIndex()]
           store.setSelectedNovel(novel)
           props.speech.speak(
-            `${FORMAL_SERVICE_NAMES.aozora} の「${novel.title}」を開いています。少し待ってください`,
+            t('novelList.opening', { service: FORMAL_SERVICE_NAMES.aozora, title: novel.title }),
           )
           props.onSelectNovel()
         },
       },
       {
         ...(isFavoriteNow()
-          ? wrappedLabel('お気に|入りから\n外す')
-          : wrappedLabel('お気に|入りに\n追加')),
+          ? wrappedLabel(t('novelList.favRemoveLabel'))
+          : wrappedLabel(t('novelList.favAddLabel'))),
         // ラベルはお気に入りの状態で切り替わるので、固定文として事前合成しない(#130 レビュー SHOULD-1)
         dynamic: true,
         action: () => {
@@ -121,7 +122,7 @@ export default function NovelList(props: NovelListProps) {
           const result = toggleFavorite({
             type: 'novel',
             title: novel.title,
-            description: `${novel.author} 作`,
+            description: t('novelList.authorDesc', { author: novel.author }),
             data: novel,
           })
           setFavoriteVersion(favoriteVersion() + 1)

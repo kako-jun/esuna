@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, onMount, onCleanup, Show, createEffect } from 'solid-js';
 import Hls from 'hls.js';
 import { setUpdateBusy } from '../lib/pwa-update';
@@ -147,10 +148,10 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     if (gen !== startGeneration) return;
     const sections = content.sections;
     let nextSection = 1;
-    const sectionText = (i: number) => `${sections[i].title}。${sections[i].content}`;
+    const sectionText = (i: number) => t('autoplay.sectionText', { title: sections[i].title, content: sections[i].content });
     deliverOrDefer(() =>
       startSpeechItem(
-        `${getContentTypeName(item.type)}、${content.title}。全${sections.length}個の区切りがあります`,
+        t('autoplay.novelIntro', { type: getContentTypeName(item.type), title: content.title, count: sections.length }),
         sections.length > 0 ? [sectionText(0)] : [],
         () => {
           if (nextSection >= sections.length) return false;
@@ -172,8 +173,8 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
       const first = episodes[0];
       deliverOrDefer(() =>
         startSpeechItem(
-          `${getContentTypeName(item.type)}、${podcast.title}`,
-          first ? [`${first.title}。${first.description}`] : ['再生できるエピソードがありませんでした'],
+          t('autoplay.typeTitle', { type: getContentTypeName(item.type), title: podcast.title }),
+          first ? [t('autoplay.episodeText', { title: first.title, description: first.description })] : [t('autoplay.noPlayableEpisode')],
           null,
         ),
       );
@@ -182,7 +183,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     const audioUrl = episode.audio_url;
     deliverOrDefer(() => {
       props.speech.speakQueue([
-        `${getContentTypeName(item.type)}、${podcast.title}。${episode.title} を再生します`,
+        t('autoplay.podcastPlay', { type: getContentTypeName(item.type), title: podcast.title, episode: episode.title }),
       ]);
       pendingAudioStart = async () => {
       if (gen !== startGeneration) return;
@@ -203,7 +204,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         if (gen !== startGeneration) return;
         audioActive = false;
         audioFailed = true;
-        props.speech.speak('音声の再生に失敗しました。次のコンテンツへ進みます', { interrupt: true });
+        props.speech.speak(t('autoplay.audioFailedNext'), { interrupt: true });
       });
       try {
         await audio.play();
@@ -221,7 +222,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         console.error('Autoplay podcast play error:', err);
         audioFailed = true;
         props.speech.speak(
-          '音声の再生に失敗しました。ブラウザの自動再生制限の可能性があります。次のコンテンツへ進みます',
+          t('autoplay.audioFailedAutoplayNext'),
           { interrupt: true },
         );
       }
@@ -234,7 +235,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     const { streamUrl, headers } = await getStreamUrl(station.id);
     if (gen !== startGeneration) return;
     deliverOrDefer(() => {
-      props.speech.speakQueue([`${getContentTypeName(item.type)}、${station.name} を再生します`]);
+      props.speech.speakQueue([t('autoplay.radioPlay', { type: getContentTypeName(item.type), name: station.name })]);
       pendingAudioStart = async () => {
       if (gen !== startGeneration) return;
       const audio = new Audio();
@@ -249,7 +250,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         if (gen !== startGeneration) return;
         audioActive = false;
         audioFailed = true;
-        props.speech.speak('ラジオの再生に失敗しました。次のコンテンツへ進みます', { interrupt: true });
+        props.speech.speak(t('autoplay.radioFailedNext'), { interrupt: true });
       };
       audio.addEventListener('error', fail);
       if (headers && !Hls.isSupported()) {
@@ -299,10 +300,10 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     if (gen !== startGeneration) return;
     const articles: RSSItem[] = rssFeed.items.slice(0, 20);
     let nextArticle = 1;
-    const articleText = (a: RSSItem) => `${a.title}。${a.description}`;
+    const articleText = (a: RSSItem) => t('autoplay.episodeText', { title: a.title, description: a.description });
     deliverOrDefer(() =>
       startSpeechItem(
-        `${getContentTypeName(item.type)}、${feed.name} の記事を${articles.length}件読み上げます`,
+        t('autoplay.rssIntro', { type: getContentTypeName(item.type), name: feed.name, count: articles.length }),
         articles.length > 0 ? [articleText(articles[0])] : [],
         () => {
           if (nextArticle >= articles.length) return false;
@@ -320,10 +321,10 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     if (gen !== startGeneration) return;
     let nextEntry = 1;
     const entryText = (e: (typeof entries)[number]) =>
-      `${e.title}。${e.description ? `${e.description.slice(0, 200)}。` : ''}${e.bookmark_count > 0 ? `${e.bookmark_count}ブックマーク` : ''}`;
+      t('autoplay.entryText', { title: e.title, rest: `${e.description ? t('autoplay.descSuffix', { text: e.description.slice(0, 200) }) : ''}${e.bookmark_count > 0 ? t('autoplay.bookmarks', { count: e.bookmark_count }) : ''}` });
     deliverOrDefer(() =>
       startSpeechItem(
-        `${getContentTypeName(item.type)}、人気エントリーを${entries.length}件読み上げます`,
+        t('autoplay.hatenaIntro', { type: getContentTypeName(item.type), count: entries.length }),
         entries.length > 0 ? [entryText(entries[0])] : [],
         () => {
           if (nextEntry >= entries.length) return false;
@@ -360,7 +361,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
         // 一時停止中に失敗が分かったときも、案内は一時停止中に出さず再開時に届ける。
         // 案内が読み上げられれば、その後の静けさで通常どおり次へ進む
         deliverOrDefer(() =>
-          props.speech.speak(`${getContentTypeName(item.type)}、${item.title} を取得できませんでした。次のコンテンツへ進みます`, { interrupt: true }),
+          props.speech.speak(t('autoplay.loadFailedNext', { type: getContentTypeName(item.type), title: item.title }), { interrupt: true }),
         );
       })
       .finally(() => {
@@ -380,7 +381,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     setIsPlaying(false);
     setAutoplayPaused(false);
     setFinished(true);
-    props.speech.speak('プレイリストの最後に到達しました。おまかせを終了します', { interrupt: true });
+    props.speech.speak(t('autoplay.playlistEnd'), { interrupt: true });
   };
 
   // エンドレスでも、その周で 1 件も再生が始まらなかったら新しい組を作らずに終える（Q-1）。
@@ -390,7 +391,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     setIsPlaying(false);
     setAutoplayPaused(false);
     setFinished(true);
-    props.speech.speak('コンテンツを再生できませんでした。おまかせを終了します', { interrupt: true });
+    props.speech.speak(t('autoplay.noPlayableEnd'), { interrupt: true });
   };
 
   const goToItem = (index: number) => {
@@ -429,7 +430,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
 
   const nextContent = () => {
     if (finished()) {
-      props.speech.speak('プレイリストの最後です');
+      props.speech.speak(t('autoplay.playlistLast'));
       return;
     }
     if (currentIndex() >= playlist().length - 1 && !settings.endless) {
@@ -439,16 +440,16 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     advanceToNext();
     if (finished()) return; // 進んだ先でおまかせが終わっていたら、「次のコンテンツ」は言わない
     const item = currentItem();
-    if (item) props.speech.speak(`次のコンテンツ：${getContentTypeName(item.type)}、${item.title}`, { interrupt: true });
+    if (item) props.speech.speak(t('autoplay.nextContent', { type: getContentTypeName(item.type), title: item.title }), { interrupt: true });
   };
 
   const prevContent = () => {
     if (currentIndex() > 0) {
       goToItem(currentIndex() - 1);
       const item = currentItem();
-      if (item) props.speech.speak(`前のコンテンツ：${getContentTypeName(item.type)}、${item.title}`, { interrupt: true });
+      if (item) props.speech.speak(t('autoplay.prevContent', { type: getContentTypeName(item.type), title: item.title }), { interrupt: true });
     } else {
-      props.speech.speak('最初のコンテンツです');
+      props.speech.speak(t('autoplay.firstContent'));
     }
   };
 
@@ -457,11 +458,11 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     setPlaylist(newPlaylist);
     setCurrentIndex(0);
     if (newPlaylist.length > 0) {
-      props.speech.speak(`おまかせモードを開始します。${newPlaylist.length}個のコンテンツを用意しました`);
+      props.speech.speak(t('autoplay.start', { count: newPlaylist.length }));
       setIsPlaying(true);
       startItem(0);
     } else {
-      props.speech.speak('おまかせモードで再生するコンテンツがありません。介助者メニューのおまかせ設定を確認してください');
+      props.speech.speak(t('autoplay.empty'));
     }
   });
 
@@ -534,7 +535,7 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
   const fmtTime = (seconds: number): string => {
     const mins = Math.floor(seconds / 60);
     const secs = seconds % 60;
-    return `${mins}分${secs}秒`;
+    return t('autoplay.fmtTime', { mins, secs });
   };
 
   const currentItem = () => playlist()[currentIndex()];
@@ -580,15 +581,15 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
             itemsStartedThisRound++;
           }
         } catch {
-          props.speech.speak('再生に失敗しました。ブラウザの自動再生制限の可能性があります。');
+          props.speech.speak(t('autoplay.playFailedAutoplay'));
           return false;
         }
       }
       setIsPlaying(true);
       setAutoplayPaused(false);
     },
-    pauseMessage: '一時停止しました',
-    resumeMessage: '再開しました',
+    pauseMessage: t('common.paused'),
+    resumeMessage: t('common.resumed'),
   });
   const sleepTimer = createSleepTimerAction(props.speech);
   // おやすみタイマーの時間が来たら、おまかせの再生とカウントも止める(#104 段階 2b)
@@ -623,14 +624,14 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
       // 「止めるものがありません」と答えるのが正しい挙動）
       <GridSystem actions={(() => {
         const actionList: GridAction[] = [
-          { label: '戻る', action: endAutoplay },
+          { label: t('common.back'), action: endAutoplay },
           { label: '', action: () => {} },
           { label: '', action: () => {} },
           { label: '', action: () => {} },
           {
-            label: 'プレイリストが空です',
-            guideLabel: 'プレイリストが空です',
-            action: () => props.speech.speak('おまかせモードで再生するコンテンツがありません。介助者メニューのおまかせ設定を確認してください'),
+            label: t('autoplay.emptyLabel'),
+            guideLabel: t('autoplay.emptyLabel'),
+            action: () => props.speech.speak(t('autoplay.empty')),
           },
           { label: '', action: () => {} },
           sleepTimer.action(),
@@ -642,16 +643,16 @@ export default function AutoplayPlayer(props: AutoplayPlayerProps) {
     }>
       <GridSystem actions={(() => {
         const actionList: GridAction[] = [
-          { label: '戻る', action: endAutoplay },
-          { label: '前のコンテンツ', action: prevContent },
-          { ...wrappedLabel('次の\nコンテ|ンツ'), action: nextContent },
-          { ...wrappedLabel('今の\n内容と\n残り時間'), action: () => { const item = currentItem()!; props.speech.speak(`現在：${getContentTypeName(item.type)}、${item.title}。${item.description}。残り時間：${fmtTime(timeRemaining())}。プレイリスト：${currentIndex() + 1}/${playlist().length}`); } },
+          { label: t('common.back'), action: endAutoplay },
+          { label: t('autoplay.prevContentLabel'), action: prevContent },
+          { ...wrappedLabel(t('autoplay.nextContentLabel')), action: nextContent },
+          { ...wrappedLabel(t('autoplay.nowLabel')), action: () => { const item = currentItem()!; props.speech.speak(t('autoplay.nowInfo', { type: getContentTypeName(item.type), title: item.title, description: item.description, remaining: fmtTime(timeRemaining()), index: currentIndex() + 1, total: playlist().length })); } },
           {
             // 5 番は 8 番と同じ一時停止の状態を共有する「一時停止 / 再生」（layout.json の割り付け）。
             // 最後まで再生し終えたあとは、最初から再生し直す
             // 案内では状態で変わる生ラベルでなく静的な役割名で名指しする(#130 レビュー SHOULD-2 の (b))
-            guideLabel: '一時停止と再生',
-            label: finished() ? '再生' : isPlaying() ? '一時停止' : '再生',
+            guideLabel: t('autoplay.pauseGuide'),
+            label: finished() ? t('autoplay.playLabel') : isPlaying() ? t('autoplay.pauseLabel') : t('autoplay.playLabel'),
             action: () => {
               if (finished()) {
                 itemsStartedThisRound = 0; // 最初から再生し直すので、周の数え直しも最初から

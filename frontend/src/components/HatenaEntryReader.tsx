@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createSignal, onMount } from 'solid-js'
 import { useAppStore } from '../lib/store'
 import { fetchHatenaHot, fetchHatenaLatest } from '../lib/api-client'
@@ -39,12 +40,12 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
       if (startQueue.length > 0) {
         props.speech.speakQueue(startQueue)
       } else {
-        props.speech.speak('0件の記事を読み込みました')
+        props.speech.speak(t('hatenaEntry.loaded0'))
       }
     } catch (err) {
       console.error('Failed to load entries:', err)
       props.speech.speak(
-        'はてなブックマークの記事を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
+        t('hatenaEntry.loadFailed'),
       )
     } finally {
       setLoading(false)
@@ -61,10 +62,10 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
   const openComments = () => {
     const currentEntry = store.getCurrentEntry()
     if (currentEntry && currentEntry.comments_url) {
-      props.speech.speak('コメント一覧を表示します')
+      props.speech.speak(t('hatenaEntry.showComments'))
       props.onViewComments()
     } else {
-      props.speech.speak('コメントがありません')
+      props.speech.speak(t('hatenaEntry.noComments'))
     }
   }
 
@@ -78,7 +79,7 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         store.nextEntry()
         setTimeout(speakEntry, 100)
       } else {
-        props.speech.speak('最後の記事です')
+        props.speech.speak(t('hatenaEntry.last'))
       }
     },
     delay: 3000,
@@ -87,46 +88,46 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
   const actions = () => {
     const pageName =
       props.type === 'hot'
-        ? 'はてなブックマーク 人気エントリー'
-        : 'はてなブックマーク 新着エントリー'
+        ? t('hatenaEntry.hotTitle')
+        : t('hatenaEntry.latestTitle')
     const actionList: GridAction[] = [
       {
-        label: '戻る',
+        label: t('common.back'),
         action: () => {
           props.speech.stop()
           props.onBack()
         },
       },
       {
-        label: '前の記事',
+        label: t('hatenaEntry.prev'),
         action: () => {
           if (store.state.currentEntryIndex > 0) {
             store.prevEntry()
             setTimeout(speakEntry, 100)
           } else {
-            props.speech.speak('最初の記事です')
+            props.speech.speak(t('hatenaEntry.first'))
           }
         },
       },
       {
-        ...wrappedLabel('次の\n記事'),
+        ...wrappedLabel(t('hatenaEntry.nextLabel')),
         action: () => {
           if (store.state.currentEntryIndex < store.state.hatenaEntries.length - 1) {
             store.nextEntry()
             setTimeout(speakEntry, 100)
           } else {
-            props.speech.speak('最後の記事です')
+            props.speech.speak(t('hatenaEntry.last'))
           }
         },
       },
-      { ...wrappedLabel('記事の\n概要'), action: speakEntry },
+      { ...wrappedLabel(t('hatenaEntry.summaryLabel')), action: speakEntry },
       {
         label: loading()
-          ? '記事\n取得中…'
+          ? t('hatenaEntry.loadingLabel')
           : store.getCurrentEntry()
             ? centerTitle(store.getCurrentEntry()!.title, store.state.currentEntryIndex)
-            : '記事なし',
-        guideLabel: 'いまの記事の題名',
+            : t('hatenaEntry.noneLabel'),
+        guideLabel: t('hatenaEntry.currentGuide'),
         action: openComments,
       },
       { label: '', action: () => {} },
@@ -147,15 +148,15 @@ export default function HatenaEntryReader(props: HatenaEntryReaderProps) {
         onInit={() => {
           const pageName =
             props.type === 'hot'
-              ? 'はてなブックマーク 人気エントリー'
-              : 'はてなブックマーク 新着エントリー'
+              ? t('hatenaEntry.hotTitle')
+              : t('hatenaEntry.latestTitle')
           const entries = store.state.hatenaEntries
           const currentEntry = store.getCurrentEntry()
           if (entries.length > 0 && currentEntry) {
             // 読み込み済みのまま入り直したときも、案内に続けて今の記事を読み始める (#131)
             props.speech.speakQueue([
               pageName,
-              `${entries.length}件の記事があります`,
+              t('hatenaEntry.count', { count: entries.length }),
               ...hatenaEntryTexts(currentEntry),
             ])
           } else {

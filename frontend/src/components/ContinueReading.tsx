@@ -1,3 +1,4 @@
+import { t } from '../lib/i18n';
 import { createEffect, createSignal, onMount } from 'solid-js';
 import { SpeechManager } from '../lib/speech';
 import { recallListPosition, saveListPosition } from '../lib/list-position';
@@ -37,9 +38,9 @@ export default function ContinueReading(props: ContinueReadingProps) {
     restoreDone = true;
     if (restored > 0) setCurrentIndex(restored);
     if (recent.length === 0) {
-      props.speech.speak('前回の続きはまだありません');
+      props.speech.speak(t('progress.none'));
     } else {
-      props.speech.speakQueue([`前回の続きの一覧、${recent.length}件あります`, speakProgressText(recent[restored])]);
+      props.speech.speakQueue([t('continue.introCount', { count: recent.length }), speakProgressText(recent[restored])]);
     }
   });
 
@@ -49,7 +50,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
 
   const speakProgressText = (p: Progress): string => {
     const percent = Math.round((p.currentIndex / p.totalCount) * 100);
-    return `${getTypeText(p.type)}、${p.title}。進捗は${percent}パーセント、${p.currentIndex + 1}番目、全${p.totalCount}件中です`;
+    return t('continue.progressText', { type: getTypeText(p.type), title: p.title, percent, index: p.currentIndex + 1, total: p.totalCount });
   };
 
   const speakProgress = () => {
@@ -60,16 +61,16 @@ export default function ContinueReading(props: ContinueReadingProps) {
 
   const actions = () => {
     const actionList: GridAction[] = [
-      { label: '戻る', action: () => { props.speech.stop(); props.onBack(); } },
-      { label: '前の項目', action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakProgress(); } else { props.speech.speak('最初の進捗です'); } } },
-      { ...wrappedLabel('次の\n項目'), action: () => { if (currentIndex() < progressList().length - 1) { setCurrentIndex(currentIndex() + 1); speakProgress(); } else { props.speech.speak('最後の進捗です'); } } },
-      { ...wrappedLabel('進み\n具合'), action: speakProgress },
+      { label: t('common.back'), action: () => { props.speech.stop(); props.onBack(); } },
+      { label: t('continue.prev'), action: () => { if (currentIndex() > 0) { setCurrentIndex(currentIndex() - 1); speakProgress(); } else { props.speech.speak(t('continue.first')); } } },
+      { ...wrappedLabel(t('continue.nextLabel')), action: () => { if (currentIndex() < progressList().length - 1) { setCurrentIndex(currentIndex() + 1); speakProgress(); } else { props.speech.speak(t('continue.last')); } } },
+      { ...wrappedLabel(t('continue.progressLabel')), action: speakProgress },
       {
         label: progressList()[currentIndex()]
           ? `${progressList()[currentIndex()]!.title}`
-          : '進捗なし',
-        guideLabel: 'いまの項目の題名',
-        action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak('進捗がありません'); return; } props.speech.speak(`${p.title} の前回の続きから開きます`); props.onSelectProgress(p); },
+          : t('continue.noneLabel'),
+        guideLabel: t('continue.currentGuide'),
+        action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak(t('continue.none')); return; } props.speech.speak(t('continue.open', { title: p.title })); props.onSelectProgress(p); },
       },
       // 6 番は空き。進捗の削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
       { label: '', action: () => {} },
