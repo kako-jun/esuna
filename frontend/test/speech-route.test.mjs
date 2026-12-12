@@ -4,12 +4,15 @@ import { describe, test } from 'node:test';
 // SpeechManager が使うブラウザの API の偽物
 const spoken = [];
 let cancels = 0;
-globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+globalThis.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; this.lang = ''; this.voice = null; } };
 globalThis.window = {
   speechSynthesis: {
     onvoiceschanged: null,
-    getVoices: () => [{ lang: 'ja-JP', name: 'ja' }],
-    speak: (u) => spoken.push({ text: u.text, rate: u.rate, pitch: u.pitch, volume: u.volume }),
+    getVoices: () => [
+      { lang: 'ja-JP', name: 'ja-voice' },
+      { lang: 'en-US', name: 'en-voice' },
+    ],
+    speak: (u) => spoken.push({ text: u.text, rate: u.rate, pitch: u.pitch, volume: u.volume, lang: u.lang, voice: u.voice ? u.voice.name : null }),
     cancel: () => { cancels++; },
     pause() {}, resume() {}, speaking: false, paused: false,
   },
@@ -29,6 +32,8 @@ function fakeBuiltin(initial) {
     subscribe(l) { this.listeners.add(l); return () => this.listeners.delete(l); },
     set(s) { this.state = s; for (const l of this.listeners) l(s); },
     prepareAudio() { this.prepared++; },
+    observed: [],
+    observeFixedText(text) { this.observed.push(text); },
     markFailed() { this.failed++; this.set({ kind: 'failed', reason: 'error' }); },
     player: {
       setHandlers(h) { b.handlers = h; },
@@ -278,5 +283,131 @@ describe('SpeechManager の経路選択', () => {
     m.speak('一');
     assert.deepEqual(b.played.map((p) => p.texts), [['準備ができました'], ['一']]);
     assert.deepEqual(spoken.map((s) => s.text), []);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #117: 言語に応じた読み上げ経路。言語はモジュール共有の signal なので、
+// 各テストは必ず ja に戻す。
+// ---------------------------------------------------------------------------
+const i18n = await import('../src/lib/i18n/index.ts');
+const { splitSpeechSentences } = await import('../src/lib/speech.ts');
+
+describe('SpeechManager の言語追従(#117)', () => {
+  test('utterance の lang は en で en-US、ja で ja-JP', () => {
+    try {
+      reset();
+      const b = fakeBuiltin({ kind: 'off' });
+      const m = new SpeechManager(b);
+      i18n.setLanguage('en');
+      m.speak('Hello');
+      assert.equal(spoken.at(-1).lang, 'en-US');
+      i18n.setLanguage('ja');
+      m.speak('こんにちは');
+      assert.equal(spoken.at(-1).lang, 'ja-JP');
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('声の自動選択は言語に従い、明示的に選んだ声が両言語で優先される', () => {
+    try {
+      reset();
+      const b = fakeBuiltin({ kind: 'off' });
+      const m = new SpeechManager(b);
+      i18n.setLanguage('en');
+      m.speak('Hello');
+      assert.equal(spoken.at(-1).voice, 'en-voice');
+      i18n.setLanguage('ja');
+      m.speak('こんにちは');
+      assert.equal(spoken.at(-1).voice, 'ja-voice');
+      // 明示選択が勝つ(en の声を ja でも、ja の声を en でも使う)
+      m.setVoiceByName('en-voice');
+      m.speak('こんにちは');
+      assert.equal(spoken.at(-1).voice, 'en-voice');
+      i18n.setLanguage('en');
+      m.setVoiceByName('ja-voice');
+      m.speak('Hello');
+      assert.equal(spoken.at(-1).voice, 'ja-voice');
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('en でダウンロードした声が ready でもブラウザの声で読み、案内は英語で 1 回だけ', () => {
+    try {
+      reset();
+      const b = fakeBuiltin(READY);
+      const m = new SpeechManager(b);
+      i18n.setLanguage('en');
+      m.speak('Hello');
+      assert.equal(b.played.length, 0);
+      assert.deepEqual(spoken.map((s) => s.text), ['Reading with the browser voice', 'Hello']);
+      m.speak('Again');
+      assert.deepEqual(spoken.map((s) => s.text), ['Reading with the browser voice', 'Hello', 'Again']);
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('en でダウンロードした声が off ならブラウザの声だけで、案内は無い', () => {
+    try {
+      reset();
+      const b = fakeBuiltin({ kind: 'off' });
+      const m = new SpeechManager(b);
+      i18n.setLanguage('en');
+      m.speak('Hello');
+      assert.deepEqual(spoken.map((s) => s.text), ['Hello']);
+      assert.equal(b.played.length, 0);
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('ja で ready ならダウンロードした声で再生し、ブラウザ発話も案内も無い', () => {
+    try {
+      reset();
+      const b = fakeBuiltin(READY);
+      const m = new SpeechManager(b);
+      i18n.setLanguage('ja');
+      m.speak('こんにちは');
+      assert.equal(b.played.length, 1);
+      assert.deepEqual(spoken.map((s) => s.text), []);
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('fixed の観測は ja だけ。announceVoiceState は en ではブラウザの声で読む', () => {
+    try {
+      reset();
+      const b = fakeBuiltin(READY);
+      const m = new SpeechManager(b);
+      i18n.setLanguage('en');
+      m.speak('Fixed label', { fixed: true });
+      assert.deepEqual(b.observed, []);
+      // 状態の案内は en では playBuiltin ではなくブラウザの声
+      reset();
+      b.announce('Voice state');
+      assert.deepEqual(spoken.map((s) => s.text), ['Voice state']);
+      assert.equal(b.played.length, 0);
+      i18n.setLanguage('ja');
+      m.speak('固定文', { fixed: true });
+      assert.deepEqual(b.observed, ['固定文']);
+    } finally {
+      i18n.setLanguage('ja');
+    }
+  });
+
+  test('文の分割は en では ". " でも切り、ja では切らない', () => {
+    try {
+      i18n.setLanguage('en');
+      assert.deepEqual(splitSpeechSentences('Hello. World. Done'), ['Hello.', 'World.', 'Done']);
+      i18n.setLanguage('ja');
+      assert.deepEqual(splitSpeechSentences('Hello. World. Done'), ['Hello. World. Done']);
+      assert.deepEqual(splitSpeechSentences('一。二。三。'), ['一。', '二。', '三。']);
+    } finally {
+      i18n.setLanguage('ja');
+    }
   });
 });
