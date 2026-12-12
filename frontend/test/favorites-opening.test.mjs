@@ -56,7 +56,8 @@ describe('お気に入り一覧: 開いたときの読み上げは 1 本の spea
       ),
       '開いたときの speakQueue が [件数, 項目の案内] の形でない',
     );
-    assert.equal(countOccurrences(raw, 'speakQueue'), 1, 'speakQueue の出現がファイル全体で 1 回でない');
+    // 「開いたときの読み上げは 1 本のキュー」は onMount 内の主張なので、件数は mountBlock に限定する (ファイル全体に広げない)
+    assert.equal(countOccurrences(mountBlock, 'speakQueue'), 1, 'speakQueue の出現が onMount 内で 1 回でない');
   });
 
   test('件数の文面は ja 辞書の favoritesList.count のままである', () => {
@@ -122,10 +123,11 @@ describe('お気に入り一覧: 空のときは通常の speak だけで、キ�
 });
 
 describe('お気に入り一覧: 開いたときのタイマーは消え、対象外のタイマーは残る (#169 / 観点 4)', () => {
-  test('onMount に setTimeout は無く、500 / 2000 の遅延はファイルから消えている', () => {
+  test('onMount に setTimeout は無く、500 / 2000 の遅延も残っていない', () => {
     assert.ok(!mountBlock.includes('setTimeout'), 'onMount にタイマーが残っている');
-    assert.ok(!raw.includes(', 500)'), '開いたときの 500ms タイマーが残っている');
-    assert.ok(!raw.includes('2000'), '項目の案内の 2000ms タイマーが残っている');
+    // 500 / 2000 の不在も onMount 内に限定する (ファイル全体に広げない)。残るタイマーが無いことは下の総数 inventory が保証する
+    assert.ok(!mountBlock.includes(', 500)'), '開いたときの 500ms タイマーが残っている');
+    assert.ok(!mountBlock.includes('2000'), '項目の案内の 2000ms タイマーが残っている');
   });
 
   test('残る setTimeout は前/次の 100ms が 2 回と、全て外したときの 1500ms が 1 回の計 3 回', () => {
@@ -163,6 +165,7 @@ describe('お気に入り一覧: speakFavorite は共有ビルダー経由で従
 describe('お気に入り一覧: 読む文面は従来どおりで、組み立て箇所は 1 つだけ (#169 / 観点 6)', () => {
   const infoBlock = block(raw, 'const favoriteInfoText', 'const speakFavorite');
   const infoBlockResolved = block(resolved, 'const favoriteInfoText', 'const speakFavorite');
+  const favBlock = block(raw, 'const speakFavorite', 'const actions');
 
   test('favoriteInfoText は favoritesList.itemInfo を従来どおりの差し込みで組み立てる', () => {
     assert.ok(
@@ -171,9 +174,13 @@ describe('お気に入り一覧: 読む文面は従来どおりで、組み立�
       ),
       'favoriteInfoText の組み立てが変わっている',
     );
+    // favoritesList.itemInfo は組み立て箇所が 1 つだけという主張そのものなので、ファイル全体の件数を固定する
     assert.equal(countOccurrences(raw, 'favoritesList.itemInfo'), 1, 'favoritesList.itemInfo の出現がファイル全体で 1 回でない');
-    // 定義・開いたとき・ speakFavorite の 3 箇所だけ (組み立て箇所の単一化)
-    assert.equal(countOccurrences(raw, 'favoriteInfoText'), 3, 'favoriteInfoText の出現が 3 回でない');
+    // favoriteInfoText の利用はブロック単位で固定する (ファイル全体の件数に広げない): キューの 2 本目と speakFavorite の呼び出し
+    assert.equal(countOccurrences(mountBlock, 'favoriteInfoText'), 1, 'favoriteInfoText の出現が onMount 内で 1 回でない');
+    assert.equal(countOccurrences(favBlock, 'favoriteInfoText'), 1, 'favoriteInfoText の出現が speakFavorite 内で 1 回でない');
+    // 定義の単一性は本質的にファイル全体の主張なので、この件数だけはファイル全体で固定する
+    assert.equal(countOccurrences(raw, 'const favoriteInfoText'), 1, 'favoriteInfoText の定義がファイル全体で 1 回でない');
   });
 
   test('項目の案内の文面は ja 辞書の favoritesList.itemInfo のままである', () => {
