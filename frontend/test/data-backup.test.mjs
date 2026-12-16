@@ -522,3 +522,37 @@ describe('言語 en の往復(#117)', () => {
     assert.equal(storageLib.loadSettings().ui.language, 'ja')
   })
 })
+
+// ---------------------------------------------------------------------------
+// #117: 英語の端末で、言語の無い ui を取り込んだとき
+// テスト環境では detectLanguage() も日本語を返すので、上の検査だけでは取り込みの既定が
+// 自動判定へ戻っても気づけない。ここでは端末を英語(en-US)にして、それでも日本語になることを見る
+// ---------------------------------------------------------------------------
+const i18n = await import('../src/lib/i18n/index.ts')
+
+describe('英語の端末での言語の無い ui の取り込み(#117)', () => {
+  test('ui はあるが language が無い・対応外なら、端末が en-US でも日本語になる', () => {
+    const navigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    const hadDocument = 'document' in globalThis
+    const documentBefore = globalThis.document
+    Object.defineProperty(globalThis, 'navigator', { value: { language: 'en-US' }, configurable: true })
+    globalThis.document = {}
+    try {
+      // 前提: この状態の自動判定は英語
+      assert.equal(i18n.detectLanguage(), 'en')
+      for (const ui of [{ theme: 'light' }, { theme: 'light', language: 'fr' }]) {
+        const parsed = backup.parseBackupJson(
+          JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui } } }),
+        )
+        assert.equal(parsed.ok, true, JSON.stringify(ui))
+        assert.equal(parsed.data.settings.ui.language, 'ja', JSON.stringify(ui))
+        assert.equal(parsed.data.settings.ui.theme, 'light')
+      }
+    } finally {
+      if (navigatorDesc) Object.defineProperty(globalThis, 'navigator', navigatorDesc)
+      else delete globalThis.navigator
+      if (hadDocument) globalThis.document = documentBefore
+      else delete globalThis.document
+    }
+  })
+})

@@ -448,16 +448,32 @@ async function checkDataTab(chromium) {
     if (after.apiBaseUrl !== 'https://keep.example.test') failures.push('apiBaseUrl が変わった')
 
     // 言語の無い ui を取り込むと日本語になる(#117 の決定。端末の言語からの自動判定には戻さない)。
-    // 取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
-    await openCaregiverMenu(page)
-    await page.getByRole('tab', { name: 'データ' }).click()
-    const noLanguage = JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui: { theme: 'light' } } } })
-    await page.locator('.data-file-input').setInputFiles({ name: 'no-language.json', mimeType: 'application/json', buffer: Buffer.from(noLanguage) })
-    await page.waitForSelector('.data-confirm')
-    await Promise.all([page.waitForEvent('load'), page.locator('.data-confirm-yes').click()])
-    await page.waitForSelector('[role="gridcell"]')
-    const ui = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')).settings?.ui)
-    if (ui?.theme !== 'light' || ui?.language !== 'ja') failures.push(`言語の無い ui の取り込みで日本語にならない: ${JSON.stringify(ui)}`)
+    // ja-JP の端末では自動判定も日本語になり、取り込みの既定が自動判定へ戻っても気づけないので、
+    // この段だけ英語の端末(en-US)の別ページで確かめる。保存済みの言語を日本語にしておき、
+    // 日本語のデータタブから取り込む。取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
+    const enPage = await page.context().browser().newPage({ locale: 'en-US', viewport: { width: 1024, height: 768 } })
+    try {
+      enPage.on('pageerror', (e) => failures.push(`pageerror(en-US): ${e.message}`))
+      await openApp(enPage, Number(new URL(page.url()).port))
+      // 前提: 保存が無ければ、この端末では英語で起動する
+      await waitForCell(enPage, 'Favorites and tools')
+      await enPage.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ settings: { ui: { language: 'ja' } } })))
+      await enPage.reload()
+      await enPage.waitForSelector('[role="gridcell"]')
+      await openCaregiverMenu(enPage)
+      await enPage.getByRole('tab', { name: 'データ' }).click()
+      const noLanguage = JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui: { theme: 'light' } } } })
+      await enPage.locator('.data-file-input').setInputFiles({ name: 'no-language.json', mimeType: 'application/json', buffer: Buffer.from(noLanguage) })
+      await enPage.waitForSelector('.data-confirm')
+      await Promise.all([enPage.waitForEvent('load'), enPage.locator('.data-confirm-yes').click()])
+      await enPage.waitForSelector('[role="gridcell"]')
+      const ui = await enPage.evaluate(() => JSON.parse(localStorage.getItem('esuna')).settings?.ui)
+      if (ui?.theme !== 'light' || ui?.language !== 'ja') failures.push(`英語の端末で、言語の無い ui の取り込みが日本語にならない: ${JSON.stringify(ui)}`)
+      // 読み込み直したあとのマスも日本語
+      await waitForCell(enPage, LABELS.main.tools)
+    } finally {
+      await enPage.close()
+    }
   })
 }
 
