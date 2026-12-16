@@ -8,6 +8,7 @@ screens:
     title: メインメニュー
     kind: MAIN
     panels:
+      - { pos: 1, type: screen, to: news-hub, label: ニュース }
       - { pos: 2, type: screen, to: sns-hub, label: SNS }
       - { pos: 3, type: builtin, name: novel-list, label: 青空文庫 }
       - { pos: 4, type: screen, to: audio, label: Podcast / ラジオ }

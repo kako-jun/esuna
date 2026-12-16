@@ -1,6 +1,7 @@
 // 画面とパネルの標準ツリー(形式 panel-grid/1)。#164 段 1。
 //
-// 今の本人の画面のうち、メニュー種別(MAIN・M)の画面と、その 2〜7 番のマスを棚卸しした表と、
+// 今の本人の画面のうち、メニュー種別(MAIN・M)の画面と、そのマス(メインメニューは 1〜7 番、
+// それ以外は 2〜7 番)を棚卸しした表と、
 // その表からロケールごとの YAML を作る純粋関数。出力は docs/panel-grid/esuna-standard.{ja,en}.yaml に
 // 置き、test/panel-grid-standard.test.mjs で一致を保つ(UPDATE_PANEL_GRID=1 で書き出す)。
 //
@@ -12,8 +13,9 @@
 // 文言は辞書(lib/i18n/ja.ts・en.ts)から直接引く。i18n/index.ts は solid-js に依存するので使わない。
 //
 // 書かないもの:
-// - 固定マス(1 戻る・8 一時停止と再開・9 画面案内)。メインメニューの 1(ニュース)は位置の例外だが、
-//   形式が 2〜7 だけを書くので出力しない(表には source の照合のために残す)
+// - 固定マス(MAIN 以外の画面は 1 戻る・8 一時停止と再開・9 画面案内、メインメニューは 8・9)。
+//   メインメニューは戻る先が無いので、1 は固定マスではなく行き先(ニュース)として書く
+//   (docs/grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ考え)
 // - 一覧・本文・再生など、中身をアプリが作る画面。入口を builtin で書く
 // - 状態で変わる部分(いまの値・「いま」の印・8 のラベル)。ラベルは状態に依らない名前で書く
 
@@ -28,8 +30,16 @@ export const PANEL_GRID_APP = 'esuna'
 export const PANEL_GRID_BASE = 'esuna-standard/1'
 export const PANEL_GRID_LOCALES: readonly PanelGridLocale[] = ['ja', 'en']
 
-/** 形式が書くマスの位置(2〜7)。1・8・9 は固定マスで書かない */
+/** 形式が書くマスの位置(MAIN 以外の画面)。1・8・9 は固定マスで書かない */
 export const PANEL_POSITIONS: readonly number[] = [2, 3, 4, 5, 6, 7]
+
+/** 形式が書くマスの位置(メインメニュー)。戻るが無いので 1 も書き、固定マスは 8・9 だけ */
+export const MAIN_PANEL_POSITIONS: readonly number[] = [1, 2, 3, 4, 5, 6, 7]
+
+/** 画面種別ごとの、形式が書くマスの位置 */
+export function panelPositions(kind: ScreenSpec['kind']): readonly number[] {
+  return kind === 'MAIN' ? MAIN_PANEL_POSITIONS : PANEL_POSITIONS
+}
 
 const DICTIONARIES: Record<PanelGridLocale, Record<MessageKey, string>> = { ja, en }
 
@@ -84,7 +94,7 @@ export interface ScreenSpec {
   kind: 'MAIN' | 'M'
   /** App.tsx で 9 マスを組み立てる関数の名前(照合用) */
   source: string
-  /** マス。メインメニューだけ 1 番(行き先)を含む。出力は 2〜7 番だけ */
+  /** マス。メインメニューは 1〜7 番(1 は行き先)、それ以外は 2〜7 番 */
   panels: PanelSpec[]
 }
 
@@ -105,7 +115,7 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
     kind: 'MAIN',
     source: 'mainMenuActions',
     panels: [
-      // 1 番は位置の例外(行き先)。形式が 2〜7 だけを書くので出力しない
+      // 1 番は位置の例外(戻るが無いので行き先)。メインメニューだけ 1 番を書く
       { pos: 1, type: 'screen', to: 'news-hub', label: { key: 'app.menuNews' }, source: "'app.menuNews'" },
       { pos: 2, type: 'screen', to: 'sns-hub', label: { literal: 'SNS' }, source: "label: 'SNS'" },
       {
@@ -551,7 +561,7 @@ function renderPanel(dict: Record<MessageKey, string>, panel: PanelSpec): TreePa
   }
 }
 
-/** ロケールの標準ツリー(YAML に書く前の形)。2〜7 番のマスだけを位置順に持つ */
+/** ロケールの標準ツリー(YAML に書く前の形)。形式が書く位置(panelPositions)のマスだけを位置順に持つ */
 export function buildStandardTree(locale: PanelGridLocale): StandardTree {
   const dict = DICTIONARIES[locale]
   return {
@@ -564,7 +574,7 @@ export function buildStandardTree(locale: PanelGridLocale): StandardTree {
       title: lookup(dict, screen.titleKey),
       kind: screen.kind,
       panels: screen.panels
-        .filter((panel) => PANEL_POSITIONS.includes(panel.pos))
+        .filter((panel) => panelPositions(screen.kind).includes(panel.pos))
         .slice()
         .sort((a, b) => a.pos - b.pos)
         .map((panel) => renderPanel(dict, panel)),

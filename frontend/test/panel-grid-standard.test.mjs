@@ -1,6 +1,7 @@
 // 画面とパネルの標準ツリー(panel-grid/1)の検査 (#164 段 1)。
 // - 関数の出力と docs/panel-grid/esuna-standard.{ja,en}.yaml の完全一致(UPDATE_PANEL_GRID=1 のときは書き出して通す)
-// - 形式の約束: 固定マス(1・8・9)を書かない、各画面のパネルは 2〜7 の 6 マス以内、screen の to はツリー内の画面
+// - 形式の約束: 固定マスを書かない(MAIN 以外は 1・8・9、MAIN は 8・9)。パネルの位置は MAIN が 1〜7、
+//   それ以外が 2〜7。screen の to はツリー内の画面で、ホーム以外の全画面へ木の中のパネルから進める
 // - 棚卸しの表が今のコードと docs/layout/layout.json に一致していること(食い違いを拾う)
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
@@ -25,7 +26,22 @@ const APP_SOURCE = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), '
 const AUDIO_SETTINGS_SOURCE = fs.readFileSync(new URL('../src/lib/audio-settings.ts', import.meta.url), 'utf8')
 const LAYOUT = JSON.parse(fs.readFileSync(new URL('../../docs/layout/layout.json', import.meta.url), 'utf8'))
 
-const FIXED = [1, 8, 9]
+/** 固定マス(形式が書かない位置)。メインメニューは戻るが無いので 1 を行き先として書く */
+const FIXED = { MAIN: [8, 9], M: [1, 8, 9] }
+/** 形式が書く位置 */
+const ALLOWED = { MAIN: [1, 2, 3, 4, 5, 6, 7], M: [2, 3, 4, 5, 6, 7] }
+
+/** 書き出した YAML から、画面ごとの種別とパネルの位置を読む(書き出しの漏れを拾う) */
+function writtenScreens(yaml) {
+  return yaml
+    .split(/^ {2}- id: /m)
+    .slice(1)
+    .map((block) => ({
+      id: block.split('\n')[0],
+      kind: block.match(/^ {4}kind: (.+)$/m)[1],
+      positions: [...block.matchAll(/^ {6}- \{ pos: (\d+),/gm)].map((m) => Number(m[1])),
+    }))
+}
 
 describe('標準ツリーのファイル', () => {
   for (const locale of PANEL_GRID_LOCALES) {
@@ -60,21 +76,46 @@ describe('形式 panel-grid/1 の約束', () => {
       assert.match(yaml, new RegExp(`^format: panel-grid/1\napp: esuna\nbase: esuna-standard/1\nlocale: ${locale}\nscreens:\n`, 'm'))
     })
 
-    test(`PG-3 (${locale}): 固定マス(1・8・9)を書かず、各画面のパネルは 2〜7 の 6 マス以内で位置順`, () => {
+    test(`PG-3 (${locale}): 固定マスを書かず、パネルは MAIN が 1〜7・それ以外が 2〜7 の範囲で位置順`, () => {
       for (const screen of tree.screens) {
-        assert.ok(screen.panels.length <= 6, `${screen.id}: パネルが 6 を超える`)
+        const allowed = ALLOWED[screen.kind]
+        assert.ok(allowed, `${screen.id}: 種別 ${screen.kind}`)
+        assert.ok(screen.panels.length <= allowed.length, `${screen.id}: パネルが ${allowed.length} を超える`)
         const positions = screen.panels.map((p) => p.pos)
         for (const pos of positions) {
-          assert.ok(pos >= 2 && pos <= 7, `${screen.id}: pos ${pos} は 2〜7 の外`)
-          assert.ok(!FIXED.includes(pos), `${screen.id}: 固定マス ${pos} が出力に含まれる`)
+          assert.ok(allowed.includes(pos), `${screen.id}(${screen.kind}): pos ${pos} は ${allowed[0]}〜7 の外`)
+          assert.ok(!FIXED[screen.kind].includes(pos), `${screen.id}: 固定マス ${pos} が出力に含まれる`)
         }
+        if (screen.kind !== 'MAIN') assert.ok(!positions.includes(1), `${screen.id}: MAIN 以外の画面に pos 1 がある`)
+        assert.ok(!positions.includes(8) && !positions.includes(9), `${screen.id}: 8・9 が出力に含まれる`)
         assert.deepEqual(positions, [...positions].sort((a, b) => a - b), `${screen.id}: 位置順でない`)
         assert.equal(new Set(positions).size, positions.length, `${screen.id}: 同じ位置が 2 つある`)
       }
-      // 書き出した文字列の側でも確かめる(書き出しの漏れを拾う)
-      const written = [...yaml.matchAll(/^ {6}- \{ pos: (\d+),/gm)].map((m) => Number(m[1]))
-      assert.ok(written.length > 0)
-      for (const pos of written) assert.ok(pos >= 2 && pos <= 7, `出力に pos ${pos} がある`)
+      // メインメニューは 1〜7 を全部書く(1 はニュースへの行き先)
+      const main = tree.screens.find((s) => s.kind === 'MAIN')
+      assert.ok(main, 'MAIN の画面が無い')
+      assert.deepEqual(main.panels.map((p) => p.pos), ALLOWED.MAIN)
+      assert.deepEqual(main.panels[0], {
+        pos: 1,
+        type: 'screen',
+        to: 'news-hub',
+        label: (locale === 'ja' ? ja : en)['app.menuNews'],
+      })
+      // 書き出した文字列の側でも、画面ごとに確かめる(書き出しの漏れを拾う)
+      const written = writtenScreens(yaml)
+      assert.deepEqual(
+        written.map((s) => s.id),
+        ids,
+      )
+      for (const screen of written) {
+        assert.ok(screen.positions.length > 0, `出力の ${screen.id}: パネルが無い`)
+        for (const pos of screen.positions) {
+          assert.ok(ALLOWED[screen.kind].includes(pos), `出力の ${screen.id}(${screen.kind}): pos ${pos}`)
+        }
+        if (screen.kind !== 'MAIN') assert.ok(!screen.positions.includes(1), `出力の ${screen.id}: pos 1 がある`)
+        assert.ok(!screen.positions.includes(8) && !screen.positions.includes(9), `出力の ${screen.id}: 8・9 がある`)
+      }
+      assert.match(yaml, /^ {6}- \{ pos: 1, type: screen, to: news-hub, label: /m)
     })
 
     test(`PG-4 (${locale}): 固定マスの機能(戻る・一時停止と再開・画面案内)のパネルが無い`, () => {
@@ -101,13 +142,29 @@ describe('形式 panel-grid/1 の約束', () => {
       for (const m of yaml.matchAll(/^ {6}- \{ pos: \d+, type: screen, to: ([^,}]+)/gm)) assert.ok(ids.includes(m[1].trim()), `出力の to ${m[1]} がツリーに無い`)
     })
 
-    test(`PG-6 (${locale}): メインメニュー以外の画面は、どこかの screen パネルから入れる(ニュースだけはメインの 1 番からで、出力に無い)`, () => {
+    test(`PG-6 (${locale}): ホーム以外のどの画面にも、木の中の screen パネルから進める(ニュースも含む)`, () => {
       const targets = new Set(tree.screens.flatMap((s) => s.panels.filter((p) => p.type === 'screen').map((p) => p.to)))
+      const home = tree.screens.filter((s) => s.kind === 'MAIN').map((s) => s.id)
+      assert.deepEqual(home, ['main'])
       for (const id of ids) {
-        if (id === 'main' || id === 'news-hub') continue
-        assert.ok(targets.has(id), `${id} へ入る screen パネルが無い`)
+        if (home.includes(id)) continue
+        assert.ok(targets.has(id), `${id} へ進む screen パネルが無い`)
       }
-      assert.ok(!targets.has('news-hub'))
+      assert.ok(targets.has('news-hub'), 'news-hub へ進むパネルが無い')
+      // ホームから screen パネルをたどって、全画面に届く
+      const reached = new Set(home)
+      const queue = [...home]
+      while (queue.length) {
+        const current = queue.shift()
+        const screen = tree.screens.find((s) => s.id === current)
+        for (const panel of screen.panels) {
+          if (panel.type === 'screen' && !reached.has(panel.to)) {
+            reached.add(panel.to)
+            queue.push(panel.to)
+          }
+        }
+      }
+      assert.deepEqual([...reached].sort(), [...ids].sort(), 'ホームからたどれない画面がある')
     })
 
     test(`PG-7 (${locale}): パネルの種類ごとに必要な項目があり、ラベル・文は空でない`, () => {
