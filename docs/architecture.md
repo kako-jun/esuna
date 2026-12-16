@@ -126,6 +126,7 @@ frontend/src/
     ├── autoplay.ts              # 自動再生管理
     ├── content-scraper.ts       # コンテンツスクレイパー
     ├── grid-guide.ts            # グリッド案内
+    ├── panel-grid-standard.ts   # 画面とパネルの標準ツリー（panel-grid/1）の組み立てと YAML の書き出し（#164）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
@@ -367,6 +368,10 @@ class SpeechManager {
 | 9 | 画面案内 | 固定 |
 
 > **#104 の新仕様**（1＝戻る・8＝一時停止と再開・Escape / B＝戻るは段階 2a で実装済み。位置の統一は段階 3 で実装済み。メイン再編は段階 4 で実装済み）: 1＝戻る・8＝一時停止と再開・9＝画面案内は全画面で同じ。5＝その画面の主役。2〜7 は画面の種別ごとに意味を固定し、聞く画面（一覧・本文・再生）の 7 はおやすみタイマー。表と全画面の割り付けは [grid-layout.md](./grid-layout.md) が正本（元データは `docs/layout/layout.json`）。
+
+### 画面とパネルの標準ツリー
+
+`docs/panel-grid/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `panel-grid/1`）は、今のコードから生成した、メニュー画面とその 2〜7 番のマスの棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（1・8・9）は書かない。生成元は `frontend/src/lib/panel-grid-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/panel-grid-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる。更新は `UPDATE_PANEL_GRID=1 npm test`。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
 
 ### キーバインド
 - **1-9キー**: 各グリッドを直接選択
