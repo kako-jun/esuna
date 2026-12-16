@@ -452,6 +452,8 @@ async function checkDataTab(chromium) {
     // この段だけ英語の端末(en-US)の別ページで確かめる。保存済みの言語を日本語にしておき、
     // 日本語のデータタブから取り込む。取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
     const enPage = await page.context().browser().newPage({ locale: 'en-US', viewport: { width: 1024, height: 768 } })
+    const failuresBeforeEn = failures.length
+    let enFinished = false
     try {
       enPage.on('pageerror', (e) => failures.push(`pageerror(en-US): ${e.message}`))
       await openApp(enPage, Number(new URL(page.url()).port))
@@ -471,7 +473,10 @@ async function checkDataTab(chromium) {
       if (ui?.theme !== 'light' || ui?.language !== 'ja') failures.push(`英語の端末で、言語の無い ui の取り込みが日本語にならない: ${JSON.stringify(ui)}`)
       // 読み込み直したあとのマスも日本語
       await waitForCell(enPage, LABELS.main.tools)
+      enFinished = true
     } finally {
+      // 失敗したときは、この段の画面(英語の端末のページ)を残す。withPage が撮るのは元のページだけ
+      if (!enFinished || failures.length > failuresBeforeEn) await reportShot(enPage, 'navigation-data-tab-en')
       await enPage.close()
     }
   })
