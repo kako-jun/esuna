@@ -370,7 +370,9 @@ async function checkDataTab(chromium) {
   return withPage(chromium, async (page, failures) => {
     // 保存データを作る(お気に入り・設定・おまかせの設定。対象外の apiBaseUrl も入れておく)
     const sample = {
-      settings: { speech: { rate: 1.7, pitch: 1, volume: 1, voice: null, builtinVoice: null }, ui: { theme: 'dark' }, weather: { city: 'Osaka', enabled: true } },
+      // ui.language: 書き出し・取り込みの検査(sanitizeSettings)は言語が無い ui に 'ja' を足すので(#117)、
+      // 取り込み後と比べる元の値にも入れておく。並びは検査が作る順(theme → language)に合わせる
+      settings: { speech: { rate: 1.7, pitch: 1, volume: 1, voice: null, builtinVoice: null }, ui: { theme: 'dark', language: 'ja' }, weather: { city: 'Osaka', enabled: true } },
       favorites: [{ id: 'novel_1', type: 'novel', title: '走れメロス', data: {}, addedAt: '2026-01-01T00:00:00.000Z' }],
       progress: [{ id: 'p1', type: 'novel', title: '走れメロス', currentIndex: 2, totalCount: 9, lastReadAt: '2026-01-01T00:00:00.000Z', data: {} }],
       autoplaySettings: { enabledTypes: ['novel'], playDuration: 3, shuffle: false },
@@ -444,6 +446,39 @@ async function checkDataTab(chromium) {
       if (JSON.stringify(after[key]) !== JSON.stringify(sample[key])) failures.push(`取り込みで ${key} が戻らない`)
     }
     if (after.apiBaseUrl !== 'https://keep.example.test') failures.push('apiBaseUrl が変わった')
+
+    // 言語の無い ui を取り込むと日本語になる(#117 の決定。端末の言語からの自動判定には戻さない)。
+    // ja-JP の端末では自動判定も日本語になり、取り込みの既定が自動判定へ戻っても気づけないので、
+    // この段だけ英語の端末(en-US)の別ページで確かめる。保存済みの言語を日本語にしておき、
+    // 日本語のデータタブから取り込む。取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
+    const enPage = await page.context().browser().newPage({ locale: 'en-US', viewport: { width: 1024, height: 768 } })
+    const failuresBeforeEn = failures.length
+    let enFinished = false
+    try {
+      enPage.on('pageerror', (e) => failures.push(`pageerror(en-US): ${e.message}`))
+      await openApp(enPage, Number(new URL(page.url()).port))
+      // 前提: 保存が無ければ、この端末では英語で起動する
+      await waitForCell(enPage, 'Favorites and tools')
+      await enPage.evaluate(() => localStorage.setItem('esuna', JSON.stringify({ settings: { ui: { language: 'ja' } } })))
+      await enPage.reload()
+      await enPage.waitForSelector('[role="gridcell"]')
+      await openCaregiverMenu(enPage)
+      await enPage.getByRole('tab', { name: 'データ' }).click()
+      const noLanguage = JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui: { theme: 'light' } } } })
+      await enPage.locator('.data-file-input').setInputFiles({ name: 'no-language.json', mimeType: 'application/json', buffer: Buffer.from(noLanguage) })
+      await enPage.waitForSelector('.data-confirm')
+      await Promise.all([enPage.waitForEvent('load'), enPage.locator('.data-confirm-yes').click()])
+      await enPage.waitForSelector('[role="gridcell"]')
+      const ui = await enPage.evaluate(() => JSON.parse(localStorage.getItem('esuna')).settings?.ui)
+      if (ui?.theme !== 'light' || ui?.language !== 'ja') failures.push(`英語の端末で、言語の無い ui の取り込みが日本語にならない: ${JSON.stringify(ui)}`)
+      // 読み込み直したあとのマスも日本語
+      await waitForCell(enPage, LABELS.main.tools)
+      enFinished = true
+    } finally {
+      // 失敗したときは、この段の画面(英語の端末のページ)を残す。withPage が撮るのは元のページだけ
+      if (!enFinished || failures.length > failuresBeforeEn) await reportShot(enPage, 'navigation-data-tab-en')
+      await enPage.close()
+    }
   })
 }
 
@@ -1220,7 +1255,8 @@ async function checkFavoritesEdgeCases(chromium) {
       if (!(await center()).includes('乙一')) failures.push(`同じ作品の開き直しで古い結果が入った: ${await center()}`)
     })
 
-    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後に案内と本文を 1 本の鎖で読む #131)
+    // 5) 取得完了のすぐあとに戻っても、離れた画面で読み上げない(500ms 後に開始案内と区切りの案内を 1 本の鎖で読む。
+    //    本文は 4 番を押したときだけ読む #137)
     await step('離れた後の読み上げ', async () => {
       await page.unroute('**/api/novels/content*')
       await page.route('**/api/novels/content*', (route) =>
@@ -1238,12 +1274,14 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.waitForSelector('[role="gridcell"]')
       await pressLabel(page, LABELS.main.novel)
       await waitForCell(page, LABELS.favAdd)
-      // 対照: 離れなければ、案内と本文が読み上げられる(スパイが効いている確認)
+      // 対照: 離れなければ、開始案内と区切りの案内が読み上げられる(スパイが効いている確認)。
+      // 区切りの案内(「テスト」、区切り 1（全4個）。丙一)は文単位の鎖で読むので、見出しの「丙一」が 1 文になる
       await pressUntilCenterChanges('5')
       await waitForCell(page, '丙一', 8000)
       await page.waitForTimeout(3200)
       const stay = await page.evaluate(() => window.__spoken.join('|'))
-      if (!stay.includes('開きました') || !stay.includes('丙一の本文')) failures.push(`対照: 離れないのに案内・本文が読み上げられない: ${stay}`)
+      if (!stay.includes('開きました') || !stay.split('|').includes('丙一')) failures.push(`対照: 離れないのに開始案内・区切りの案内が読み上げられない: ${stay}`)
+      if (stay.includes('丙一の本文です')) failures.push(`開いただけで本文を読んだ(#137): ${stay}`)
       await pressUntilCenter('1', 'こころ')
       // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
       await openAndLeaveQuickly('丙')
@@ -1251,8 +1289,10 @@ async function checkFavoritesEdgeCases(chromium) {
       await waitForCell(page, LABELS.favAdd, 3000)
       if (!(await center()).includes('こころ')) failures.push(`本文の画面を離れていない: ${await center()}`)
       await page.evaluate(() => { window.__spokenAtLeave = window.__spoken.length })
-      await page.waitForTimeout(3500) // 案内と本文の鎖が動くはずの時間(500ms 後)
-      // 戻った先の一覧が自分で読む案内は除く(本文の案内・本文の読み上げだけを見る)
+      await page.waitForTimeout(3500) // 開始案内と区切りの案内の鎖が動くはずの時間(500ms 後)
+      // 戻った先の一覧が自分で読む案内は除く(本文の画面の開始案内・区切りの案内だけを見る)。
+      // 鎖は 1 本なので、開始案内(開きました)と区切りの案内の前半(区切り)のどちらかで捕まる。
+      // 'の本文です' は、離れた画面で本文まで読み始めてしまう退行を捕まえるために残す
       const after = await page.evaluate(() => window.__spoken.slice(window.__spokenAtLeave).filter((t) => t.includes('開きました') || t.includes('の本文です') || t.includes('区切り')))
       if (after.length > 0) failures.push(`離れた画面で読み上げが動いた: ${after.join('|')}`)
     })

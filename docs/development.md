@@ -100,6 +100,7 @@ npm run e2e:recorder              # フェイクマイクで録音 → 停止 �
 - `E2E_ONLY=検査名,…` でその suite 内の検査だけ実行、`E2E_REPORT_DIR=dir` で失敗時のスクリーンショットを保存、`PLAYWRIGHT_CHROMIUM_PATH` で Chromium の実行ファイルを指定できる
 - CI は suite ごとに matrix で並列実行し、失敗時は `e2e-report-<suite>` を artifact に上げる
 - 録音は Chromium の `--use-fake-device-for-media-stream --use-fake-ui-for-media-stream`（`e2e/lib.mjs`）でフェイクマイクを使う
+- 画面の言語は `e2e/lib.mjs` の `launchBrowser` が、`browser.newContext` と `browser.newPage` の両方を包んで locale を既定で `ja-JP` にし、日本語に固定する（`newPage` が内部で `newContext` を通るという Playwright の作りには頼らない）。Playwright の既定は `en-US` で、そのままだと `detectLanguage()` が英語 UI を選び、日本語のラベルや読み上げを待つ検査が全部時間切れになるため。英語 UI を検査したいときは、そのコンテキストに `locale: 'en-US'` を渡す（呼び出し側の指定が勝つ）。`locale: undefined` は渡していないのと同じで `ja-JP` になる
 - suite 名の正本は `e2e/suites.mjs`。`package.json` の `e2e:<suite>`・CI の matrix との一致は `test/e2e-suites.test.mjs`（`npm test`）が検査する。suite を足すときは 3 か所を揃える
 - サーバーは OS 任せのポート（`127.0.0.1:0`）で立てるので、別の e2e と並走しても衝突しない。起動・ブラウザ起動の失敗は検査の失敗として記録される
 - 待ち時間は `src/lib/pwa-update.ts` の定数（`OVERLAY_DELAY_MS` / `FALLBACK_RELOAD_MS` / `DEFER_CHECK_INTERVAL_MS`）から導く。`pwa-update.ts` を直接 import するため、e2e は `node --experimental-strip-types` で実行する（`npm run e2e*` は設定済み）
