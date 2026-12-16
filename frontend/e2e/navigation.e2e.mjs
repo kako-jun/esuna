@@ -370,7 +370,9 @@ async function checkDataTab(chromium) {
   return withPage(chromium, async (page, failures) => {
     // 保存データを作る(お気に入り・設定・おまかせの設定。対象外の apiBaseUrl も入れておく)
     const sample = {
-      settings: { speech: { rate: 1.7, pitch: 1, volume: 1, voice: null, builtinVoice: null }, ui: { theme: 'dark' }, weather: { city: 'Osaka', enabled: true } },
+      // ui.language: 書き出し・取り込みの検査(sanitizeSettings)は言語が無い ui に 'ja' を足すので(#117)、
+      // 取り込み後と比べる元の値にも入れておく。並びは検査が作る順(theme → language)に合わせる
+      settings: { speech: { rate: 1.7, pitch: 1, volume: 1, voice: null, builtinVoice: null }, ui: { theme: 'dark', language: 'ja' }, weather: { city: 'Osaka', enabled: true } },
       favorites: [{ id: 'novel_1', type: 'novel', title: '走れメロス', data: {}, addedAt: '2026-01-01T00:00:00.000Z' }],
       progress: [{ id: 'p1', type: 'novel', title: '走れメロス', currentIndex: 2, totalCount: 9, lastReadAt: '2026-01-01T00:00:00.000Z', data: {} }],
       autoplaySettings: { enabledTypes: ['novel'], playDuration: 3, shuffle: false },
@@ -444,6 +446,18 @@ async function checkDataTab(chromium) {
       if (JSON.stringify(after[key]) !== JSON.stringify(sample[key])) failures.push(`取り込みで ${key} が戻らない`)
     }
     if (after.apiBaseUrl !== 'https://keep.example.test') failures.push('apiBaseUrl が変わった')
+
+    // 言語の無い ui を取り込むと日本語になる(#117 の決定。端末の言語からの自動判定には戻さない)。
+    // 取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
+    await openCaregiverMenu(page)
+    await page.getByRole('tab', { name: 'データ' }).click()
+    const noLanguage = JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui: { theme: 'light' } } } })
+    await page.locator('.data-file-input').setInputFiles({ name: 'no-language.json', mimeType: 'application/json', buffer: Buffer.from(noLanguage) })
+    await page.waitForSelector('.data-confirm')
+    await Promise.all([page.waitForEvent('load'), page.locator('.data-confirm-yes').click()])
+    await page.waitForSelector('[role="gridcell"]')
+    const ui = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')).settings?.ui)
+    if (ui?.theme !== 'light' || ui?.language !== 'ja') failures.push(`言語の無い ui の取り込みで日本語にならない: ${JSON.stringify(ui)}`)
   })
 }
 
@@ -1246,6 +1260,7 @@ async function checkFavoritesEdgeCases(chromium) {
       await page.waitForTimeout(3200)
       const stay = await page.evaluate(() => window.__spoken.join('|'))
       if (!stay.includes('開きました') || !stay.split('|').includes('丙一')) failures.push(`対照: 離れないのに開始案内・区切りの案内が読み上げられない: ${stay}`)
+      if (stay.includes('丙一の本文です')) failures.push(`開いただけで本文を読んだ(#137): ${stay}`)
       await pressUntilCenter('1', 'こころ')
       // 本番: 開いて内容が出たらすぐ(案内の 500ms 前に)戻る。開く操作のあとに長く待たない(待つと案内が先に動く)
       await openAndLeaveQuickly('丙')

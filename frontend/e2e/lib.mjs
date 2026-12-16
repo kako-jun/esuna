@@ -85,8 +85,9 @@ export function stopServer(server) {
 /**
  * Chromium を起動する。マイクはフェイク(許可ダイアログなし)。PLAYWRIGHT_CHROMIUM_PATH があればそれを使う。
  * 検査は日本語 UI が前提。Playwright の既定の locale は en-US で、そのままだと端末の言語から英語 UI に
- * なるので、新しいコンテキストの locale を ja-JP にする。browser.newPage も内部で newContext を通るので
- * 両方に効く。呼び出し側が locale を渡せばそちらが勝つ。
+ * なるので、browser.newContext と browser.newPage の両方で locale を既定 ja-JP にする(newPage が内部で
+ * newContext を通るかどうかに頼らない。両方を通っても同じ値になるだけ)。呼び出し側が locale を渡せば
+ * そちらが勝つ。`locale: undefined` は渡していない扱い(ja-JP)にする。
  */
 export async function launchBrowser(chromium) {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH
@@ -94,8 +95,11 @@ export async function launchBrowser(chromium) {
     ...(executablePath ? { executablePath } : {}),
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   })
+  const withLocale = (options) => ({ ...options, locale: options?.locale ?? 'ja-JP' })
   const newContext = browser.newContext.bind(browser)
-  browser.newContext = (options = {}) => newContext({ locale: 'ja-JP', ...options })
+  const newPage = browser.newPage.bind(browser)
+  browser.newContext = (options) => newContext(withLocale(options))
+  browser.newPage = (options) => newPage(withLocale(options))
   return browser
 }
 
