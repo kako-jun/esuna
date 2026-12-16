@@ -14,14 +14,14 @@ screens:
       - { pos: 4, type: screen, to: audio, label: Podcast / Radio }
       - { pos: 5, type: builtin, name: resume-latest-progress, label: Continue from before }
       - { pos: 6, type: screen, to: tools, label: Favorites and tools }
-      - { pos: 7, type: screen, to: settings, label: Settings/ Help }
+      - { pos: 7, type: screen, to: settings, label: Settings / Help }
   - id: news-hub
     title: News
     kind: M
     panels:
       - { pos: 2, type: builtin, name: hatena-hot, label: Hatena Bookmark popular }
       - { pos: 3, type: builtin, name: hatena-latest, label: Hatena Bookmark newest }
-      - { pos: 4, type: builtin, name: rss-feeds, label: RSSNews }
+      - { pos: 4, type: builtin, name: rss-feeds, label: RSS News }
       - { pos: 5, type: builtin, name: read-weather, label: "Read today's weather" }
       - { pos: 6, type: empty }
       - { pos: 7, type: empty }
@@ -49,19 +49,19 @@ screens:
     title: Favorites and tools
     kind: M
     panels:
-      - { pos: 2, type: builtin, name: read-time, label: Readthetime }
+      - { pos: 2, type: builtin, name: read-time, label: Read the time }
       - { pos: 3, type: builtin, name: favorites, label: Favorites }
-      - { pos: 4, type: builtin, name: autoplay-player, label: Startautoplay }
+      - { pos: 4, type: builtin, name: autoplay-player, label: Start autoplay }
       - { pos: 5, type: builtin, name: timer, label: Timer }
-      - { pos: 6, type: builtin, name: voice-memo, label: Voicememo }
-      - { pos: 7, type: builtin, name: continue-reading, label: List ofpreviousitems }
+      - { pos: 6, type: builtin, name: voice-memo, label: Voice memo }
+      - { pos: 7, type: builtin, name: continue-reading, label: List of previous items }
   - id: settings
     title: Settings and help
     kind: M
     panels:
-      - { pos: 2, type: screen, to: settings-audio, label: Voicesettings }
+      - { pos: 2, type: screen, to: settings-audio, label: Voice settings }
       - { pos: 3, type: screen, to: help, label: Help }
-      - { pos: 4, type: screen, to: caregiver-confirm, label: Caregivermenu }
+      - { pos: 4, type: screen, to: caregiver-confirm, label: Caregiver menu }
       - { pos: 5, type: empty }
       - { pos: 6, type: empty }
       - { pos: 7, type: empty }
@@ -99,9 +99,9 @@ screens:
     title: Help
     kind: M
     panels:
-      - { pos: 2, type: phrase, id: help-first, label: Firstguide, text: "This is the first guide. The screen is divided into 9 areas. On every screen, number 1 is back, number 8 is pause and resume, and number 9 is the screen guide. On list, text, and playback screens, number 7 is the sleep timer. Only on the main menu, number 1 is also a destination, because there is nowhere to go back to.On the main menu, number 1 is News, 2 is SNS, 3 is Aozora Bunko, 4 is Podcast and Radio, 5 is Continue from before, 6 is Favorites and tools, and 7 is Settings and help. For News and SNS, pressing them opens a \"Which site?\" screen, where you choose a site before moving to the content. Number 5, Continue from before, resumes the most recent item you read or listened to. If there is no record, it reads \"There is nothing to continue from yet\"." }
+      - { pos: 2, type: phrase, id: help-first, label: First guide, text: "This is the first guide. The screen is divided into 9 areas. On every screen, number 1 is back, number 8 is pause and resume, and number 9 is the screen guide. On list, text, and playback screens, number 7 is the sleep timer. Only on the main menu, number 1 is also a destination, because there is nowhere to go back to.On the main menu, number 1 is News, 2 is SNS, 3 is Aozora Bunko, 4 is Podcast and Radio, 5 is Continue from before, 6 is Favorites and tools, and 7 is Settings and help. For News and SNS, pressing them opens a \"Which site?\" screen, where you choose a site before moving to the content. Number 5, Continue from before, resumes the most recent item you read or listened to. If there is no record, it reads \"There is nothing to continue from yet\"." }
       - { pos: 3, type: phrase, id: help-features, label: Features, text: "Let me explain the available features. In News, you can check Hatena Bookmark popular and newest entries, RSS News, and today's weather. In SNS, you can check public posts on Mastodon and Bluesky. X is not supported. You can also use Aozora Bunko works, Podcasts, and Radio. 5ch is not supported yet; you can check board names only. Favorites, timers, voice memos, and autoplay are in number 6 on the main menu, Favorites and tools." }
-      - { pos: 4, type: phrase, id: help-touch, label: Touchcontrolsexplained, text: "Let me explain touch controls. Tap the screen: selects that area and reads it aloud. Tap the same place again: runs it. If you slide your finger across a boundary, the selection so far is cleared, and the next tap starts from reading aloud. Sliding never runs anything. On supported devices, it vibrates briefly when you slide into another area and when you run something. The first drag right after opening the page may not vibrate. Vibration can be turned off in the caregiver menu." }
+      - { pos: 4, type: phrase, id: help-touch, label: Touch controls explained, text: "Let me explain touch controls. Tap the screen: selects that area and reads it aloud. Tap the same place again: runs it. If you slide your finger across a boundary, the selection so far is cleared, and the next tap starts from reading aloud. Sliding never runs anything. On supported devices, it vibrates briefly when you slide into another area and when you run something. The first drag right after opening the page may not vibrate. Vibration can be turned off in the caregiver menu." }
       - { pos: 5, type: phrase, id: help-keyboard, label: Keyboard controls, text: "Let me explain keyboard controls. Keys 1 to 9 (the numeric keypad also works): the same as tapping that area; the first press reads aloud, and pressing the same key again runs it. Arrow keys: move between areas. Enter key: runs the selected area. Escape key: back (the same as number 1). Number 8 stops and resumes reading. The directional pad and the A and B buttons on a gamepad work like the arrow keys, Enter, and Escape." }
-      - { pos: 6, type: phrase, id: help-voice, label: Voicefeaturesexplained, text: "Let me explain the voice features. Every operation is guided by voice. From Voice settings in Settings and help, you can adjust the speech speed and volume. You can pause reading at any time with number 8, and pressing it again resumes from where it stopped. On listening screens, number 7 is the sleep timer; each press cycles through off, 15 minutes, 30 minutes, and 60 minutes." }
+      - { pos: 6, type: phrase, id: help-voice, label: Voice features explained, text: "Let me explain the voice features. Every operation is guided by voice. From Voice settings in Settings and help, you can adjust the speech speed and volume. You can pause reading at any time with number 8, and pressing it again resumes from where it stopped. On listening screens, number 7 is the sleep timer; each press cycles through off, 15 minutes, 30 minutes, and 60 minutes." }
       - { pos: 7, type: phrase, id: help-auto-nav, label: Auto navigation, text: "Let me explain auto navigation. If you turn on Move on automatically in Setup in the caregiver menu, after the voice reading finishes, it moves to the next content automatically. You can browse continuously hands-free." }

@@ -7,8 +7,12 @@
 //
 // 画面の描き方はまだ変えない。今の画面のマスは App.tsx の各 *Actions 関数に直書きで、
 // signal や読み上げを閉じ込めた関数なので、ここからは参照できない。そのため下の表は App.tsx を
-// 写したもので、テストが App.tsx(ラベルの辞書キーの並び・遷移先・画面名)と
-// docs/layout/layout.json(画面の並び・種別・空きの位置)に照らして食い違いを拾う。
+// 写したもので、テストが App.tsx(各画面の 9 マスの並びをマスごとに切り出し、空き・遷移先・ラベルの
+// 辞書キー・読み上げ名・案内名・押して読む文・画面名)と docs/layout/layout.json(画面の並び・種別・
+// 空きの位置)に照らして食い違いを拾う。
+//
+// 英語の wrappedLabel のマスは、語の間に空白を入れて書く(「Read the time」)。今のアプリは英語でも
+// 空白なしで詰めて読む(「Readthetime」)が、これはアプリの不具合で別に直す。ツリーは意図して違う。
 //
 // 文言は辞書(lib/i18n/ja.ts・en.ts)から直接引く。i18n/index.ts は solid-js に依存するので使わない。
 //
@@ -51,12 +55,20 @@ type Vars = Record<string, VarValue>
  * ラベルの出どころ。今のコードが声で読む名前(画面案内で名指しする名前)を再現する。
  * - literal: コードに直書きの文字列
  * - key: 辞書のキー。guide(コードの guideLabel)> spoken(wrappedLabel の第 2 引数)> key の順に使う。
- *   wrapped は wrappedLabel 経由のマス(「|」と改行を詰めて読む)。そうでないマスは改行を区切りとして読む
+ *   wrapped は wrappedLabel 経由のマス(「|」と改行を詰めて読む。英語は語の間に空白を入れる)。
+ *   そうでないマスは改行を区切りとして読む。pipeInWord は、英語の文言の「|」が語の途中にある(Favor|ites)印
  * - valueTemplate: いまの値を差し込む文言(速度設定・音量)。値の差し込み位置と、その前の区切りを除いた名前
  */
 export type LabelSource =
   | { literal: string }
-  | { key: MessageKey; wrapped?: boolean; spoken?: MessageKey; guide?: MessageKey; vars?: Vars }
+  | {
+      key: MessageKey
+      wrapped?: boolean
+      spoken?: MessageKey
+      guide?: MessageKey
+      vars?: Vars
+      pipeInWord?: boolean
+    }
   | { valueTemplate: MessageKey }
 
 /** phrase の文。辞書の文をこの順につなぐ(コードの speak の引数と同じ組み立て) */
@@ -81,7 +93,14 @@ export type PanelSpec =
       /** 押すと移る App.tsx の Page(移らない機能は無し) */
       page?: string
     }
-  | { pos: number; type: 'phrase'; id: string; label: LabelSource; text: TextSource; source: string }
+  | {
+      pos: number
+      type: 'phrase'
+      id: string
+      label: LabelSource
+      text: TextSource
+      source: string
+    }
 
 export interface ScreenSpec {
   /** 画面 id。App.tsx の Page の値 */
@@ -116,7 +135,13 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
     source: 'mainMenuActions',
     panels: [
       // 1 番は位置の例外(戻るが無いので行き先)。メインメニューだけ 1 番を書く
-      { pos: 1, type: 'screen', to: 'news-hub', label: { key: 'app.menuNews' }, source: "'app.menuNews'" },
+      {
+        pos: 1,
+        type: 'screen',
+        to: 'news-hub',
+        label: { key: 'app.menuNews' },
+        source: "'app.menuNews'",
+      },
       { pos: 2, type: 'screen', to: 'sns-hub', label: { literal: 'SNS' }, source: "label: 'SNS'" },
       {
         pos: 3,
@@ -211,7 +236,7 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
         name: 'sns-mastodon',
         page: 'sns',
         label: { literal: 'Mastodon' },
-        source: "label: 'Mastodon'",
+        source: "openSNS('mastodon'",
       },
       {
         pos: 3,
@@ -219,7 +244,7 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
         name: 'sns-bluesky',
         page: 'sns',
         label: { literal: 'Bluesky' },
-        source: "label: 'Bluesky'",
+        source: "openSNS('bluesky'",
       },
       empty(4),
       empty(5),
@@ -275,7 +300,7 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
         type: 'builtin',
         name: 'favorites',
         page: 'favorites',
-        label: { key: 'app.favoritesLabel', wrapped: true },
+        label: { key: 'app.favoritesLabel', wrapped: true, pipeInWord: true },
         source: "'app.favoritesLabel'",
       },
       {
@@ -326,7 +351,13 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
         label: { key: 'app.audioSettingsLabel', wrapped: true },
         source: "'app.audioSettingsLabel'",
       },
-      { pos: 3, type: 'screen', to: 'help', label: { key: 'app.menuHelp' }, source: "'app.menuHelp'" },
+      {
+        pos: 3,
+        type: 'screen',
+        to: 'help',
+        label: { key: 'app.menuHelp' },
+        source: "'app.menuHelp'",
+      },
       {
         pos: 4,
         type: 'screen',
@@ -425,7 +456,11 @@ export const STANDARD_SCREENS: readonly ScreenSpec[] = [
         type: 'phrase',
         id: 'help-first',
         label: { key: 'app.helpFirstLabel', wrapped: true },
-        text: [{ key: 'app.helpFirstStart' }, { key: 'app.helpPromise' }, { key: 'app.helpFirstRest' }],
+        text: [
+          { key: 'app.helpFirstStart' },
+          { key: 'app.helpPromise' },
+          { key: 'app.helpFirstRest' },
+        ],
         source: "'app.helpFirstLabel'",
       },
       {
@@ -520,7 +555,11 @@ function fill(dict: Record<MessageKey, string>, template: string, vars?: Vars): 
   })
 }
 
-function renderLabel(dict: Record<MessageKey, string>, source: LabelSource): string {
+function renderLabel(
+  locale: PanelGridLocale,
+  dict: Record<MessageKey, string>,
+  source: LabelSource,
+): string {
   if ('literal' in source) return source.literal
   if ('valueTemplate' in source) {
     // 「速度設定　{value}」「音量：\n{value}」から、値と、その前の区切り(空白・コロン)を除いた名前
@@ -533,29 +572,47 @@ function renderLabel(dict: Record<MessageKey, string>, source: LabelSource): str
   if (source.spoken) return fill(dict, lookup(dict, source.spoken), source.vars)
   const label = fill(dict, lookup(dict, source.key), source.vars)
   // wrappedLabel は「|」と改行を詰めて読む。そうでないマスは改行を区切り(guide.spokenJoiner)として読む
-  return source.wrapped
-    ? label.replace(/[\n|]/g, '')
-    : label.replace(/\n/g, lookup(dict, 'guide.spokenJoiner'))
+  if (!source.wrapped) return label.replace(/\n/g, lookup(dict, 'guide.spokenJoiner'))
+  if (locale === 'ja') return label.replace(/[\n|]/g, '')
+  // 英語は語の間に空白を 1 つ入れる(「Read|the|time」→「Read the time」、「Settings|/ Help」→「Settings / Help」)。
+  // 今のアプリは英語でも空白なしで詰める(「Readthetime」)が、これはアプリの不具合で、直すのは別の PR。
+  // ツリーは語の名前として正しい形で書くので、ここは意図して今のアプリの英語の読み上げと違う
+  const joined = source.pipeInWord ? label.replace(/\|/g, '') : label
+  return joined.replace(/\s*[\n|]\s*/g, ' ')
 }
 
 function renderText(dict: Record<MessageKey, string>, text: TextSource): string {
   return text.map((part) => fill(dict, lookup(dict, part.key), part.vars)).join('')
 }
 
-function renderPanel(dict: Record<MessageKey, string>, panel: PanelSpec): TreePanel {
+function renderPanel(
+  locale: PanelGridLocale,
+  dict: Record<MessageKey, string>,
+  panel: PanelSpec,
+): TreePanel {
   switch (panel.type) {
     case 'empty':
       return { pos: panel.pos, type: 'empty' }
     case 'screen':
-      return { pos: panel.pos, type: 'screen', to: panel.to, label: renderLabel(dict, panel.label) }
+      return {
+        pos: panel.pos,
+        type: 'screen',
+        to: panel.to,
+        label: renderLabel(locale, dict, panel.label),
+      }
     case 'builtin':
-      return { pos: panel.pos, type: 'builtin', name: panel.name, label: renderLabel(dict, panel.label) }
+      return {
+        pos: panel.pos,
+        type: 'builtin',
+        name: panel.name,
+        label: renderLabel(locale, dict, panel.label),
+      }
     case 'phrase':
       return {
         pos: panel.pos,
         type: 'phrase',
         id: panel.id,
-        label: renderLabel(dict, panel.label),
+        label: renderLabel(locale, dict, panel.label),
         text: renderText(dict, panel.text),
       }
   }
@@ -577,7 +634,7 @@ export function buildStandardTree(locale: PanelGridLocale): StandardTree {
         .filter((panel) => panelPositions(screen.kind).includes(panel.pos))
         .slice()
         .sort((a, b) => a.pos - b.pos)
-        .map((panel) => renderPanel(dict, panel)),
+        .map((panel) => renderPanel(locale, dict, panel)),
     })),
   }
 }
@@ -588,11 +645,15 @@ export function buildStandardTree(locale: PanelGridLocale): StandardTree {
 
 /** 素のまま書くと別の型に読まれる語(真偽・null・数・日付) */
 const RESERVED_PLAIN =
-  /^(?:true|false|yes|no|on|off|y|n|null|~|[-+]?(?:\d[\d_]*)?(?:\.\d[\d_]*)?(?:[eE][-+]?\d+)?|[-+]?\.(?:inf|nan)|0x[0-9a-f]+|0o[0-7]+|\d{4}-\d\d-\d\d.*)$/i
-/** 素のままでは書けない文字(YAML の記号・引用符・制御文字・改行に当たる文字) */
-const UNSAFE_CHAR = /[,[\]{}#&*!|>'"%@`:?\\\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff]/
+  /^(?:true|false|yes|no|on|off|y|n|null|~|[-+]?(?:\d[\d_]*)?(?:\.\d[\d_]*)?(?:[eE][-+]?\d+)?|[-+]?\.(?:inf|nan)|0x[0-9a-f]+|0o[0-7]+|[-+]?0b[01_]+|\d{4}-\d\d-\d\d.*)$/i
+/**
+ * 素のままでは書けない文字(YAML の記号・引用符・制御文字・改行に当たる文字、対になっていないサロゲート、
+ * 文字でない U+FFFE・U+FFFF)。u フラグなので、対になったサロゲート(絵文字など)は 1 文字として扱い、当たらない
+ */
+const UNSAFE_CHAR =
+  /[,[\]{}#&*!|>'"%@`:?\\\u0000-\u001f\u007f-\u009f\u2028\u2029\ufeff\ufffe\uffff\ud800-\udfff]/u
 /** 先頭は英数字か ASCII 以外の文字(記号で始めない) */
-const SAFE_START = /^[A-Za-z0-9\u0080-￿]/
+const SAFE_START = /^[A-Za-z0-9\u0080-\uffff]/
 
 function quote(value: string): string {
   let out = '"'
@@ -608,7 +669,10 @@ function quote(value: string): string {
       (code >= 0x7f && code <= 0x9f) ||
       code === 0x2028 ||
       code === 0x2029 ||
-      code === 0xfeff
+      code === 0xfeff ||
+      code === 0xfffe ||
+      code === 0xffff ||
+      (code >= 0xd800 && code <= 0xdfff)
     ) {
       out += `\\u${code.toString(16).padStart(4, '0')}`
     } else out += ch

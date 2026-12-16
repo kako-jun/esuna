@@ -2,7 +2,9 @@
 // - 関数の出力と docs/panel-grid/esuna-standard.{ja,en}.yaml の完全一致(UPDATE_PANEL_GRID=1 のときは書き出して通す)
 // - 形式の約束: 固定マスを書かない(MAIN 以外は 1・8・9、MAIN は 8・9)。パネルの位置は MAIN が 1〜7、
 //   それ以外が 2〜7。screen の to はツリー内の画面で、ホーム以外の全画面へ木の中のパネルから進める
-// - 棚卸しの表が今のコードと docs/layout/layout.json に一致していること(食い違いを拾う)
+// - 棚卸しの表が今のコードと docs/layout/layout.json に一致していること(食い違いを拾う)。
+//   App.tsx は各画面の 9 マスの並びを要素ごとに切り出し、マスごとに空き・遷移先・ラベルの辞書キー・
+//   読み上げ名(wrappedLabel の第 2 引数)・案内名(guideLabel)・押して読む文の辞書キー・画面名を照らす
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -23,8 +25,13 @@ const yamlFile = (locale) => new URL(`esuna-standard.${locale}.yaml`, DOCS_DIR)
 const UPDATE = process.env.UPDATE_PANEL_GRID === '1'
 
 const APP_SOURCE = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
-const AUDIO_SETTINGS_SOURCE = fs.readFileSync(new URL('../src/lib/audio-settings.ts', import.meta.url), 'utf8')
-const LAYOUT = JSON.parse(fs.readFileSync(new URL('../../docs/layout/layout.json', import.meta.url), 'utf8'))
+const AUDIO_SETTINGS_SOURCE = fs.readFileSync(
+  new URL('../src/lib/audio-settings.ts', import.meta.url),
+  'utf8',
+)
+const LAYOUT = JSON.parse(
+  fs.readFileSync(new URL('../../docs/layout/layout.json', import.meta.url), 'utf8'),
+)
 
 /** 固定マス(形式が書かない位置)。メインメニューは戻るが無いので 1 を行き先として書く */
 const FIXED = { MAIN: [8, 9], M: [1, 8, 9] }
@@ -57,7 +64,11 @@ describe('標準ツリーのファイル', () => {
         fs.existsSync(file),
         `${file.pathname} が無い。UPDATE_PANEL_GRID=1 npm test で書き出す`,
       )
-      assert.equal(fs.readFileSync(file, 'utf8'), out, 'UPDATE_PANEL_GRID=1 npm test で書き出し直す')
+      assert.equal(
+        fs.readFileSync(file, 'utf8'),
+        out,
+        'UPDATE_PANEL_GRID=1 npm test で書き出し直す',
+      )
     })
   }
 })
@@ -73,28 +84,54 @@ describe('形式 panel-grid/1 の約束', () => {
       assert.equal(tree.app, 'esuna')
       assert.equal(tree.base, 'esuna-standard/1')
       assert.equal(tree.locale, locale)
-      assert.match(yaml, new RegExp(`^format: panel-grid/1\napp: esuna\nbase: esuna-standard/1\nlocale: ${locale}\nscreens:\n`, 'm'))
+      assert.match(
+        yaml,
+        new RegExp(
+          `^format: panel-grid/1\napp: esuna\nbase: esuna-standard/1\nlocale: ${locale}\nscreens:\n`,
+          'm',
+        ),
+      )
     })
 
     test(`PG-3 (${locale}): 固定マスを書かず、パネルは MAIN が 1〜7・それ以外が 2〜7 の範囲で位置順`, () => {
       for (const screen of tree.screens) {
         const allowed = ALLOWED[screen.kind]
         assert.ok(allowed, `${screen.id}: 種別 ${screen.kind}`)
-        assert.ok(screen.panels.length <= allowed.length, `${screen.id}: パネルが ${allowed.length} を超える`)
+        assert.ok(
+          screen.panels.length <= allowed.length,
+          `${screen.id}: パネルが ${allowed.length} を超える`,
+        )
         const positions = screen.panels.map((p) => p.pos)
         for (const pos of positions) {
-          assert.ok(allowed.includes(pos), `${screen.id}(${screen.kind}): pos ${pos} は ${allowed[0]}〜7 の外`)
-          assert.ok(!FIXED[screen.kind].includes(pos), `${screen.id}: 固定マス ${pos} が出力に含まれる`)
+          assert.ok(
+            allowed.includes(pos),
+            `${screen.id}(${screen.kind}): pos ${pos} は ${allowed[0]}〜7 の外`,
+          )
+          assert.ok(
+            !FIXED[screen.kind].includes(pos),
+            `${screen.id}: 固定マス ${pos} が出力に含まれる`,
+          )
         }
-        if (screen.kind !== 'MAIN') assert.ok(!positions.includes(1), `${screen.id}: MAIN 以外の画面に pos 1 がある`)
-        assert.ok(!positions.includes(8) && !positions.includes(9), `${screen.id}: 8・9 が出力に含まれる`)
-        assert.deepEqual(positions, [...positions].sort((a, b) => a - b), `${screen.id}: 位置順でない`)
+        if (screen.kind !== 'MAIN')
+          assert.ok(!positions.includes(1), `${screen.id}: MAIN 以外の画面に pos 1 がある`)
+        assert.ok(
+          !positions.includes(8) && !positions.includes(9),
+          `${screen.id}: 8・9 が出力に含まれる`,
+        )
+        assert.deepEqual(
+          positions,
+          [...positions].sort((a, b) => a - b),
+          `${screen.id}: 位置順でない`,
+        )
         assert.equal(new Set(positions).size, positions.length, `${screen.id}: 同じ位置が 2 つある`)
       }
       // メインメニューは 1〜7 を全部書く(1 はニュースへの行き先)
       const main = tree.screens.find((s) => s.kind === 'MAIN')
       assert.ok(main, 'MAIN の画面が無い')
-      assert.deepEqual(main.panels.map((p) => p.pos), ALLOWED.MAIN)
+      assert.deepEqual(
+        main.panels.map((p) => p.pos),
+        ALLOWED.MAIN,
+      )
       assert.deepEqual(main.panels[0], {
         pos: 1,
         type: 'screen',
@@ -110,21 +147,36 @@ describe('形式 panel-grid/1 の約束', () => {
       for (const screen of written) {
         assert.ok(screen.positions.length > 0, `出力の ${screen.id}: パネルが無い`)
         for (const pos of screen.positions) {
-          assert.ok(ALLOWED[screen.kind].includes(pos), `出力の ${screen.id}(${screen.kind}): pos ${pos}`)
+          assert.ok(
+            ALLOWED[screen.kind].includes(pos),
+            `出力の ${screen.id}(${screen.kind}): pos ${pos}`,
+          )
         }
-        if (screen.kind !== 'MAIN') assert.ok(!screen.positions.includes(1), `出力の ${screen.id}: pos 1 がある`)
-        assert.ok(!screen.positions.includes(8) && !screen.positions.includes(9), `出力の ${screen.id}: 8・9 がある`)
+        if (screen.kind !== 'MAIN')
+          assert.ok(!screen.positions.includes(1), `出力の ${screen.id}: pos 1 がある`)
+        assert.ok(
+          !screen.positions.includes(8) && !screen.positions.includes(9),
+          `出力の ${screen.id}: 8・9 がある`,
+        )
       }
       assert.match(yaml, /^ {6}- \{ pos: 1, type: screen, to: news-hub, label: /m)
     })
 
     test(`PG-4 (${locale}): 固定マスの機能(戻る・一時停止と再開・画面案内)のパネルが無い`, () => {
       const dict = locale === 'ja' ? ja : en
-      const fixedLabels = [dict['common.back'], dict['common.pause'], dict['common.resume'], dict['common.guide']]
+      const fixedLabels = [
+        dict['common.back'],
+        dict['common.pause'],
+        dict['common.resume'],
+        dict['common.guide'],
+      ]
       for (const screen of tree.screens) {
         for (const panel of screen.panels) {
           if (panel.type === 'empty') continue
-          assert.ok(!fixedLabels.includes(panel.label), `${screen.id} の ${panel.pos}: 固定マスのラベル ${panel.label}`)
+          assert.ok(
+            !fixedLabels.includes(panel.label),
+            `${screen.id} の ${panel.pos}: 固定マスのラベル ${panel.label}`,
+          )
         }
       }
     })
@@ -133,17 +185,24 @@ describe('形式 panel-grid/1 の約束', () => {
       assert.equal(new Set(ids).size, ids.length, '画面 id が重複している')
       for (const screen of tree.screens) {
         for (const panel of screen.panels) {
-          if (panel.type === 'screen') assert.ok(ids.includes(panel.to), `${screen.id} の ${panel.pos}: to ${panel.to} がツリーに無い`)
+          if (panel.type === 'screen')
+            assert.ok(
+              ids.includes(panel.to),
+              `${screen.id} の ${panel.pos}: to ${panel.to} がツリーに無い`,
+            )
         }
       }
       // 書き出した文字列の側でも確かめる
       const writtenIds = [...yaml.matchAll(/^  - id: (.+)$/gm)].map((m) => m[1])
       assert.deepEqual(writtenIds, ids)
-      for (const m of yaml.matchAll(/^ {6}- \{ pos: \d+, type: screen, to: ([^,}]+)/gm)) assert.ok(ids.includes(m[1].trim()), `出力の to ${m[1]} がツリーに無い`)
+      for (const m of yaml.matchAll(/^ {6}- \{ pos: \d+, type: screen, to: ([^,}]+)/gm))
+        assert.ok(ids.includes(m[1].trim()), `出力の to ${m[1]} がツリーに無い`)
     })
 
     test(`PG-6 (${locale}): ホーム以外のどの画面にも、木の中の screen パネルから進める(ニュースも含む)`, () => {
-      const targets = new Set(tree.screens.flatMap((s) => s.panels.filter((p) => p.type === 'screen').map((p) => p.to)))
+      const targets = new Set(
+        tree.screens.flatMap((s) => s.panels.filter((p) => p.type === 'screen').map((p) => p.to)),
+      )
       const home = tree.screens.filter((s) => s.kind === 'MAIN').map((s) => s.id)
       assert.deepEqual(home, ['main'])
       for (const id of ids) {
@@ -151,6 +210,23 @@ describe('形式 panel-grid/1 の約束', () => {
         assert.ok(targets.has(id), `${id} へ進む screen パネルが無い`)
       }
       assert.ok(targets.has('news-hub'), 'news-hub へ進むパネルが無い')
+      // 木なので、ホーム以外の画面はちょうど 1 つの screen パネルの行き先で、ホームへ進む screen パネルは無い
+      const screenPanels = tree.screens.flatMap((s) =>
+        s.panels
+          .filter((p) => p.type === 'screen')
+          .map((p) => ({ from: s.id, pos: p.pos, to: p.to })),
+      )
+      for (const panel of screenPanels) {
+        assert.ok(
+          !home.includes(panel.to),
+          `${panel.from} の ${panel.pos}: ホーム(${panel.to})へ進む screen パネル`,
+        )
+      }
+      for (const id of ids) {
+        if (home.includes(id)) continue
+        const from = screenPanels.filter((p) => p.to === id).map((p) => `${p.from} の ${p.pos}`)
+        assert.equal(from.length, 1, `${id} へ進む screen パネルが 1 つでない: ${from.join('・')}`)
+      }
       // ホームから screen パネルをたどって、全画面に届く
       const reached = new Set(home)
       const queue = [...home]
@@ -172,7 +248,10 @@ describe('形式 panel-grid/1 の約束', () => {
         assert.ok(screen.title.trim(), `${screen.id}: title が空`)
         for (const panel of screen.panels) {
           const where = `${screen.id} の ${panel.pos}`
-          assert.ok(['screen', 'builtin', 'phrase', 'empty'].includes(panel.type), `${where}: 種類 ${panel.type}`)
+          assert.ok(
+            ['screen', 'builtin', 'phrase', 'empty'].includes(panel.type),
+            `${where}: 種類 ${panel.type}`,
+          )
           if (panel.type === 'empty') {
             assert.deepEqual(Object.keys(panel).sort(), ['pos', 'type'])
             continue
@@ -201,6 +280,37 @@ describe('形式 panel-grid/1 の約束', () => {
       }))
     assert.deepEqual(shape(buildStandardTree('en')), shape(buildStandardTree('ja')))
   })
+
+  test('PG-8b: wrappedLabel のマスは、英語は語の間に空白を入れ、日本語は詰める(今のアプリの英語の読み上げとは意図して違う)', () => {
+    const label = (locale, screenId, pos) =>
+      buildStandardTree(locale)
+        .screens.find((s) => s.id === screenId)
+        .panels.find((p) => p.pos === pos).label
+    assert.equal(label('en', 'tools', 2), 'Read the time')
+    assert.equal(label('en', 'main', 7), 'Settings / Help')
+    assert.equal(label('en', 'news-hub', 4), 'RSS News')
+    assert.equal(label('en', 'settings', 4), 'Caregiver menu')
+    // 語の途中の「|」(Favor|ites)は詰める
+    assert.equal(label('en', 'tools', 3), 'Favorites')
+    assert.equal(label('ja', 'tools', 2), '今の時刻を読む')
+    assert.equal(label('ja', 'main', 7), '設定・ヘルプ')
+    assert.equal(label('ja', 'tools', 3), 'お気に入り')
+    // pipeInWord の印は、英語の文言に「|」があるマスにだけ付ける
+    for (const screen of STANDARD_SCREENS) {
+      for (const panel of screen.panels) {
+        if (panel.type !== 'empty' && 'key' in panel.label && panel.label.pipeInWord) {
+          assert.ok(
+            panel.label.wrapped,
+            `${screen.id} の ${panel.pos}: pipeInWord は wrapped のマスだけ`,
+          )
+          assert.ok(
+            en[panel.label.key].includes('|'),
+            `${screen.id} の ${panel.pos}: 英語の文言に「|」が無い`,
+          )
+        }
+      }
+    }
+  })
 })
 
 describe('YAML の書き出し規則', () => {
@@ -226,6 +336,23 @@ describe('YAML の書き出し規則', () => {
     assert.equal(yamlScalar('a#b'), '"a#b"')
     assert.equal(yamlScalar('a\u2028b'), '"a\\u2028b"')
   })
+
+  test('PG-9b: YAML 1.1 の 2 進数は引用符で囲む', () => {
+    assert.equal(yamlScalar('0b101'), '"0b101"')
+    assert.equal(yamlScalar('0b1_0'), '"0b1_0"')
+    assert.equal(yamlScalar('-0b1'), '"-0b1"')
+    assert.equal(yamlScalar('0B11'), '"0B11"')
+    assert.equal(yamlScalar('0b2'), '0b2')
+  })
+
+  test('PG-9c: 対になっていないサロゲートと U+FFFE・U+FFFF は \\u で書き、対になったサロゲートは素のまま', () => {
+    assert.equal(yamlScalar('\ud800'), '"\\ud800"')
+    assert.equal(yamlScalar('a\udc00b'), '"a\\udc00b"')
+    assert.equal(yamlScalar('a\ufffeb'), '"a\\ufffeb"')
+    assert.equal(yamlScalar('a\uffff'), '"a\\uffff"')
+    assert.equal(yamlScalar('\uffff'), '"\\uffff"')
+    assert.equal(yamlScalar('a\u{1f600}'), 'a\u{1f600}')
+  })
 })
 
 // ── 棚卸しの表と今のコード・layout.json の照合 ─────────────────
@@ -240,22 +367,75 @@ function functionBody(name) {
   return APP_SOURCE.slice(start, start + 1 + end)
 }
 
-/** 空きマスの数(`empty,` の行と、リテラルの空きマス。empty の宣言は数えない) */
-function countEmpty(body) {
-  return body.split('\n').filter((line) => {
-    const s = line.trim()
-    return s === 'empty,' || s.startsWith("{ label: '', action: () => {} }")
-  }).length
+/**
+ * 9 マスの並び(`const actionList: GridAction[] = [` から対応する `]` まで)を、要素ごとの文字列に分ける。
+ * 括弧の深さを数え、深さ 0 のカンマで切る。文字列・テンプレートリテラル・// コメントの中は数えない。
+ * `...SPEED_PRESETS.map(` はプリセットの数(5)だけのマスに広げる
+ */
+function actionCells(body) {
+  const head = 'const actionList: GridAction[] = ['
+  const open = body.indexOf(head)
+  assert.ok(open !== -1, '9 マスの並び(actionList)が見つからない')
+  const cells = []
+  let depth = 0
+  let current = ''
+  let quoteChar = null
+  for (let i = open + head.length; i < body.length; i++) {
+    const c = body[i]
+    if (quoteChar) {
+      current += c
+      if (c === '\\') current += body[++i]
+      else if (c === quoteChar) quoteChar = null
+      continue
+    }
+    if (c === "'" || c === '"' || c === '`') quoteChar = c
+    else if (c === '/' && body[i + 1] === '/') {
+      i = body.indexOf('\n', i) - 1
+      continue
+    } else if ('([{'.includes(c)) depth++
+    else if (')]}'.includes(c)) {
+      if (depth === 0) break
+      depth--
+    } else if (c === ',' && depth === 0) {
+      cells.push(current.trim())
+      current = ''
+      continue
+    }
+    current += c
+  }
+  if (current.trim()) cells.push(current.trim())
+  return cells.flatMap((cell) =>
+    cell.startsWith('...SPEED_PRESETS.map(') ? SPEED_PRESET_RATES.map(() => cell) : [cell],
+  )
+}
+
+/** 要素が空きマスか(関数の中の `empty` か、リテラルの空きマス) */
+const isEmptyCell = (cell) =>
+  cell === 'empty' || /^\{\s*label: '',\s*action: \(\) => \{\}\s*\}$/.test(cell)
+
+/** 要素の中の遷移先(navigateTo の引数)を現れる順に */
+const navigations = (text) => [...text.matchAll(/navigateTo\('([^']+)'\)/g)].map((m) => m[1])
+
+/** 関数の中の補助関数(`const name = (…) => {…}`)の本体 */
+function helperBody(body, name) {
+  const start = body.indexOf(`const ${name} = (`)
+  assert.ok(start !== -1, `${name} が無い`)
+  const end = body.indexOf('\n    }\n', start)
+  assert.ok(end !== -1, `${name} の終わりが見つからない`)
+  return body.slice(start, end)
 }
 
 describe('棚卸しの表と App.tsx の照合', () => {
   for (const screen of STANDARD_SCREENS) {
-    test(`PG-10 (${screen.id}): 画面が App.tsx の ${screen.source} で描かれ、マスの並び・空き・遷移・画面名が一致する`, () => {
+    test(`PG-10 (${screen.id}): 画面が App.tsx の ${screen.source} で描かれ、マスごとの空き・遷移・ラベル・文・画面名が一致する`, () => {
       // Page の値にある
       assert.ok(APP_SOURCE.includes(`| '${screen.id}'`), `Page に '${screen.id}' が無い`)
       // その画面で、この関数の 9 マスを GridSystem に渡している
       if (screen.id === 'main') {
-        assert.ok(APP_SOURCE.includes('<GridSystem actions={mainMenuActions()}'), 'メインメニューの GridSystem')
+        assert.ok(
+          APP_SOURCE.includes('<GridSystem actions={mainMenuActions()}'),
+          'メインメニューの GridSystem',
+        )
       } else {
         const routed = new RegExp(
           `currentPage\\(\\) === '${screen.id}'\\}>\\s*<main>\\s*<GridSystem\\s+actions=\\{${screen.source}\\(\\)\\}`,
@@ -263,33 +443,93 @@ describe('棚卸しの表と App.tsx の照合', () => {
         assert.match(APP_SOURCE, routed, `${screen.id} の画面が ${screen.source} を描いていない`)
       }
       const body = functionBody(screen.source)
-      // 画面名(createGuideAction の第 1 引数。読み上げる名前は辞書の page.* に引き直される)
+      const cells = actionCells(body)
+      // 9 マス。8 は一時停止と再開、9 は画面案内(第 1 引数が画面名。読み上げる名前は辞書の page.* に引き直される)
+      assert.equal(cells.length, 9, `${screen.source}: マスの数`)
+      assert.equal(cells[7], 'pauseCell()', `${screen.source}: 8 番が一時停止と再開でない`)
       assert.ok(
-        body.includes(`createGuideAction('${ja[screen.titleKey]}'`),
-        `${screen.source}: 画面名が ${ja[screen.titleKey]} でない`,
+        cells[8].startsWith(`createGuideAction('${ja[screen.titleKey]}'`),
+        `${screen.source}: 9 番が画面案内でないか、画面名が ${ja[screen.titleKey]} でない`,
       )
-      // 空きでないマスは、表の位置順に App.tsx に現れる
-      let cursor = body.indexOf('const actionList')
-      assert.ok(cursor !== -1)
-      const filled = screen.panels.filter((p) => p.type !== 'empty').sort((a, b) => a.pos - b.pos)
-      for (const panel of filled) {
-        const at = body.indexOf(panel.source, cursor)
-        assert.ok(at !== -1, `${screen.source}: ${panel.pos} 番の ${panel.source} が並び順に見つからない`)
-        cursor = at
-        const target = panel.type === 'screen' ? panel.to : panel.type === 'builtin' ? panel.page : undefined
-        if (target) assert.ok(body.includes(`navigateTo('${target}')`), `${screen.source}: ${target} へ移らない`)
-      }
-      // 空きの数(固定マスを除く 2〜7 番。メインメニューは 1〜7 番)
-      const empties = screen.panels.filter((p) => p.type === 'empty').length
-      assert.equal(countEmpty(body), empties, `${screen.source}: 空きの数`)
       // マスの数: 表は 2〜7(メインは 1〜7)を漏れなく持つ
       const expected = screen.kind === 'MAIN' ? [1, 2, 3, 4, 5, 6, 7] : [2, 3, 4, 5, 6, 7]
-      assert.deepEqual(screen.panels.map((p) => p.pos).sort((a, b) => a - b), expected)
+      assert.deepEqual(
+        screen.panels.map((p) => p.pos).sort((a, b) => a - b),
+        expected,
+      )
+
+      for (const panel of screen.panels) {
+        const where = `${screen.source} の ${panel.pos} 番`
+        const cell = cells[panel.pos - 1]
+        assert.equal(
+          isEmptyCell(cell),
+          panel.type === 'empty',
+          `${where}: 空きかどうかが表(${panel.type})と違う`,
+        )
+        if (cell === 'empty')
+          assert.match(body, /const empty: GridAction = \{ label: '', action: \(\) => \{\} \}/)
+        if (panel.type === 'empty') continue
+
+        assert.ok(cell.includes(panel.source), `${where}: ${panel.source} が無い`)
+
+        // 遷移先。SNS のサイトは openSNS の中で移る
+        let navs = navigations(cell)
+        if (cell.includes('openSNS(')) navs = [...navs, ...navigations(helperBody(body, 'openSNS'))]
+        const target =
+          panel.type === 'screen' ? panel.to : panel.type === 'builtin' ? panel.page : undefined
+        assert.deepEqual(navs, target ? [target] : [], `${where}: 遷移先`)
+
+        const label = panel.label
+        if ('literal' in label)
+          assert.ok(cell.includes(`label: '${label.literal}'`), `${where}: ラベル ${label.literal}`)
+        if ('key' in label) {
+          if (screen.source === 'speechSettingsActions') {
+            // 速度のプリセットのラベルは speedPresetCell(lib/audio-settings.ts)が作る。
+            // wrappedLabel を通すが、案内名(guide)が勝つので折り返しは照合しない
+            assert.ok(
+              AUDIO_SETTINGS_SOURCE.includes(`t('${label.key}'`),
+              `${where}: ラベルの辞書キー ${label.key}`,
+            )
+          } else {
+            assert.ok(cell.includes(`t('${label.key}'`), `${where}: ラベルの辞書キー ${label.key}`)
+            assert.equal(
+              cell.includes('wrappedLabel('),
+              !!label.wrapped,
+              `${where}: wrappedLabel の有無`,
+            )
+            const spoken = cell.match(/wrappedLabel\(t\('[^']+'\),\s*t\('([^']+)'\)/)
+            assert.equal(
+              spoken?.[1],
+              label.spoken,
+              `${where}: 読み上げ名(wrappedLabel の第 2 引数)`,
+            )
+          }
+          const guide = cell.match(/guideLabel: t\('([^']+)'/)
+          assert.equal(guide?.[1], label.guide, `${where}: 案内名(guideLabel)`)
+        }
+        if (panel.type === 'phrase') {
+          // 押して読む文。action の中の辞書キーと HELP_COMMON_PROMISE(= app.helpPromise)を順に
+          const action = cell.slice(cell.indexOf('action:'))
+          const parts = [...action.matchAll(/t\('([^']+)'|HELP_COMMON_PROMISE/g)].map(
+            (m) => m[1] ?? 'app.helpPromise',
+          )
+          assert.deepEqual(
+            parts,
+            panel.text.map((part) => part.key),
+            `${where}: 文の辞書キー`,
+          )
+          if (action.includes('HELP_COMMON_PROMISE')) {
+            assert.ok(APP_SOURCE.includes("const HELP_COMMON_PROMISE = t('app.helpPromise')"))
+          }
+        }
+      }
     })
   }
 
   test('PG-11: 速度設定の倍率は lib/audio-settings.ts の SPEED_PRESET_KEYS と同じ', () => {
-    const rates = [...AUDIO_SETTINGS_SOURCE.matchAll(/\{ rate: ([\d.]+), key: '/g)].map((m) => Number(m[1]))
+    const rates = [...AUDIO_SETTINGS_SOURCE.matchAll(/\{ rate: ([\d.]+), key: '/g)].map((m) =>
+      Number(m[1]),
+    )
     assert.deepEqual(rates, [...SPEED_PRESET_RATES])
   })
 
@@ -312,7 +552,8 @@ describe('棚卸しの表と App.tsx の照合', () => {
         if (panel.type === 'phrase') {
           for (const part of panel.text) {
             keys.push(part.key)
-            for (const v of Object.values(part.vars ?? {})) if (typeof v === 'object') keys.push(v.key)
+            for (const v of Object.values(part.vars ?? {}))
+              if (typeof v === 'object') keys.push(v.key)
           }
         }
       }
