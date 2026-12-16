@@ -4,7 +4,8 @@
 //   それ以外が 2〜7。screen の to はツリー内の画面で、ホーム以外の全画面へ木の中のパネルから進める
 // - 棚卸しの表が今のコードと docs/layout/layout.json に一致していること(食い違いを拾う)。
 //   App.tsx は各画面の 9 マスの並びを要素ごとに切り出し、マスごとに空き・遷移先・ラベルの辞書キー・
-//   読み上げ名(wrappedLabel の第 2 引数)・案内名(guideLabel)・押して読む文の辞書キー・画面名を照らす
+//   読み上げ名(wrappedLabel の第 2 引数)・案内名(guideLabel)・押して読む文の辞書キーと差し込む正式名称・
+//   画面名・1 番の戻る先(ツリーの親の画面)を照らす
 import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -27,6 +28,10 @@ const UPDATE = process.env.UPDATE_PANEL_GRID === '1'
 const APP_SOURCE = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
 const AUDIO_SETTINGS_SOURCE = fs.readFileSync(
   new URL('../src/lib/audio-settings.ts', import.meta.url),
+  'utf8',
+)
+const SERVICE_COPY_SOURCE = fs.readFileSync(
+  new URL('../src/lib/service-copy.ts', import.meta.url),
   'utf8',
 )
 const LAYOUT = JSON.parse(
@@ -369,7 +374,8 @@ function functionBody(name) {
 
 /**
  * 9 マスの並び(`const actionList: GridAction[] = [` から対応する `]` まで)を、要素ごとの文字列に分ける。
- * 括弧の深さを数え、深さ 0 のカンマで切る。文字列・テンプレートリテラル・// コメントの中は数えない。
+ * 括弧の深さを数え、深さ 0 のカンマで切る。文字列・テンプレートリテラル・行コメント(//)・
+ * ブロックコメント(スラッシュとアスタリスクで囲む)の中は数えない(コメントは要素の文字列に残さない)。
  * `...SPEED_PRESETS.map(` はプリセットの数(5)だけのマスに広げる
  */
 function actionCells(body) {
@@ -392,6 +398,11 @@ function actionCells(body) {
     else if (c === '/' && body[i + 1] === '/') {
       i = body.indexOf('\n', i) - 1
       continue
+    } else if (c === '/' && body[i + 1] === '*') {
+      const close = body.indexOf('*/', i + 2)
+      assert.ok(close !== -1, 'ブロックコメントの終わりが見つからない')
+      i = close + 1
+      continue
     } else if ('([{'.includes(c)) depth++
     else if (')]}'.includes(c)) {
       if (depth === 0) break
@@ -413,8 +424,44 @@ function actionCells(body) {
 const isEmptyCell = (cell) =>
   cell === 'empty' || /^\{\s*label: '',\s*action: \(\) => \{\}\s*\}$/.test(cell)
 
-/** 要素の中の遷移先(navigateTo の引数)を現れる順に */
-const navigations = (text) => [...text.matchAll(/navigateTo\('([^']+)'\)/g)].map((m) => m[1])
+/**
+ * 要素の中の遷移先(navigateTo の引数)を現れる順に。引数が単引用符の文字列リテラル以外(二重引用符・
+ * テンプレートリテラル・変数)の navigateTo は取り出せないので、navigateTo( の数と取り出せた数の一致も確かめる
+ */
+function navigations(text, where) {
+  const found = [...text.matchAll(/navigateTo\('([^']+)'\)/g)].map((m) => m[1])
+  const calls = text.match(/navigateTo\(/g)?.length ?? 0
+  assert.equal(calls, found.length, `${where}: 取り出せない navigateTo がある`)
+  return found
+}
+
+/** lib/service-copy.ts の FORMAL_SERVICE_NAMES の、辞書キー → getter の名前 */
+const FORMAL_NAME_GETTERS = new Map(
+  [...SERVICE_COPY_SOURCE.matchAll(/get (\w+)\(\) \{ return t\('([^']+)'\) \}/g)].map((m) => [
+    m[2],
+    m[1],
+  ]),
+)
+
+/** lib/audio-settings.ts の関数(`export function name(`)の本体 */
+function audioSettingsFunction(name) {
+  const start = AUDIO_SETTINGS_SOURCE.indexOf(`export function ${name}(`)
+  assert.ok(start !== -1, `lib/audio-settings.ts に ${name} が無い`)
+  const end = AUDIO_SETTINGS_SOURCE.indexOf('\n}\n', start)
+  assert.ok(end !== -1, `${name} の終わりが見つからない`)
+  return AUDIO_SETTINGS_SOURCE.slice(start, end)
+}
+
+/** ラベルの最初の出どころ: `label: ` か `wrappedLabel(` の直後の t('key' か 'literal' */
+const firstLabel = (text) => {
+  const m = text.match(/(?:label: |wrappedLabel\()(?:t\('([^']+)'|'([^']*)')/)
+  if (!m) return undefined
+  return m[1] !== undefined ? { key: m[1] } : { literal: m[2] }
+}
+
+/** 標準ツリーで、その画面へ進む screen パネルを持つ画面(木の親)の id */
+const treeParent = (id) =>
+  STANDARD_SCREENS.find((s) => s.panels.some((p) => p.type === 'screen' && p.to === id))?.id
 
 /** 関数の中の補助関数(`const name = (…) => {…}`)の本体 */
 function helperBody(body, name) {
@@ -458,6 +505,19 @@ describe('棚卸しの表と App.tsx の照合', () => {
         expected,
       )
 
+      // 1 番の戻る(メインメニュー以外): 戻る先はツリーの親の画面(その画面へ進む screen パネルを持つ画面)
+      if (screen.kind !== 'MAIN') {
+        const where = `${screen.source} の 1 番(戻る)`
+        assert.deepEqual(firstLabel(cells[0]), { key: 'common.back' }, `${where}: ラベル`)
+        const parent = treeParent(screen.id)
+        assert.ok(parent, `${screen.id}: ツリーの親の画面が無い`)
+        assert.deepEqual(
+          navigations(cells[0], where),
+          [parent],
+          `${where}: 戻る先が ${parent} でない`,
+        )
+      }
+
       for (const panel of screen.panels) {
         const where = `${screen.source} の ${panel.pos} 番`
         const cell = cells[panel.pos - 1]
@@ -473,37 +533,64 @@ describe('棚卸しの表と App.tsx の照合', () => {
         assert.ok(cell.includes(panel.source), `${where}: ${panel.source} が無い`)
 
         // 遷移先。SNS のサイトは openSNS の中で移る
-        let navs = navigations(cell)
-        if (cell.includes('openSNS(')) navs = [...navs, ...navigations(helperBody(body, 'openSNS'))]
+        let navs = navigations(cell, where)
+        if (cell.includes('openSNS('))
+          navs = [...navs, ...navigations(helperBody(body, 'openSNS'), `${where}(openSNS)`)]
         const target =
           panel.type === 'screen' ? panel.to : panel.type === 'builtin' ? panel.page : undefined
         assert.deepEqual(navs, target ? [target] : [], `${where}: 遷移先`)
 
+        // ラベル
         const label = panel.label
-        if ('literal' in label)
-          assert.ok(cell.includes(`label: '${label.literal}'`), `${where}: ラベル ${label.literal}`)
-        if ('key' in label) {
-          if (screen.source === 'speechSettingsActions') {
-            // 速度のプリセットのラベルは speedPresetCell(lib/audio-settings.ts)が作る。
-            // wrappedLabel を通すが、案内名(guide)が勝つので折り返しは照合しない
-            assert.ok(
-              AUDIO_SETTINGS_SOURCE.includes(`t('${label.key}'`),
-              `${where}: ラベルの辞書キー ${label.key}`,
-            )
+        const helperCell = cell.match(/^\{\s*\.\.\.cell\((\w+)\)/)
+        if (helperCell) {
+          // 音声の設定の cell(…) のマスは、ラベルを lib/audio-settings.ts の関数が作る
+          // (`const speed = speedCell(…)` の speedCell)。cell は wrappedLabel(c.label, c.spoken) を通す
+          assert.match(
+            body,
+            /const cell = \(c: \{ label: string; spoken: string \}\) => \(\{ \.\.\.wrappedLabel\(c\.label, c\.spoken\)/,
+            `${where}: cell が wrappedLabel(c.label, c.spoken) を通していない`,
+          )
+          const maker = body.match(new RegExp(`const ${helperCell[1]} = (\\w+)\\(`))?.[1]
+          assert.ok(maker, `${where}: ${helperCell[1]} を作る関数が見つからない`)
+          const made = audioSettingsFunction(maker).match(/label: t\('([^']+)'/)?.[1]
+          if ('valueTemplate' in label) {
+            assert.equal(made, label.valueTemplate, `${where}: ${maker} のラベルの辞書キー`)
           } else {
-            assert.ok(cell.includes(`t('${label.key}'`), `${where}: ラベルの辞書キー ${label.key}`)
-            assert.equal(
-              cell.includes('wrappedLabel('),
-              !!label.wrapped,
-              `${where}: wrappedLabel の有無`,
-            )
-            const spoken = cell.match(/wrappedLabel\(t\('[^']+'\),\s*t\('([^']+)'\)/)
-            assert.equal(
-              spoken?.[1],
-              label.spoken,
-              `${where}: 読み上げ名(wrappedLabel の第 2 引数)`,
+            // 中央の案内(nextValuesCell)のラベルはいまの値を含むので、表は案内名(guideLabel)を名前として書く
+            assert.ok(
+              'key' in label && label.guide && label.key === label.guide,
+              `${where}: ${maker} のマスは、表のラベルを案内名と同じキーにする`,
             )
           }
+        } else if ('valueTemplate' in label) {
+          assert.fail(`${where}: valueTemplate のマスが cell(…) で作られていない`)
+        } else if ('literal' in label) {
+          assert.deepEqual(firstLabel(cell), { literal: label.literal }, `${where}: ラベル`)
+        } else if (screen.source === 'speechSettingsActions') {
+          // 速度のプリセットのラベルは speedPresetCell(lib/audio-settings.ts)が作る。
+          // wrappedLabel を通すが、案内名(guide)が勝つので折り返しは照合しない
+          assert.ok(
+            cell.includes('wrappedLabel(speedPresetCell('),
+            `${where}: ラベルが speedPresetCell で作られていない`,
+          )
+          assert.equal(
+            audioSettingsFunction('speedPresetCell').match(/t\('([^']+)'/)?.[1],
+            label.key,
+            `${where}: speedPresetCell のラベルの辞書キー`,
+          )
+        } else {
+          // 最初の label: / wrappedLabel( の辞書キー(guideLabel や action の中の t(…) で一致したことにしない)
+          assert.deepEqual(firstLabel(cell), { key: label.key }, `${where}: ラベルの辞書キー`)
+          assert.equal(
+            cell.includes('wrappedLabel('),
+            !!label.wrapped,
+            `${where}: wrappedLabel の有無`,
+          )
+          const spoken = cell.match(/wrappedLabel\(t\('[^']+'\),\s*t\('([^']+)'\)/)
+          assert.equal(spoken?.[1], label.spoken, `${where}: 読み上げ名(wrappedLabel の第 2 引数)`)
+        }
+        if ('key' in label) {
           const guide = cell.match(/guideLabel: t\('([^']+)'/)
           assert.equal(guide?.[1], label.guide, `${where}: 案内名(guideLabel)`)
         }
@@ -520,6 +607,21 @@ describe('棚卸しの表と App.tsx の照合', () => {
           )
           if (action.includes('HELP_COMMON_PROMISE')) {
             assert.ok(APP_SOURCE.includes("const HELP_COMMON_PROMISE = t('app.helpPromise')"))
+          }
+          // 差し込む正式名称。{ name: { key } } は `name: FORMAL_SERVICE_NAMES.<key を引く getter>` で渡す
+          for (const part of panel.text) {
+            for (const [name, value] of Object.entries(part.vars ?? {})) {
+              if (typeof value !== 'object') continue
+              const getter = FORMAL_NAME_GETTERS.get(value.key)
+              assert.ok(
+                getter,
+                `${where}: ${value.key} を引く getter が FORMAL_SERVICE_NAMES に無い`,
+              )
+              assert.ok(
+                action.includes(`${name}: FORMAL_SERVICE_NAMES.${getter}`),
+                `${where}: 差し込む ${name} が FORMAL_SERVICE_NAMES.${getter}(${value.key})でない`,
+              )
+            }
           }
         }
       }
