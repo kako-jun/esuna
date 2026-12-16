@@ -371,7 +371,7 @@ class SpeechManager {
 
 ### 画面とパネルの標準ツリー
 
-`docs/panel-grid/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `panel-grid/1`）は、今のコードから生成した、メニュー画面とその 2〜7 番のマスの棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（1・8・9）は書かない。生成元は `frontend/src/lib/panel-grid-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/panel-grid-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる。更新は `UPDATE_PANEL_GRID=1 npm test`。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
+`docs/panel-grid/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `panel-grid/1`）は、今のコードから生成した、メニュー画面とそのマス（メインメニューは 1〜7 番、それ以外は 2〜7 番）の棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。生成元は `frontend/src/lib/panel-grid-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/panel-grid-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる。更新は `UPDATE_PANEL_GRID=1 npm test`。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
 
 ### キーバインド
 - **1-9キー**: 各グリッドを直接選択
