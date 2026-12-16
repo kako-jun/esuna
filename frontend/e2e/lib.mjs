@@ -82,13 +82,21 @@ export function stopServer(server) {
   })
 }
 
-/** Chromium を起動する。マイクはフェイク(許可ダイアログなし)。PLAYWRIGHT_CHROMIUM_PATH があればそれを使う。 */
-export function launchBrowser(chromium) {
+/**
+ * Chromium を起動する。マイクはフェイク(許可ダイアログなし)。PLAYWRIGHT_CHROMIUM_PATH があればそれを使う。
+ * 検査は日本語 UI が前提。Playwright の既定の locale は en-US で、そのままだと端末の言語から英語 UI に
+ * なるので、新しいコンテキストの locale を ja-JP にする。browser.newPage も内部で newContext を通るので
+ * 両方に効く。呼び出し側が locale を渡せばそちらが勝つ。
+ */
+export async function launchBrowser(chromium) {
   const executablePath = process.env.PLAYWRIGHT_CHROMIUM_PATH
-  return chromium.launch({
+  const browser = await chromium.launch({
     ...(executablePath ? { executablePath } : {}),
     args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'],
   })
+  const newContext = browser.newContext.bind(browser)
+  browser.newContext = (options = {}) => newContext({ locale: 'ja-JP', ...options })
+  return browser
 }
 
 /** ページを開き、グリッド(9マス)が出るまで待つ。 */
