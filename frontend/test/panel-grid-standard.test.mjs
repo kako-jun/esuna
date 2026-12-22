@@ -437,7 +437,7 @@ function navigations(text, where) {
 
 /** lib/service-copy.ts の FORMAL_SERVICE_NAMES の、辞書キー → getter の名前 */
 const FORMAL_NAME_GETTERS = new Map(
-  [...SERVICE_COPY_SOURCE.matchAll(/get (\w+)\(\) \{ return t\('([^']+)'\) \}/g)].map((m) => [
+  [...SERVICE_COPY_SOURCE.matchAll(/get (\w+)\(\)\s*\{\s*return t\('([^']+)'\)\s*\}/g)].map((m) => [
     m[2],
     m[1],
   ]),
@@ -462,6 +462,9 @@ const firstLabel = (text) => {
 /** 標準ツリーで、その画面へ進む screen パネルを持つ画面(木の親)の id */
 const treeParent = (id) =>
   STANDARD_SCREENS.find((s) => s.panels.some((p) => p.type === 'screen' && p.to === id))?.id
+
+/** 音声の設定の cell(…) で作るマス(`...cell(speed)` の speed を取り出す) */
+const HELPER_CELL = /\.\.\.cell\(\s*(\w+)\s*\)/
 
 /** 関数の中の補助関数(`const name = (…) => {…}`)の本体 */
 function helperBody(body, name) {
@@ -518,6 +521,15 @@ describe('棚卸しの表と App.tsx の照合', () => {
         )
       }
 
+      // cell(…) のマスがある画面では、cell が wrappedLabel(c.label, c.spoken) を通す
+      if (cells.some((c) => HELPER_CELL.test(c))) {
+        assert.match(
+          body,
+          /const cell = \([^)]*\)\s*=>\s*\(\{\s*\.\.\.wrappedLabel\(\s*c\.label,\s*c\.spoken,?\s*\)/,
+          `${screen.source}: cell が wrappedLabel(c.label, c.spoken) を通していない`,
+        )
+      }
+
       for (const panel of screen.panels) {
         const where = `${screen.source} の ${panel.pos} 番`
         const cell = cells[panel.pos - 1]
@@ -542,15 +554,10 @@ describe('棚卸しの表と App.tsx の照合', () => {
 
         // ラベル
         const label = panel.label
-        const helperCell = cell.match(/^\{\s*\.\.\.cell\((\w+)\)/)
+        const helperCell = cell.match(HELPER_CELL)
         if (helperCell) {
           // 音声の設定の cell(…) のマスは、ラベルを lib/audio-settings.ts の関数が作る
-          // (`const speed = speedCell(…)` の speedCell)。cell は wrappedLabel(c.label, c.spoken) を通す
-          assert.match(
-            body,
-            /const cell = \(c: \{ label: string; spoken: string \}\) => \(\{ \.\.\.wrappedLabel\(c\.label, c\.spoken\)/,
-            `${where}: cell が wrappedLabel(c.label, c.spoken) を通していない`,
-          )
+          // (`const speed = speedCell(…)` の speedCell)
           const maker = body.match(new RegExp(`const ${helperCell[1]} = (\\w+)\\(`))?.[1]
           assert.ok(maker, `${where}: ${helperCell[1]} を作る関数が見つからない`)
           const made = audioSettingsFunction(maker).match(/label: t\('([^']+)'/)?.[1]
@@ -571,7 +578,7 @@ describe('棚卸しの表と App.tsx の照合', () => {
           // 速度のプリセットのラベルは speedPresetCell(lib/audio-settings.ts)が作る。
           // wrappedLabel を通すが、案内名(guide)が勝つので折り返しは照合しない
           assert.ok(
-            cell.includes('wrappedLabel(speedPresetCell('),
+            /wrappedLabel\(\s*speedPresetCell\(/.test(cell),
             `${where}: ラベルが speedPresetCell で作られていない`,
           )
           assert.equal(
