@@ -1,0 +1,107 @@
+# 生成物。直接編集しない。元は frontend/src/lib/panel-grid-standard.ts(更新は UPDATE_PANEL_GRID=1 npm test)
+format: panel-grid/1
+app: esuna
+base: esuna-standard/1
+locale: ja
+screens:
+  - id: main
+    title: メインメニュー
+    kind: MAIN
+    panels:
+      - { pos: 1, type: screen, to: news-hub, label: ニュース }
+      - { pos: 2, type: screen, to: sns-hub, label: SNS }
+      - { pos: 3, type: builtin, name: novel-list, label: 青空文庫 }
+      - { pos: 4, type: screen, to: audio, label: Podcast / ラジオ }
+      - { pos: 5, type: builtin, name: resume-latest-progress, label: 前回の続きから }
+      - { pos: 6, type: screen, to: tools, label: お気に入りと道具 }
+      - { pos: 7, type: screen, to: settings, label: 設定・ヘルプ }
+  - id: news-hub
+    title: ニュース
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: hatena-hot, label: はてなブックマーク 人気 }
+      - { pos: 3, type: builtin, name: hatena-latest, label: はてなブックマーク 新着 }
+      - { pos: 4, type: builtin, name: rss-feeds, label: RSSニュース }
+      - { pos: 5, type: builtin, name: read-weather, label: 今日の天気を読む }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: sns-hub
+    title: SNS
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: sns-mastodon, label: Mastodon }
+      - { pos: 3, type: builtin, name: sns-bluesky, label: Bluesky }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: empty }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: audio
+    title: 音声番組メニュー
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: podcast-list, label: Podcast }
+      - { pos: 3, type: builtin, name: radio-stations, label: ラジオ }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: empty }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: tools
+    title: お気に入りと道具
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: read-time, label: 今の時刻を読む }
+      - { pos: 3, type: builtin, name: favorites, label: お気に入り }
+      - { pos: 4, type: builtin, name: autoplay-player, label: おまかせを始める }
+      - { pos: 5, type: builtin, name: timer, label: タイマー }
+      - { pos: 6, type: builtin, name: voice-memo, label: 音声メモ }
+      - { pos: 7, type: builtin, name: continue-reading, label: 前回の続きの一覧 }
+  - id: settings
+    title: 設定・ヘルプ
+    kind: M
+    panels:
+      - { pos: 2, type: screen, to: settings-audio, label: 音声の設定 }
+      - { pos: 3, type: screen, to: help, label: ヘルプ }
+      - { pos: 4, type: screen, to: caregiver-confirm, label: 介助者メニュー }
+      - { pos: 5, type: empty }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: settings-audio
+    title: 音声の設定
+    kind: M
+    panels:
+      - { pos: 2, type: screen, to: settings-speech, label: 速度設定 }
+      - { pos: 3, type: builtin, name: volume, label: 音量 }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: next-values, label: 次の値の案内 }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: settings-speech
+    title: 読み上げ速度設定
+    kind: M
+    panels:
+      - { pos: 2, type: builtin, name: speech-rate-0.5, label: 0.5倍速 }
+      - { pos: 3, type: builtin, name: speech-rate-0.7, label: 0.7倍速 }
+      - { pos: 4, type: builtin, name: speech-rate-1, label: 1倍速 }
+      - { pos: 5, type: builtin, name: speech-rate-1.5, label: 1.5倍速 }
+      - { pos: 6, type: builtin, name: speech-rate-2, label: 2倍速 }
+      - { pos: 7, type: empty }
+  - id: caregiver-confirm
+    title: 介助者メニューの確認
+    kind: M
+    panels:
+      - { pos: 2, type: empty }
+      - { pos: 3, type: empty }
+      - { pos: 4, type: empty }
+      - { pos: 5, type: builtin, name: caregiver-menu, label: 介助者メニューを開く }
+      - { pos: 6, type: empty }
+      - { pos: 7, type: empty }
+  - id: help
+    title: ヘルプ
+    kind: M
+    panels:
+      - { pos: 2, type: phrase, id: help-first, label: 最初の案内, text: 最初の案内です。画面は9つのエリアに分かれています。どの画面でも、1番は戻る、8番は一時停止と再開、9番は画面案内です。一覧・本文・再生の画面では、7番はおやすみタイマーです。メインメニューだけは、戻る先がないので1番も行き先です。メインメニューは、1番がニュース、2番がSNS、3番が青空文庫、4番がPodcastとラジオ、5番が前回の続きから、6番がお気に入りと道具、7番が設定・ヘルプです。ニュースとSNSは、押すと「どのサイト？」の画面になり、サイトを選んでから内容へ進みます。5番の前回の続きからは、前回読んだ・聴いた直近の1件をそのまま再開します。記録が無いときは「前回の続きはまだありません」と読みます。 }
+      - { pos: 3, type: phrase, id: help-features, label: 機能説明, text: 利用可能な機能を説明します。ニュースでは、はてなブックマークの人気・新着とRSSニュース、今日の天気を確認できます。SNSでは、MastodonとBlueskyの公開投稿を確認できます。Xには未対応です。青空文庫の作品、Podcast、ラジオも利用できます。5ちゃんねるは現在未対応で、板名の確認までです。お気に入り・タイマー・音声メモ・おまかせは、メインメニューの6番「お気に入りと道具」にあります。 }
+      - { pos: 4, type: phrase, id: help-touch, label: タッチ操作の説明, text: タッチ操作を説明します。画面をタップ：そのエリアを選択して読み上げ。同じ場所をもう一度タップ：実行。指を触れたまま滑らせて区切りを越えると、それまでの選択は解除され、次のタップは読み上げからになります。滑らせる操作では実行しません。対応端末では、滑らせて別のエリアに入ったときと、実行したときに短く振動します。ページを開いた直後の最初のドラッグは、振動しないことがあります。振動は介助者メニューでオフにできます。 }
+      - { pos: 5, type: phrase, id: help-keyboard, label: キーボード操作の説明, text: キーボード操作を説明します。1から9キー（テンキーも使えます）：そのエリアをタップしたのと同じ動きで、1回目は読み上げ、同じキーをもう一度押すと実行。矢印キー：エリア間を移動。Enterキー：選択したエリアを実行。Escapeキー：戻る（1番と同じ）。読み上げを止める・再開するのは8番です。ゲームパッドの十字キーとAボタン、Bボタンも、矢印、Enter、Escapeと同じように使えます。 }
+      - { pos: 6, type: phrase, id: help-voice, label: 音声機能の説明, text: 音声機能を説明します。すべての操作は音声でガイダンスされます。設定・ヘルプの音声の設定から、読み上げ速度と音量を調整できます。8番でいつでも読み上げを一時停止でき、もう一度押すと止めた場所から再開できます。聞く画面の7番はおやすみタイマーで、押すたびに切、15分、30分、60分と切り替わります。 }
+      - { pos: 7, type: phrase, id: help-auto-nav, label: 自動ナビゲーションの説明, text: 自動ナビゲーション機能を説明します。介助者メニューの使用準備で自動で次へを ON にすると、音声読み上げ完了後、自動的に次のコンテンツに移動します。ハンズフリーで連続閲覧ができます。 }
