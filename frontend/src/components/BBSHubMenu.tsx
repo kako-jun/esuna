@@ -31,7 +31,7 @@ export default function BBSHubMenu(props: BBSHubMenuProps) {
       { label: t('bbs.listen'), action: props.onListen },
       { label: t('bbs.write'), action: props.onWrite },
       empty(),
-      { label: '', action: () => {} },
+      empty(),
       empty(),
       empty(),
       pauseResume.action(),

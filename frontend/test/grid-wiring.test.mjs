@@ -330,7 +330,8 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
               const centre = texts[4];
               if (centre.includes('centerCell()')) {
                 // 中央を関数で作る画面は、下の centerCell 側の検査で固定する
-              } else if (!/label:\s*''/.test(centre)) {
+              } else if (!/label:\s*''/.test(centre) && centre !== 'empty()') {
+                // 空きマス(label: '' か、それを返す empty())は名指ししない
                 assert.ok(centre.includes('guideLabel:'), `${f.name}: 中央 (5 番) に guideLabel が無い`);
               }
             }

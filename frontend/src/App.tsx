@@ -8,7 +8,7 @@ import BBSBoardMenu from './components/BBSBoardMenu'
 import BBSHubMenu from './components/BBSHubMenu'
 import BBSLetterBoard from './components/BBSLetterBoard'
 import BBSWriteConfirm from './components/BBSWriteConfirm'
-import { bbsCautionHeard, markBbsCautionHeard, postResultMessage, sendBoardPost } from './lib/bbs'
+import { bbsCautionHeard, markBbsCautionHeard, postOutcome, sendBoardPost } from './lib/bbs'
 import FivechBoardList from './components/FivechBoardList'
 import FivechThreadList from './components/FivechThreadList'
 import FivechPostReader from './components/FivechPostReader'
@@ -537,7 +537,8 @@ export default function App() {
    * 書き込む前に確かめる画面の 5「掲示板に書き込む」。本人が押したときだけ 1 回送る(書いている間は、もう一度は送らない)。
    * 書けたら、書いた文を消して、その板の投稿を聞く画面へ(書いた投稿が聞ける)。書けなかったら理由を読み、文は残す
    * (もう一度 5 で書き込める)。画面を離れても、送った 1 回は最後まで待ち(待つのは 8 秒まで)、確かめる画面にいるときだけ
-   * 結果を読む。失敗しても例外は出ず、ほかの操作は止めない。投稿者の名前は送らない
+   * 結果を読む。書いている間に文を直していたら、書けても直した文は消さず、画面も移らず、何も読まない(postOutcome)。
+   * 失敗しても例外は出ず、ほかの操作は止めない。投稿者の名前は送らない
    */
   const postBbsDraft = () => {
     const board = bbsWriteBoard()
@@ -547,11 +548,16 @@ export default function App() {
     speechManager()?.speak(t('bbs.posting'))
     void sendBoardPost(board, text).then((result) => {
       setBbsSending(false)
-      const here = currentPage() === 'bbs-write'
-      if (result.status === 'ok' && bbsDraft() === text) setBbsDraft('')
-      const message = postResultMessage(result)
-      if (!here || message === null) return
-      if (result.status === 'ok') {
+      // 書いている間に文を直していたら(今の書く文が送った文と違う)、文は消さず、画面も移らず、何も読まない
+      const { clearDraft, openBoard, message } = postOutcome(
+        result,
+        text,
+        bbsDraft(),
+        currentPage() === 'bbs-write',
+      )
+      if (clearDraft) setBbsDraft('')
+      if (message === null) return
+      if (openBoard) {
         openBbsBoard(board)
         // 板を開く案内(app.toBbs)の前に、書けたことを言う
         speechManager()?.speak(message + t('app.toBbs', { board: board.name }))
@@ -841,7 +847,9 @@ export default function App() {
             <BBSBoardMenu
               boards={bbsBoards()}
               speech={speechManager()!}
-              onChoose={(board) => (bbsMode() === 'write' ? openBbsLetters(board) : openBbsBoard(board))}
+              onChoose={(board) =>
+                bbsMode() === 'write' ? openBbsLetters(board) : openBbsBoard(board)
+              }
               onBack={backToBbsHub}
             />
           </main>

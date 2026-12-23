@@ -261,6 +261,35 @@ export function postResultMessage(result: BbsPostResult): string | null {
   }
 }
 
+/** 書いた結果を受けて、App がすること */
+export interface PostOutcome {
+  /** 書いた文を消すか(書けて、今の書く文が送った文と同じとき) */
+  clearDraft: boolean
+  /** その板の投稿を聞く画面へ移るか */
+  openBoard: boolean
+  /** 読む文(読まないときは null) */
+  message: string | null
+}
+
+/**
+ * 書いた結果を受けて、何をするかを決める。sentText は送った文、draft は今の書く文、onWritePage は今
+ * 書き込む前に確かめる画面にいるか。
+ * 書いている間に本人が書く文を変えていたら(文字盤へ戻って直した)、書けても文は消さず、画面も移らず、何も読まない
+ * (送っていない新しい文を捨てないため)。確かめる画面を離れていたら、結果は読まない(ほかの読み上げに割り込まない)。
+ * 書けたら、文を消して投稿を聞く画面へ移り、書けたことを読む。書けなかったら、文は残して理由を読む
+ */
+export function postOutcome(
+  result: BbsPostResult,
+  sentText: string,
+  draft: string,
+  onWritePage: boolean,
+): PostOutcome {
+  const same = draft === sentText
+  const ok = result.status === 'ok'
+  const message = same && onWritePage ? postResultMessage(result) : null
+  return { clearDraft: ok && same, openBoard: ok && message !== null, message }
+}
+
 /** 注意を読み上げたことを覚える保存キー(端末ごと) */
 export const BBS_CAUTION_STORAGE_KEY = 'esuna:bbsCaution'
 

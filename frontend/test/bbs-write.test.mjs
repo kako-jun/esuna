@@ -108,6 +108,42 @@ describe('書く部品と、書いた結果を伝える文', () => {
     assert.equal(bbs.postResultMessage({ status: 'ok' }), 'Written on the board.')
   })
 
+  test('BW-7b: 書いた結果ですること。書いている間に文を直していたら、書けても文は消さず、移らず、何も読まない', () => {
+    const ok = { status: 'ok' }
+    const busy = { status: 'failed', reason: 'rateLimited', waitSeconds: 7 }
+    // 確かめる画面で、送った文のまま: 書けたら消して投稿を聞く画面へ、書けたことを読む
+    assert.deepEqual(bbs.postOutcome(ok, 'かさ', 'かさ', true), {
+      clearDraft: true,
+      openBoard: true,
+      message: t('bbs.posted'),
+    })
+    // 書けなかったら文は残し、理由を読む
+    assert.deepEqual(bbs.postOutcome(busy, 'かさ', 'かさ', true), {
+      clearDraft: false,
+      openBoard: false,
+      message: t('bbs.postWait', { seconds: 7 }),
+    })
+    // 書いている間に文字盤へ戻って「かさを」に直し、また確かめる画面へ来た: 何もしない
+    for (const result of [ok, busy]) {
+      assert.deepEqual(bbs.postOutcome(result, 'かさ', 'かさを', true), {
+        clearDraft: false,
+        openBoard: false,
+        message: null,
+      })
+    }
+    // 確かめる画面を離れていたら、書けた文は消すが、移らず、読まない
+    assert.deepEqual(bbs.postOutcome(ok, 'かさ', 'かさ', false), {
+      clearDraft: true,
+      openBoard: false,
+      message: null,
+    })
+    assert.deepEqual(bbs.postOutcome(ok, 'かさ', 'かさを', false), {
+      clearDraft: false,
+      openBoard: false,
+      message: null,
+    })
+  })
+
   test('BW-8: 注意は端末ごとに 1 回。読んだことを覚え、localStorage が無くても例外にしない', () => {
     const store = new Map()
     globalThis.localStorage = {
@@ -205,6 +241,9 @@ describe('画面の並び(静的検査)', () => {
     const post = app.slice(app.indexOf('const postBbsDraft'), app.indexOf('const backFromBbsWrite'))
     assert.ok(post.includes('if (!board || bbsSending()) return'), '書いている間に二度送れる')
     assert.ok(post.includes('sendBoardPost(board, text)'), '書く部品を通していない')
+    // 結果ですることは postOutcome で決める(書いている間に直した文を消さない)
+    assert.ok(post.includes('postOutcome('), '結果を postOutcome で決めていない')
+    assert.ok(post.includes('bbsDraft()'), '今の書く文と比べていない')
     assert.ok(post.includes("setBbsDraft('')"), '書けた文を消していない')
     assert.ok(post.includes('openBbsBoard(board)'), '書けたら投稿を聞く画面へ移らない')
     const open = app.slice(app.indexOf('const openBbsWrite'), app.indexOf('const postBbsDraft'))
