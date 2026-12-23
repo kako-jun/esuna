@@ -195,7 +195,7 @@ def table_screens():
 
 
 def table_types():
-    cols = ["L", "R", "P", "P2", "O"]
+    cols = ["L", "R", "P", "P2", "O", "K"]
     out = ["| 位置 | " + " | ".join(f"{c} {TYPES[c]}" for c in cols) + " | M メニュー |",
            "|---|" + "---|" * (len(cols) + 1)]
     for p in range(2, 8):

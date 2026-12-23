@@ -68,8 +68,8 @@ Esunaは視覚障害者向けのアクセシブルWebアプリケーションで
 │  - radiko                                       │
 └─────────────────────────────────────────────────┘
 
-掲示板（#164 段 7）だけは、バックエンドを通さずフロントエンドから直接読む
-（Nostalgic BBS の公開 API。libra と同じ板。読むだけ）。
+掲示板（#164 段 7・段 8）だけは、バックエンドを通さずフロントエンドから直接読み書きする
+（Nostalgic BBS の公開 API。libra と同じ板。書くのは本人が書き込む前の確認の 5 を押したときだけ）。
 ```
 
 ---
@@ -109,6 +109,9 @@ frontend/src/
 │   ├── PanelFileSection.tsx     # 「データ」タブのパネルのファイルの書き出し・取り込み（#164 段 6）
 │   ├── BBSPostReader.tsx        # 掲示板の投稿を聞く画面（種別 R。#164 段 7）
 │   ├── BBSBoardMenu.tsx         # 掲示板の板を選ぶ画面（種別 M。板が 2 つ以上のときだけ。#164 段 7）
+│   ├── BBSHubMenu.tsx           # 掲示板の画面（種別 M。2 聞く・3 書く。#164 段 8）
+│   ├── BBSLetterBoard.tsx       # 掲示板に書く文字盤（種別 K。行 → 字。#164 段 8）
+│   ├── BBSWriteConfirm.tsx      # 書き込む前の確認（種別 M。4 文を読む・5 掲示板に書き込む。#164 段 8）
 │   ├── InstallSection.tsx       # 介助者メニューのインストール欄
 │   ├── LanguageSection.tsx      # 介助者メニューの言語切り替え（#117）
 │   ├── IdleRing.tsx             # 自動で閉じるまでの円
@@ -137,7 +140,7 @@ frontend/src/
     ├── panel-standard.ts        # 同梱の標準ツリー（docs/masumel/*.yaml。ビルドのときに埋め込む）を読む
     ├── panel-file.ts            # パネルのファイル（YAML）の読み込みと検査（「データ」タブの取り込み）
     ├── menu-cells.ts            # メニュー画面の 9 マスを、パネル定義から組み立てる（見せ方・読み方・案内）
-    ├── bbs.ts                   # 掲示板を聞く（読み込みの結果の扱い・読む文・板を選ぶ画面のマス。#164 段 7）
+    ├── bbs.ts                   # 掲示板を聞く・書く（読み込みの結果の扱い・読む文・板を選ぶ画面のマス・文字盤で書く文の直し方・書いた結果の文・注意の覚え。#164 段 7・段 8）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
@@ -321,6 +324,7 @@ POST /api/log
 
 **ほかのキー**（名前は `アプリ名:項目` にそろえる。旧名の読み替えはしない）:
 - localStorage `esuna:idb_migrated` — ボイスメモを IndexedDB へ移し終えた印（`'1'`）
+- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の書き出し・取り込みには含めない
 - sessionStorage `esuna:selectedRSSFeed` — 記事画面が読む選択中の RSS フィード（`{ name, url }` の JSON）
 - sessionStorage `esuna:sw-update-time` — 更新の再読み込みのクールダウン時刻
 
@@ -393,7 +397,8 @@ class SpeechManager {
 - **戻る先**: メニュー画面の 1 番は、木の親の画面へ戻る。一覧・本文などアプリが作る画面の「戻る」は、入口の `builtin` を押した画面へ戻る（押した画面が分からない・もう無いときは、その `builtin` が最初に見つかる画面、それも無ければメインメニュー）。介助者メニューを閉じると、開いた画面へ戻る（確認の画面から開いたときは、確認の画面の親）。
 - **介助者メニューへの入口**: メインメニューからたどれる画面に、`builtin` の `caregiver-menu` のパネルが 1 つは要る（masumel の仕様 9.6。masumel の検査がエラーにする）。編集画面の保存・データタブの取り込み・起動時の保存値の読み込みのどれでも同じ検査を通るので、入口の無いパネル定義は使われない。
 
-- **掲示板のパネル**（`bbs`。#164 段 7）: 押すと掲示板を聞く。パネルの `boards` に読む板（板の公開 id と名前。1〜6 つ）を書く。板が 1 つなら投稿の画面（`BBSPostReader.tsx`）をすぐ開き、2 つ以上なら先に板を選ぶ画面（`BBSBoardMenu.tsx`。パネル定義には入れず、アプリが組み立てる）を通る。標準ツリーでは SNS（どのサイト？）の 4 番で、標準の板「雑談」（公開 id `github-9731ab06`）を読む。読み込み（`readBbs`）と読み上げの整形（`speakableBbsText`）は libra と共通の masumel の部品を使い、esuna の `lib/bbs.ts` は読み込みの結果（読めた・板がまだ無い・読めなかった）を読む文に変える。どの結果も例外にせず、ほかの操作を止めない。画面を離れたら読み込みを止める。書く操作は持たない（段 8）。
+- **掲示板のパネル**（`bbs`。#164 段 7・段 8）: 押すと掲示板の画面（`BBSHubMenu.tsx`。2 聞く・3 書く。#164 段 8）を開く。パネルの `boards` に読む板（板の公開 id と名前。1〜6 つ）を書く。聞くは、板が 1 つなら投稿の画面（`BBSPostReader.tsx`）をすぐ開き、2 つ以上なら先に板を選ぶ画面（`BBSBoardMenu.tsx`。パネル定義には入れず、アプリが組み立てる）を通る。書くも同じく、板が 1 つなら文字盤（`BBSLetterBoard.tsx`）を、2 つ以上なら先に板を選ぶ画面を通る。標準ツリーでは SNS（どのサイト？）の 4 番で、標準の板「雑談」（公開 id `github-9731ab06`）を読む。読み込み（`readBbs`）と読み上げの整形（`speakableBbsText`）は libra と共通の masumel の部品を使い、esuna の `lib/bbs.ts` は読み込みの結果（読めた・板がまだ無い・読めなかった）を読む文に変える。どの結果も例外にせず、ほかの操作を止めない。画面を離れたら読み込みを止める。
+- **掲示板に書く**（#164 段 8）: 文字盤（`BBSLetterBoard.tsx`。種別 K。行の画面と字の画面は別の 9 マスとして描き直し、段を替えたら選んでいたマスを外す）で書いた文は App のシグナル `bbsDraft` が持つ（画面を行き来しても残る）。7「できた」で書き込む前の確認（`BBSWriteConfirm.tsx`）へ進み、App が書く文と、端末で初めてなら注意（`localStorage` のキー `esuna:bbsCaution`）を読む。5 で App の `postBbsDraft` が masumel の `postBbs`（`lib/bbs.ts` の `sendBoardPost`。`action=post` を GET で 1 回、8 秒で止める。投稿者の名前は付けない）を呼ぶ。書いている間はシグナル `bbsSending` で二度送りを止める。結果ですることは `lib/bbs.ts` の `postOutcome` が決め（読む文は `postResultMessage`）、書けたら文を消して投稿の画面へ移る。書いている間に本人が文字盤へ戻って文を直していたら（今の `bbsDraft` が送った文と違う）、書けても直した文は消さず、画面も移らず、何も読まない。文字の並びと濁点などへの変え方は masumel の `letterRowsFor`・`applyLetterVariant`（libra と共通）。
 
 マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。標準ツリーとの照合は `frontend/test/panel-tree.test.mjs`。
 

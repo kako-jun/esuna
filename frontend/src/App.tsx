@@ -5,6 +5,10 @@ import HatenaCommentReader from './components/HatenaCommentReader'
 import SNSPostReader, { type SNSPlatform } from './components/SNSPostReader'
 import BBSPostReader from './components/BBSPostReader'
 import BBSBoardMenu from './components/BBSBoardMenu'
+import BBSHubMenu from './components/BBSHubMenu'
+import BBSLetterBoard from './components/BBSLetterBoard'
+import BBSWriteConfirm from './components/BBSWriteConfirm'
+import { bbsCautionHeard, markBbsCautionHeard, postOutcome, sendBoardPost } from './lib/bbs'
 import FivechBoardList from './components/FivechBoardList'
 import FivechThreadList from './components/FivechThreadList'
 import FivechPostReader from './components/FivechPostReader'
@@ -74,6 +78,9 @@ type Page =
   | 'sns'
   | 'bbs'
   | 'bbs-boards'
+  | 'bbs-hub'
+  | 'bbs-letters'
+  | 'bbs-write'
   | 'caregiver-menu'
   | 'hatena-comments'
   | '5ch-boards'
@@ -153,6 +160,11 @@ export default function App() {
   const [bbsBoards, setBbsBoards] = createSignal<BbsBoard[]>([])
   const [bbsBoard, setBbsBoard] = createSignal<BbsBoard | null>(null)
   const [bbsOrigin, setBbsOrigin] = createSignal<string | null>(null)
+  // 掲示板に書く(#164 段 8): 板を選ぶ画面が聞く板と書く板のどちらを選ぶか、書いている板と文、書いている途中か
+  const [bbsMode, setBbsMode] = createSignal<'listen' | 'write'>('listen')
+  const [bbsWriteBoard, setBbsWriteBoard] = createSignal<BbsBoard | null>(null)
+  const [bbsDraft, setBbsDraft] = createSignal('')
+  const [bbsSending, setBbsSending] = createSignal(false)
   const store = useAppStore()
 
   onMount(() => {
@@ -472,18 +484,109 @@ export default function App() {
   }
 
   /**
-   * 掲示板の入口(bbs パネル)を押した。板が 1 つなら、すぐ投稿を聞く画面へ。2 つ以上なら、板を選ぶ画面(種別 M)へ。
+   * 掲示板の入口(bbs パネル)を押した。掲示板の画面(種別 M。2 聞く・3 書く。#164 段 8)へ。
    * 押したメニューの画面を覚えて、「戻る」でそこへ戻る
    */
   const openBbs = (screenId: string, boards: readonly BbsBoard[]) => {
     setBbsOrigin(screenId)
     setBbsBoards(boards.map((b) => ({ ...b })))
+    navigateTo('bbs-hub')
+    speechManager()?.speak(t('app.toBbsHub'))
+  }
+
+  /** 掲示板の画面の 2「聞く」。板が 1 つなら、すぐ投稿を聞く画面へ。2 つ以上なら、板を選ぶ画面(種別 M)へ */
+  const listenBbs = () => {
+    setBbsMode('listen')
+    const boards = bbsBoards()
     if (boards.length === 1) {
       openBbsBoard(boards[0])
       return
     }
     navigateTo('bbs-boards')
     speechManager()?.speak(t('app.toBbsBoards'))
+  }
+
+  /** 掲示板の画面の 3「書く」(#164 段 8)。板が 1 つなら、すぐ文字盤へ。2 つ以上なら、書く板を選ぶ画面へ */
+  const writeBbs = () => {
+    setBbsMode('write')
+    const boards = bbsBoards()
+    if (boards.length === 1) {
+      openBbsLetters(boards[0])
+      return
+    }
+    navigateTo('bbs-boards')
+    speechManager()?.speak(t('app.toBbsBoardsWrite'))
+  }
+
+  /** 板 board に書く文字盤(種別 K)を開く。書いている文は残す(別の板を選び直しても、同じ文を書き続ける) */
+  const openBbsLetters = (board: BbsBoard) => {
+    setBbsWriteBoard({ ...board })
+    navigateTo('bbs-letters')
+    speechManager()?.speak(t('bbs.lettersIntro'))
+  }
+
+  /** 文字盤の 7「できた」: 書き込む前に確かめる画面へ。書く文を読み、端末で初めてなら注意を 1 回だけ読む(設計 §5 の 5) */
+  const openBbsWrite = () => {
+    navigateTo('bbs-write')
+    const caution = bbsCautionHeard() ? '' : t('bbs.caution')
+    markBbsCautionHeard()
+    speechManager()?.speak(caution + t('bbs.writeIntro', { text: bbsDraft() }))
+  }
+
+  /**
+   * 書き込む前に確かめる画面の 5「掲示板に書き込む」。本人が押したときだけ 1 回送る(書いている間は、もう一度は送らない)。
+   * 書けたら、書いた文を消して、その板の投稿を聞く画面へ(書いた投稿が聞ける)。書けなかったら理由を読み、文は残す
+   * (もう一度 5 で書き込める)。画面を離れても、送った 1 回は最後まで待ち(待つのは 8 秒まで)、確かめる画面にいるときだけ
+   * 結果を読む。書いている間に文を直していたら、書けても直した文は消さず、画面も移らず、何も読まない(postOutcome)。
+   * 失敗しても例外は出ず、ほかの操作は止めない。投稿者の名前は送らない
+   */
+  const postBbsDraft = () => {
+    const board = bbsWriteBoard()
+    if (!board || bbsSending()) return
+    const text = bbsDraft()
+    setBbsSending(true)
+    speechManager()?.speak(t('bbs.posting'))
+    void sendBoardPost(board, text).then((result) => {
+      setBbsSending(false)
+      // 書いている間に文を直していたら(今の書く文が送った文と違う)、文は消さず、画面も移らず、何も読まない
+      const { clearDraft, openBoard, message } = postOutcome(
+        result,
+        text,
+        bbsDraft(),
+        currentPage() === 'bbs-write',
+      )
+      if (clearDraft) setBbsDraft('')
+      if (message === null) return
+      if (openBoard) {
+        openBbsBoard(board)
+        // 板を開く案内(app.toBbs)の前に、書けたことを言う
+        speechManager()?.speak(message + t('app.toBbs', { board: board.name }))
+        return
+      }
+      speechManager()?.speak(message)
+    })
+  }
+
+  /** 書き込む前に確かめる画面の 1「戻る」: 文字盤へ(書いた文はそのまま。直してもう一度 7 で確かめられる) */
+  const backFromBbsWrite = () => {
+    navigateTo('bbs-letters')
+    speechManager()?.speak(t('bbs.backToLetters'))
+  }
+
+  /** 掲示板の画面(聞く・書く)へ戻る */
+  const backToBbsHub = () => {
+    navigateTo('bbs-hub')
+    speechManager()?.speak(t('app.backToBbsHub'))
+  }
+
+  /** 文字盤の行の画面の 1「戻る」: 書く板を選んだならその画面へ、そうでなければ掲示板の画面へ */
+  const backFromBbsLetters = () => {
+    if (bbsBoards().length > 1) {
+      navigateTo('bbs-boards')
+      speechManager()?.speak(t('app.toBbsBoardsWrite'))
+      return
+    }
+    backToBbsHub()
   }
 
   /** 掲示板の画面から、入口を押したメニューの画面へ戻る(画面がもう無ければ、メインメニュー) */
@@ -494,14 +597,15 @@ export default function App() {
     speechManager()?.speak(backMessage(tree(), standard(), target))
   }
 
-  /** 投稿を聞く画面の「戻る」。板を選ぶ画面を通ってきたなら板を選ぶ画面へ、そうでなければ入口のメニューの画面へ */
+  /** 投稿を聞く画面の「戻る」。板を選ぶ画面を通ってきたなら板を選ぶ画面へ、そうでなければ掲示板の画面へ */
   const backFromBbsBoard = () => {
     if (bbsBoards().length > 1) {
+      setBbsMode('listen')
       navigateTo('bbs-boards')
       speechManager()?.speak(t('app.backToBbsBoards'))
       return
     }
-    backFromBbs()
+    backToBbsHub()
   }
 
   /** 読み上げの速さを倍率 rate にする(読み上げ速度設定の画面の倍率のマス) */
@@ -743,8 +847,42 @@ export default function App() {
             <BBSBoardMenu
               boards={bbsBoards()}
               speech={speechManager()!}
-              onChoose={openBbsBoard}
+              onChoose={(board) =>
+                bbsMode() === 'write' ? openBbsLetters(board) : openBbsBoard(board)
+              }
+              onBack={backToBbsHub}
+            />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'bbs-hub'}>
+          <main>
+            <BBSHubMenu
+              speech={speechManager()!}
+              onListen={listenBbs}
+              onWrite={writeBbs}
               onBack={backFromBbs}
+            />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'bbs-letters'}>
+          <main>
+            <BBSLetterBoard
+              speech={speechManager()!}
+              text={bbsDraft()}
+              onTextChange={setBbsDraft}
+              onBack={backFromBbsLetters}
+              onDone={openBbsWrite}
+            />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'bbs-write'}>
+          <main>
+            <BBSWriteConfirm
+              speech={speechManager()!}
+              text={bbsDraft()}
+              sending={bbsSending()}
+              onPost={postBbsDraft}
+              onBack={backFromBbsWrite}
             />
           </main>
         </Match>

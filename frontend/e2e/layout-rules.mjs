@@ -59,12 +59,24 @@ const ROUTES = {
   // 段階 4 で追加された画面 (#104 段階 4 で labels.mjs を新並びに差し替えて有効化)
   news: { since_stage: 4, route: [L.main.news] },
   'sns-hub': { since_stage: 4, route: [L.main.sns] },
-  // 掲示板の投稿一覧 (#164 段 7)。標準ツリーの板は 1 つなので、SNS の 4 番からすぐ開く。
+  // 掲示板の画面 (#164 段 8)。SNS の 4 番から開き、2 聞く・3 書く を選ぶ
+  'bbs-hub': { since_stage: 4, route: [L.main.sns, L.snsHub.bbs] },
+  // 掲示板の投稿一覧 (#164 段 7)。標準ツリーの板は 1 つなので、聞く からすぐ開く。
   // 掲示板の API は checkLayoutRules の中で「板がまだ無い」の答えに差し替える(本物には問い合わせない)
-  bbs: { since_stage: 4, route: [L.main.sns, L.snsHub.bbs] },
+  bbs: { since_stage: 4, route: [L.main.sns, L.snsHub.bbs, L.bbsHub.listen] },
+  // 掲示板の文字盤 (#164 段 8。種別 K)。行の画面の 5 で、その行の字の画面へ
+  'bbs-letters-row': { since_stage: 4, route: [L.main.sns, L.snsHub.bbs, L.bbsHub.write] },
+  'bbs-letters-char': { since_stage: 4, route: [L.main.sns, L.snsHub.bbs, L.bbsHub.write, OPEN] },
+  // 書き込む前の確認 (#164 段 8)。字を 1 つ入れて(字の画面の 5)、7「できた」で開く。
+  // 1 番で戻ると文字盤の行の画面(字を入れた字の画面の 2 つ前と同じ)に戻る
+  'bbs-write': {
+    since_stage: 4,
+    route: [L.main.sns, L.snsHub.bbs, L.bbsHub.write, OPEN, OPEN, { cell: 7 }],
+    back_steps: 3,
+  },
 }
 // 段階ごとに巡る画面数(固定。ROUTES の行が消えたら落ちる)。段階 N の値は since_stage <= N の画面の数
-const EXPECTED_VISITED = [[0, 22], [4, 25]]
+const EXPECTED_VISITED = [[0, 22], [4, 29]]
 // 現行では巡れない画面(データ取得・段階の追加が要る)。理由を残す。
 export const UNREACHABLE = {
   'hatena-comment': 'はてな記事のデータ取得(モック)が要る',
