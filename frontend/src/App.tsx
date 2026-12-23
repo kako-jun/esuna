@@ -99,17 +99,25 @@ export default function App() {
   // ダウンロードした声が有効(使っていない以外)の間は、ピッチを標準に固定する(#119)。
   // ピッチの設定自体は #113 で本人の画面から外した(保存値は残る)。固定の案内は watcher が鳴らす
   const [currentPage, setCurrentPage] = createSignal<Page>('menu')
-  // 今のメニューの画面(パネル定義の画面 id。最初はメインメニュー)
-  const [menuScreen, setMenuScreen] = createSignal('main')
   // パネル定義(#164 段 6): 言語ごとの、保存した利用者のパネル定義。無い言語は標準ツリーを使う。
   // 保存した値が検査を通らない言語は rejectedPanels に入り、標準ツリーで開く
   const initialPanels = loadSavedPanels()
   const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
   const [rejectedPanels, setRejectedPanels] = createSignal<Language[]>(initialPanels.rejected)
-  // 編集画面の保存していない変更(介助者メニューを閉じても残す)
-  const [panelDraft, setPanelDraft] = createSignal<MasumelDoc | null>(null)
+  // 編集画面の保存していない変更(介助者メニューを閉じても残す)。言語ごとに 1 つ持つ
+  // (英語のパネルを直しても、日本語の書きかけを黙って捨てないため)
+  const [panelDrafts, setPanelDrafts] = createSignal<Partial<Record<Language, MasumelDoc>>>({})
+  const setPanelDraft = (loc: Language, doc: MasumelDoc | null) =>
+    setPanelDrafts((prev) => {
+      const next = { ...prev }
+      if (doc) next[loc] = doc
+      else delete next[loc]
+      return next
+    })
   const standard = () => standardTree(language())
   const tree = () => treeFor(savedPanels(), language(), standard())
+  // 今のメニューの画面(パネル定義の画面 id。最初はルート画面。標準ツリーではメインメニュー)
+  const [menuScreen, setMenuScreen] = createSignal(rootId(tree()))
   /** loc の言語のパネル定義を保存して、メニューの画面に反映する(null なら標準ツリーに戻す) */
   const savePanels = (loc: Language, doc: MasumelDoc | null): boolean => {
     if (!saveSavedPanel(loc, doc)) return false
@@ -578,11 +586,16 @@ export default function App() {
           return pauseCell()
         case 'guide':
           // ヘルプの画面案内は、全マスの名前に加えて全画面共通の約束も読む (#104 段階 4)
+          // 全画面共通の約束は、標準ツリーのヘルプの画面(id help)で読む。編集画面で足した画面の id は
+          // screen-1 のような値なので、取り込んだファイルで id を help にしない限り、ほかの画面では読まない。
+          // パネルを直したヘルプの画面でも、約束は全画面に共通の内容なので、そのまま読む
           return createGuideAction(
             pageNameOf(tr, std, screen),
             speechManager()!,
             () => actionList,
             screenId === 'help' ? HELP_COMMON_PROMISE : undefined,
+            // 事前合成には画面 id で登録する(題名が同じ画面どうしで、固定文を上書きしないため)
+            { screenKey: `menu:${screenId}` },
           )
         case 'empty':
           return { label: '', action: () => {} }
@@ -940,12 +953,14 @@ export default function App() {
               save: (doc) => savePanels(language(), doc),
               replace: (loc, doc) => {
                 // 取り込んだ言語の、保存していない変更は捨てる(取り込んだパネル定義の上に古い変更を重ねないため)
-                const draft = panelDraft()
-                if (draft && draft.locale === loc) setPanelDraft(null)
+                setPanelDraft(loc, null)
                 return savePanels(loc, doc)
               },
-              draft: { get: panelDraft, set: setPanelDraft },
-              hasDraft: (loc) => panelDraft()?.locale === loc,
+              draft: {
+                get: () => panelDrafts()[language()] ?? null,
+                set: (doc) => setPanelDraft(language(), doc),
+              },
+              hasDraft: (loc) => panelDrafts()[loc] !== undefined,
             }}
           />
         </Match>

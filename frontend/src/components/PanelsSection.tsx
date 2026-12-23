@@ -49,9 +49,11 @@ export default function PanelsSection(props: { panels: PanelsContext }) {
       lead: t('panels.editorLead'),
       savedNow: t('panels.editorSaved'),
       screensLead: t('panels.editorScreensLead'),
-      unreachableNote: (n: number) => t('panels.editorUnreachable', { n }),
+      unreachableNote: (n: number) =>
+        t(n === 1 ? 'panels.editorUnreachableOne' : 'panels.editorUnreachable', { n }),
       textField: t('panels.editorTextField'),
       textMissing: t('panels.editorTextMissing'),
+      types: { ...base.types, phrase: t('panels.editorPhraseType') },
       typeHelp: { ...base.typeHelp, phrase: t('panels.editorPhraseHelp') },
     }
   }

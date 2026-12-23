@@ -335,6 +335,14 @@ describe('画面の木と編集画面に渡す決まり', () => {
     assert.equal(tree.isStandardScreen(doc, STANDARD.ja, 'tools'), false)
     assert.equal(tree.hasStandardTitle(doc, STANDARD.ja, 'tools'), true)
     assert.equal(tree.isStandardScreen(doc, STANDARD.ja, 'main'), true)
+    // キーの順だけが違う画面は、同じとみなす
+    const reordered = clone(STANDARD.ja)
+    const main = reordered.screens.find((s) => s.id === 'main')
+    main.panels = main.panels.map((p) => Object.fromEntries(Object.entries(p).reverse()))
+    reordered.screens[reordered.screens.indexOf(main)] = Object.fromEntries(
+      Object.entries(main).reverse(),
+    )
+    assert.equal(tree.isStandardScreen(reordered, STANDARD.ja, 'main'), true)
   })
 
   test('PT-18: 選べる機能は仕様 9.4 の全部で、名前は標準ツリーの表示名', () => {

@@ -195,11 +195,26 @@ export function screenWithBuiltin(tree: MasumelDoc, name: string): string | unde
   )
 }
 
-/** 標準ツリーの同じ画面と、題名・種別・パネルが全部同じか(本人の画面に今までの案内を使ってよいか) */
+/** キーの順を問わずに比べるための文字列(オブジェクトのキーを並べ替えて書く。配列の順は残す) */
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`
+  if (value !== null && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== undefined)
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+    return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${canonical(v)}`).join(',')}}`
+  }
+  return JSON.stringify(value)
+}
+
+/**
+ * 標準ツリーの同じ画面と、題名・種別・パネルが全部同じか(本人の画面に今までの案内を使ってよいか)。
+ * キーの順は問わない(取り込んだファイルや編集画面で、パネルのキーの順が変わっても同じとみなす)
+ */
 export function isStandardScreen(tree: MasumelDoc, standard: MasumelDoc, id: string): boolean {
   const mine = findScreen(tree, id)
   const theirs = findScreen(standard, id)
-  return !!mine && !!theirs && JSON.stringify(mine) === JSON.stringify(theirs)
+  return !!mine && !!theirs && canonical(mine) === canonical(theirs)
 }
 
 /** 標準ツリーの同じ画面と、題名が同じか */
