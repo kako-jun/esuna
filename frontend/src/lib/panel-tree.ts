@@ -313,6 +313,21 @@ function screenNames(screens: readonly { title: string }[]): string {
 }
 
 /**
+ * 取り込む前の確認のボタンの組(role="group")に aria-describedby で結びつける説明の id。ファイルのあらまし
+ * (panels-summary)はいつも出ていて、検査の注意の一覧(panels-issues)は出ているときだけ並べる(#164 段 9)
+ */
+export function importConfirmDescribedBy(hasIssues: boolean): string {
+  return hasIssues ? 'panels-summary panels-issues' : 'panels-summary'
+}
+
+/** 文を {url} の前と後に分ける。URL をリンクにして、文の中の同じ場所に置くため(#164 段 9) */
+export function splitAtUrl(text: string): [string, string] {
+  const at = text.indexOf('{url}')
+  if (at === -1) return [text, '']
+  return [text.slice(0, at), text.slice(at + '{url}'.length)]
+}
+
+/**
  * 共有されたパネル定義を取り込む前の確認に並べる文(masumel の仕様 11.2)。doc は取り込むファイル、current は
  * 同じ言語の今のパネル定義。ファイルの名前と作った人・画面とパネルの数・元にした標準のパネルの版・今のパネルから
  * 変わることを、1 つずつの文にする。新しい版・知らない版の標準のパネルのことは、検査の注意の文(describeIssue)で言う

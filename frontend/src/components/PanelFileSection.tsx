@@ -8,10 +8,12 @@ import { serializeMasumel, type MasumelDoc, type MasumelIssue } from 'masumel'
 import { PANELS_MAX_BYTES, parsePanelsYaml } from '../lib/panel-file'
 import {
   describeIssue,
+  importConfirmDescribedBy,
   importSummaryLines,
   localeName,
   panelsFileName,
   rejectedPanelsNotice,
+  splitAtUrl,
 } from '../lib/panel-tree'
 import { isLanguage, t, type Language } from '../lib/i18n'
 import type { PanelsContext } from './PanelsSection'
@@ -138,7 +140,21 @@ export default function PanelFileSection(props: { panels: PanelsContext }) {
         <li>{t('panels.sharedImport')}</li>
         <li>{t('panels.sharedSettings')}</li>
         <li>{t('panels.sharedPrivacy')}</li>
-        <li>{t('panels.sharedSpec', { url: MASUMEL_PUBLIC_URL })}</li>
+        <li>
+          {/* 介助者が開けるよう、公開ページの URL はリンクにする({url} の前後を文のまま出す) */}
+          {(() => {
+            const [before, after] = splitAtUrl(t('panels.sharedSpec'))
+            return (
+              <>
+                {before}
+                <a href={MASUMEL_PUBLIC_URL} target="_blank" rel="noopener noreferrer">
+                  {MASUMEL_PUBLIC_URL}
+                </a>
+                {after}
+              </>
+            )
+          })()}
+        </li>
       </ul>
       <Show when={props.panels.rejected.length > 0}>
         <p class="panels-rejected" role="status">
@@ -176,20 +192,26 @@ export default function PanelFileSection(props: { panels: PanelsContext }) {
         {(p) => (
           <>
             <h3 id="panels-summary-heading">{t('panels.summaryHeading')}</h3>
-            <ul class="panels-summary" aria-labelledby="panels-summary-heading">
+            <ul id="panels-summary" class="panels-summary" aria-labelledby="panels-summary-heading">
               <For each={p().summary}>{(line) => <li>{line}</li>}</For>
             </ul>
           </>
         )}
       </Show>
       <Show when={issues().length > 0}>
-        <ul class="panels-issues">
+        <ul id="panels-issues" class="panels-issues">
           <For each={issues()}>{(issue) => <li>{describeIssue(issue)}</li>}</For>
         </ul>
       </Show>
 
       <Show when={pending()}>
-        <div class="panels-confirm" role="group" aria-labelledby="panels-status">
+        {/* 確認のボタンの組に、あらましと注意の一覧(出ているものだけ)の説明を結びつける */}
+        <div
+          class="panels-confirm"
+          role="group"
+          aria-labelledby="panels-status"
+          aria-describedby={importConfirmDescribedBy(issues().length > 0)}
+        >
           <div class="voice-actions">
             <button
               type="button"

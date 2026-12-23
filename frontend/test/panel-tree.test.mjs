@@ -407,10 +407,29 @@ describe('パネルのファイルを読む(データタブの取り込み)', ()
   })
 })
 
+describe('標準ツリーのファイルの書き方', () => {
+  for (const loc of ['ja', 'en']) {
+    test(`PT-23 (${loc}): masumel の書き出し(serializeMasumel)と同じ形で書いてある(先頭の説明の行を除く)`, () => {
+      const body = yamlText(loc)
+        .split('\n')
+        .filter((line) => !line.startsWith('#'))
+        .join('\n')
+      assert.equal(body, serializeMasumel(STANDARD[loc]))
+    })
+  }
+
+  test('PT-24: 辞書に、パネルの文言が ja・en の両方ある', () => {
+    for (const key of Object.keys(ja).filter((k) => k.startsWith('panels.'))) {
+      assert.ok(typeof en[key] === 'string' && en[key].length > 0, key)
+    }
+    assert.equal(t('caregiver.tabPanels'), 'パネル')
+  })
+})
+
 describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => {
   beforeEach(() => setLanguage('ja'))
 
-  test('PT-23: ファイルの名前・作った人・画面とパネルの数・元の標準のパネル・変わる画面を言う', () => {
+  test('PT-25: ファイルの名前・作った人・画面とパネルの数・元の標準のパネル・変わる画面を言う', () => {
     const doc = clone(STANDARD.ja)
     doc.meta = { title: '家族用', author: '娘' }
     const tools = doc.screens.find((s) => s.panels.some((p) => p.type === 'empty'))
@@ -429,7 +448,7 @@ describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => 
     assert.equal(lines.length, 5)
   })
 
-  test('PT-24: 今と同じなら同じと言い、前の版の標準のパネルなら「標準に増えたパネル」で足せると言う', () => {
+  test('PT-26: 今と同じなら同じと言い、前の版の標準のパネルなら「標準に増えたパネル」で足せると言う', () => {
     assert.deepEqual(tree.importSummaryLines(STANDARD.ja, STANDARD.ja).slice(-1), [
       '今の日本語のパネルと、画面もパネルも同じです。',
     ])
@@ -443,7 +462,7 @@ describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => 
     )
   })
 
-  test('PT-25: 増える画面・なくなる画面は、題名を 5 つまで挙げ、残りは数で言う', () => {
+  test('PT-27: 増える画面・なくなる画面は、題名を 5 つまで挙げ、残りは数で言う', () => {
     const current = clone(STANDARD.ja)
     const doc = clone(STANDARD.ja)
     const parent = doc.screens.find((s) => s.panels.some((p) => p.type === 'empty'))
@@ -464,7 +483,7 @@ describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => 
     assert.ok(removed.startsWith('なくなる画面（7 個）: '))
   })
 
-  test('PT-26: 新しい版のアプリで作ったファイルは、警告 baseNewer で伝え、あらましには版を書かない', async () => {
+  test('PT-28: 新しい版のアプリで作ったファイルは、警告 baseNewer で伝え、あらましには版を書かない', async () => {
     const newer = { ...clone(STANDARD.ja), base: 'esuna-standard/99' }
     const result = await parsePanelsYaml(serializeMasumel(newer))
     assert.equal(result.ok, true)
@@ -476,7 +495,7 @@ describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => 
     assert.ok(!tree.importSummaryLines(newer, STANDARD.ja).join('').includes('esuna-standard/99'))
   })
 
-  test('PT-27: 英語でも、辞書のキーや {…} が残らない', () => {
+  test('PT-29: 英語でも、辞書のキーや {…} が残らない', () => {
     setLanguage('en')
     const doc = {
       ...clone(STANDARD.en),
@@ -492,21 +511,59 @@ describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => 
   })
 })
 
-describe('標準ツリーのファイルの書き方', () => {
-  for (const loc of ['ja', 'en']) {
-    test(`PT-23 (${loc}): masumel の書き出し(serializeMasumel)と同じ形で書いてある(先頭の説明の行を除く)`, () => {
-      const body = yamlText(loc)
-        .split('\n')
-        .filter((line) => !line.startsWith('#'))
-        .join('\n')
-      assert.equal(body, serializeMasumel(STANDARD[loc]))
-    })
-  }
+describe('取り込む前の確認の画面(#164 段 9。PanelFileSection の配線)', () => {
+  const section = fs.readFileSync(
+    new URL('../src/components/PanelFileSection.tsx', import.meta.url),
+    'utf8',
+  )
 
-  test('PT-24: 辞書に、パネルの文言が ja・en の両方ある', () => {
-    for (const key of Object.keys(ja).filter((k) => k.startsWith('panels.'))) {
-      assert.ok(typeof en[key] === 'string' && en[key].length > 0, key)
+  test('PT-30: 確認のボタンの組の説明は、あらましと、出ているときだけ注意の一覧', () => {
+    assert.equal(tree.importConfirmDescribedBy(false), 'panels-summary')
+    assert.equal(tree.importConfirmDescribedBy(true), 'panels-summary panels-issues')
+    assert.match(section, /<ul\s+id="panels-summary"/)
+    assert.match(section, /<ul id="panels-issues"/)
+    assert.match(
+      section,
+      /role="group"\s+aria-labelledby="panels-status"\s+aria-describedby=\{importConfirmDescribedBy\(issues\(\)\.length > 0\)\}/,
+    )
+  })
+
+  test('PT-31: 公開ページの URL は、新しいタブで開くリンクにして、文の中の同じ場所に置く', () => {
+    for (const lang of ['ja', 'en']) {
+      setLanguage(lang)
+      const [before, after] = tree.splitAtUrl(t('panels.sharedSpec'))
+      assert.equal(
+        before + 'https://kako-jun.github.io/masumel/' + after,
+        t('panels.sharedSpec', { url: 'https://kako-jun.github.io/masumel/' }),
+      )
+      assert.ok(!before.includes('{') && !after.includes('{'))
     }
-    assert.equal(t('caregiver.tabPanels'), 'パネル')
+    setLanguage('ja')
+    assert.deepEqual(tree.splitAtUrl('URL なし'), ['URL なし', ''])
+    assert.match(
+      section,
+      /splitAtUrl\(t\('panels\.sharedSpec'\)\)[\s\S]*?<a href=\{MASUMEL_PUBLIC_URL\} target="_blank" rel="noopener noreferrer">\s*\{MASUMEL_PUBLIC_URL\}\s*<\/a>/,
+    )
+  })
+
+  test('PT-32: 英語の画面とパネルの数の文は、「1 screens」のように数と複数形が食い違わない', () => {
+    setLanguage('en')
+    const doc = clone(STANDARD.en)
+    doc.screens.push({ id: 'lonely', title: 'L', kind: 'M', panels: [] })
+    const lines = tree.importSummaryLines(doc, STANDARD.en)
+    assert.ok(
+      lines.some((l) =>
+        /^Screens: \d+\. Panels: \d+\. Screens that cannot be reached from anywhere and are not used: 1\.$/.test(
+          l,
+        ),
+      ),
+      lines.join('\n'),
+    )
+    assert.ok(
+      tree
+        .importSummaryLines(STANDARD.en, STANDARD.en)
+        .some((l) => /^Screens: \d+\. Panels: \d+\.$/.test(l)),
+    )
+    setLanguage('ja')
   })
 })

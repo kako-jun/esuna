@@ -1037,9 +1037,9 @@ export const en: Record<MessageKey, string> = {
   'panels.summary.moreScreens': '{named} and {count} more',
   'panels.summary.title': 'File name: {title}',
   'panels.summary.author': 'Made by: {author}',
-  'panels.summary.counts': 'It has {screens} screens and {panels} panels.',
+  'panels.summary.counts': 'Screens: {screens}. Panels: {panels}.',
   'panels.summary.countsUnused':
-    'It has {screens} screens and {panels} panels. It also has {unused} screens that cannot be reached from anywhere, and they are not used.',
+    'Screens: {screens}. Panels: {panels}. Screens that cannot be reached from anywhere and are not used: {unused}.',
   'panels.summary.baseSame': 'The file was made from the standard panels of this app ({base}).',
   'panels.summary.baseOlder':
     'The file was made from the standard panels of an earlier version ({base}). After importing, you can choose panels newly added to the standard and add them in "Panels added to the standard" on the Panels tab.',
