@@ -3,7 +3,7 @@
 利用者の目的から画面・操作へ進む道と、各操作の用途の正本。
 マスの位置の規則（固定セル・種別ごとの 2〜7・8 の意味）と、全画面 × 9 マスの割り付け表は [grid-layout.md](./grid-layout.md) を正本とし、ここでは繰り返さない。
 機能がどこまで成立しているかは [status-matrix.md](./status-matrix.md) を参照。
-画面とパネルの標準ツリー（`docs/panel-grid/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`。形式 `panel-grid/1`）は、今のコードのメニュー画面とそのマス（メインメニューは 1〜7 番で 1 はニュースへの行き先、それ以外は 2〜7 番）から生成した棚卸しで、テスト（`frontend/test/panel-grid-standard.test.mjs`）が `App.tsx` の 9 マスとマスごとの一致を保つ（生成元は `frontend/src/lib/panel-grid-standard.ts`。直接編集しない）。マスの位置の規則は引き続き grid-layout.md と `docs/layout/layout.json` が正本。
+画面とパネルの標準ツリー（`docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`。形式 `masumel/1`。形式の仕様は共通リポジトリ kako-jun/masumel で公開する）は、今のコードのメニュー画面とそのマス（メインメニューは 1〜7 番で 1 はニュースへの行き先、それ以外は 2〜7 番）から生成した棚卸しで、テスト（`frontend/test/masumel-standard.test.mjs`）が `App.tsx` の 9 マスとマスごとの一致を保つ（生成元は `frontend/src/lib/masumel-standard.ts`。直接編集しない）。マスの位置の規則は引き続き grid-layout.md と `docs/layout/layout.json` が正本。
 
 > **#104 の新仕様**（案B 確定版）が先に書いてあり、**現行**（実装前のコードの配置）は「現行の導線と各画面の操作（実装前）」にまとめて残している。新仕様の実装は段階 2〜4 で追従する（段階は [grid-layout.md](./grid-layout.md) の「実装の段階」）。実装前は現行コードと異なる。実装 PR で各節の注記を外し、現行の節を削る。
 

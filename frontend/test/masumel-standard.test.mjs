@@ -1,5 +1,5 @@
-// 画面とパネルの標準ツリー(panel-grid/1)の検査 (#164 段 1)。
-// - 関数の出力と docs/panel-grid/esuna-standard.{ja,en}.yaml の完全一致(UPDATE_PANEL_GRID=1 のときは書き出して通す)
+// 画面とパネルの標準ツリー(masumel/1)の検査 (#164 段 1)。
+// - 関数の出力と docs/masumel/esuna-standard.{ja,en}.yaml の完全一致(UPDATE_MASUMEL=1 のときは書き出して通す)
 // - 形式の約束: 固定マスを書かない(MAIN 以外は 1・8・9、MAIN は 8・9)。パネルの位置は MAIN が 1〜7、
 //   それ以外が 2〜7。screen の to はツリー内の画面で、ホーム以外の全画面へ木の中のパネルから進める
 // - 棚卸しの表が今のコードと docs/layout/layout.json に一致していること(食い違いを拾う)。
@@ -13,17 +13,17 @@ import fs from 'node:fs'
 const {
   STANDARD_SCREENS,
   SPEED_PRESET_RATES,
-  PANEL_GRID_LOCALES,
+  MASUMEL_LOCALES,
   buildStandardTree,
   exportStandardTree,
   yamlScalar,
-} = await import('../src/lib/panel-grid-standard.ts')
+} = await import('../src/lib/masumel-standard.ts')
 const { ja } = await import('../src/lib/i18n/ja.ts')
 const { en } = await import('../src/lib/i18n/en.ts')
 
-const DOCS_DIR = new URL('../../docs/panel-grid/', import.meta.url)
+const DOCS_DIR = new URL('../../docs/masumel/', import.meta.url)
 const yamlFile = (locale) => new URL(`esuna-standard.${locale}.yaml`, DOCS_DIR)
-const UPDATE = process.env.UPDATE_PANEL_GRID === '1'
+const UPDATE = process.env.UPDATE_MASUMEL === '1'
 
 const APP_SOURCE = fs.readFileSync(new URL('../src/App.tsx', import.meta.url), 'utf8')
 const AUDIO_SETTINGS_SOURCE = fs.readFileSync(
@@ -56,7 +56,7 @@ function writtenScreens(yaml) {
 }
 
 describe('標準ツリーのファイル', () => {
-  for (const locale of PANEL_GRID_LOCALES) {
+  for (const locale of MASUMEL_LOCALES) {
     test(`PG-1: esuna-standard.${locale}.yaml が関数の出力と完全に一致する`, () => {
       const out = exportStandardTree(locale)
       const file = yamlFile(locale)
@@ -67,32 +67,28 @@ describe('標準ツリーのファイル', () => {
       }
       assert.ok(
         fs.existsSync(file),
-        `${file.pathname} が無い。UPDATE_PANEL_GRID=1 npm test で書き出す`,
+        `${file.pathname} が無い。UPDATE_MASUMEL=1 npm test で書き出す`,
       )
-      assert.equal(
-        fs.readFileSync(file, 'utf8'),
-        out,
-        'UPDATE_PANEL_GRID=1 npm test で書き出し直す',
-      )
+      assert.equal(fs.readFileSync(file, 'utf8'), out, 'UPDATE_MASUMEL=1 npm test で書き出し直す')
     })
   }
 })
 
-describe('形式 panel-grid/1 の約束', () => {
-  for (const locale of PANEL_GRID_LOCALES) {
+describe('形式 masumel/1 の約束', () => {
+  for (const locale of MASUMEL_LOCALES) {
     const tree = buildStandardTree(locale)
     const yaml = exportStandardTree(locale)
     const ids = tree.screens.map((s) => s.id)
 
     test(`PG-2 (${locale}): 見出しの 4 項目`, () => {
-      assert.equal(tree.format, 'panel-grid/1')
+      assert.equal(tree.format, 'masumel/1')
       assert.equal(tree.app, 'esuna')
       assert.equal(tree.base, 'esuna-standard/1')
       assert.equal(tree.locale, locale)
       assert.match(
         yaml,
         new RegExp(
-          `^format: panel-grid/1\napp: esuna\nbase: esuna-standard/1\nlocale: ${locale}\nscreens:\n`,
+          `^format: masumel/1\napp: esuna\nbase: esuna-standard/1\nlocale: ${locale}\nscreens:\n`,
           'm',
         ),
       )

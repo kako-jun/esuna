@@ -1,5 +1,5 @@
-# 生成物。直接編集しない。元は frontend/src/lib/panel-grid-standard.ts(更新は UPDATE_PANEL_GRID=1 npm test)
-format: panel-grid/1
+# 生成物。直接編集しない。元は frontend/src/lib/masumel-standard.ts(更新は UPDATE_MASUMEL=1 npm test)
+format: masumel/1
 app: esuna
 base: esuna-standard/1
 locale: en

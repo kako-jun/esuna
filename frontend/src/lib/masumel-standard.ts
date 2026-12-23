@@ -1,9 +1,10 @@
-// 画面とパネルの標準ツリー(形式 panel-grid/1)。#164 段 1。
+// 画面とパネルの標準ツリー(形式 masumel/1)。#164 段 1。
+// 形式の仕様は共通リポジトリ kako-jun/masumel で公開する。
 //
 // 今の本人の画面のうち、メニュー種別(MAIN・M)の画面と、そのマス(メインメニューは 1〜7 番、
 // それ以外は 2〜7 番)を棚卸しした表と、
-// その表からロケールごとの YAML を作る純粋関数。出力は docs/panel-grid/esuna-standard.{ja,en}.yaml に
-// 置き、test/panel-grid-standard.test.mjs で一致を保つ(UPDATE_PANEL_GRID=1 で書き出す)。
+// その表からロケールごとの YAML を作る純粋関数。出力は docs/masumel/esuna-standard.{ja,en}.yaml に
+// 置き、test/masumel-standard.test.mjs で一致を保つ(UPDATE_MASUMEL=1 で書き出す)。
 //
 // 画面の描き方はまだ変えない。今の画面のマスは App.tsx の各 *Actions 関数に直書きで、
 // signal や読み上げを閉じ込めた関数なので、ここからは参照できない。そのため下の表は App.tsx を
@@ -27,12 +28,12 @@ import { ja } from './i18n/ja.ts'
 import type { MessageKey } from './i18n/ja.ts'
 import { en } from './i18n/en.ts'
 
-export type PanelGridLocale = 'ja' | 'en'
+export type MasumelLocale = 'ja' | 'en'
 
-export const PANEL_GRID_FORMAT = 'panel-grid/1'
-export const PANEL_GRID_APP = 'esuna'
-export const PANEL_GRID_BASE = 'esuna-standard/1'
-export const PANEL_GRID_LOCALES: readonly PanelGridLocale[] = ['ja', 'en']
+export const MASUMEL_FORMAT = 'masumel/1'
+export const MASUMEL_APP = 'esuna'
+export const MASUMEL_BASE = 'esuna-standard/1'
+export const MASUMEL_LOCALES: readonly MasumelLocale[] = ['ja', 'en']
 
 /** 形式が書くマスの位置(MAIN 以外の画面)。1・8・9 は固定マスで書かない */
 export const PANEL_POSITIONS: readonly number[] = [2, 3, 4, 5, 6, 7]
@@ -45,7 +46,7 @@ export function panelPositions(kind: ScreenSpec['kind']): readonly number[] {
   return kind === 'MAIN' ? MAIN_PANEL_POSITIONS : PANEL_POSITIONS
 }
 
-const DICTIONARIES: Record<PanelGridLocale, Record<MessageKey, string>> = { ja, en }
+const DICTIONARIES: Record<MasumelLocale, Record<MessageKey, string>> = { ja, en }
 
 /** 差し込む値。数値・文字列のほか、辞書の別のキーの値も使える */
 type VarValue = string | number | { key: MessageKey }
@@ -535,7 +536,7 @@ export interface StandardTree {
   format: string
   app: string
   base: string
-  locale: PanelGridLocale
+  locale: MasumelLocale
   screens: TreeScreen[]
 }
 
@@ -556,7 +557,7 @@ function fill(dict: Record<MessageKey, string>, template: string, vars?: Vars): 
 }
 
 function renderLabel(
-  locale: PanelGridLocale,
+  locale: MasumelLocale,
   dict: Record<MessageKey, string>,
   source: LabelSource,
 ): string {
@@ -586,7 +587,7 @@ function renderText(dict: Record<MessageKey, string>, text: TextSource): string 
 }
 
 function renderPanel(
-  locale: PanelGridLocale,
+  locale: MasumelLocale,
   dict: Record<MessageKey, string>,
   panel: PanelSpec,
 ): TreePanel {
@@ -619,12 +620,12 @@ function renderPanel(
 }
 
 /** ロケールの標準ツリー(YAML に書く前の形)。形式が書く位置(panelPositions)のマスだけを位置順に持つ */
-export function buildStandardTree(locale: PanelGridLocale): StandardTree {
+export function buildStandardTree(locale: MasumelLocale): StandardTree {
   const dict = DICTIONARIES[locale]
   return {
-    format: PANEL_GRID_FORMAT,
-    app: PANEL_GRID_APP,
-    base: PANEL_GRID_BASE,
+    format: MASUMEL_FORMAT,
+    app: MASUMEL_APP,
+    base: MASUMEL_BASE,
     locale,
     screens: STANDARD_SCREENS.map((screen) => ({
       id: screen.id,
@@ -705,7 +706,7 @@ function panelLine(panel: TreePanel): string {
 /** 標準ツリーの YAML。画面のキーの並び: id, title, kind, panels */
 export function treeToYaml(tree: StandardTree): string {
   const lines: string[] = [
-    '# 生成物。直接編集しない。元は frontend/src/lib/panel-grid-standard.ts(更新は UPDATE_PANEL_GRID=1 npm test)',
+    '# 生成物。直接編集しない。元は frontend/src/lib/masumel-standard.ts(更新は UPDATE_MASUMEL=1 npm test)',
     `format: ${yamlScalar(tree.format)}`,
     `app: ${yamlScalar(tree.app)}`,
     `base: ${yamlScalar(tree.base)}`,
@@ -723,6 +724,6 @@ export function treeToYaml(tree: StandardTree): string {
 }
 
 /** ロケールの標準ツリーを YAML の文字列で返す */
-export function exportStandardTree(locale: PanelGridLocale): string {
+export function exportStandardTree(locale: MasumelLocale): string {
   return treeToYaml(buildStandardTree(locale))
 }
