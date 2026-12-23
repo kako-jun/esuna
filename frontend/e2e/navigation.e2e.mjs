@@ -336,14 +336,14 @@ async function checkCaregiverTabArrows(chromium) {
         const box = await page.locator('.caregiver-tab-scroll[aria-label="次のタブを表示"]').boundingBox()
         if (!box || box.width < 44 || box.height < 44) failures.push(`${tag}: 矢印が 44px 未満: ${JSON.stringify(box)}`)
         const seen = new Set(st.tabs.filter((t) => t.inView).map((t) => t.text))
-        for (let i = 0; i < 8; i++) {
+        for (let i = 0; i < st.tabs.length + 2; i++) {
           const now = await tabBarState(page)
           now.tabs.filter((t) => t.inView).forEach((t) => seen.add(t.text))
           if (!now.right) break
           await page.locator('.caregiver-tab-scroll[aria-label="次のタブを表示"]').click()
           await page.waitForTimeout(450)
         }
-        if (seen.size !== 6) failures.push(`${tag}: 矢印で届いたタブが ${seen.size} 個: ${[...seen].join()}`)
+        if (seen.size !== st.tabs.length) failures.push(`${tag}: 矢印で届いたタブが ${seen.size} 個(全 ${st.tabs.length} 個): ${[...seen].join()}`)
         const end = await tabBarState(page)
         if (!end.left) failures.push(`${tag}: 右端で左の矢印が出ていない`)
         if (end.right) failures.push(`${tag}: 右端で右の矢印が残っている`)
