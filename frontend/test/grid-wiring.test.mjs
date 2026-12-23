@@ -337,7 +337,7 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
                   `${f.name}: 中央の empty() が label: '' の空きマスを返していない`,
                 );
               } else if (!/label:\s*''/.test(centre)) {
-                // 空きマス(label: '' か、それを返す empty())は名指ししない
+                // label: '' の空きマスは名指ししない
                 assert.ok(centre.includes('guideLabel:'), `${f.name}: 中央 (5 番) に guideLabel が無い`);
               }
             }
