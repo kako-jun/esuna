@@ -32,6 +32,8 @@ export interface PanelsContext {
   standard: MasumelDoc
   /** 表示している言語 */
   locale: Language
+  /** 言語ごとの今のパネル定義(保存したものか標準ツリー)。取り込む前の確認で、ファイルと比べる(#164 段 9) */
+  treeOf: (loc: Language) => MasumelDoc
   /** 保存した値が検査を通らず、標準ツリーで開いている言語 */
   rejected: readonly Language[]
   /** 表示している言語のパネル定義を保存して反映する。null なら標準ツリーに戻す。保存できなければ false */

@@ -783,7 +783,13 @@ body {
   word-break: auto-phrase;
 }
 
-.panels-issues {
+.panels-file-section h3 {
+  font-size: 1rem;
+}
+
+.panels-issues,
+.panels-shared,
+.panels-summary {
   margin: 0;
   padding-left: 1.4em;
 }

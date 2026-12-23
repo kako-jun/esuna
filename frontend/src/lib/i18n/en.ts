@@ -1030,6 +1030,33 @@ export const en: Record<MessageKey, string> = {
     'The language (locale) is {value}. The languages of this app are {locales}.',
   'panels.issue.baseUnknown':
     'This app does not know the standard tree {value} in base. It cannot show the panels added to the standard tree.',
+  'panels.issue.baseNewer':
+    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show the panels added to the standard. Import the file after updating the app to compare it correctly.',
+  'panels.summary.screenName': '"{title}"',
+  'panels.summary.separator': ', ',
+  'panels.summary.moreScreens': '{named} and {count} more',
+  'panels.summary.title': 'File name: {title}',
+  'panels.summary.author': 'Made by: {author}',
+  'panels.summary.counts': 'It has {screens} screens and {panels} panels.',
+  'panels.summary.countsUnused':
+    'It has {screens} screens and {panels} panels. It also has {unused} screens that cannot be reached from anywhere, and they are not used.',
+  'panels.summary.baseSame': 'The file was made from the standard panels of this app ({base}).',
+  'panels.summary.baseOlder':
+    'The file was made from the standard panels of an earlier version ({base}). After importing, you can choose panels newly added to the standard and add them in "Panels added to the standard" on the Panels tab.',
+  'panels.summary.same': 'The screens and panels are the same as the current {language} panels.',
+  'panels.summary.added': 'Screens added ({count}): {names}',
+  'panels.summary.removed': 'Screens removed ({count}): {names}',
+  'panels.summary.changed': 'Screens whose contents change ({count}): {names}',
+  'panels.summaryHeading': 'What is in the file',
+  'panels.sharedHeading': 'When importing a panel file you were given',
+  'panels.sharedImport':
+    'A panel file given by family or other users can also be imported with "Choose a panel file". Before importing, the file name, who made it, the number of screens and panels, and the screens that change from the current panels are shown. Check them, then press "Yes, replace".',
+  'panels.sharedSettings':
+    'Importing does not change the settings (voice, speed, favorites and so on).',
+  'panels.sharedPrivacy':
+    'Before giving a panel file to someone, check that it has no words you do not want others to know.',
+  'panels.sharedSpec':
+    'The format of panel files (masumel/1) is explained on the public page {url}.',
   'panels.issue.screensEmpty': 'There are no screens (screens).',
   'panels.issue.idPattern':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',

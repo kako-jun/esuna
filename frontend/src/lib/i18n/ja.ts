@@ -1034,6 +1034,31 @@ export const ja = {
     '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。',
   'panels.issue.baseUnknown':
     'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
+  'panels.issue.baseNewer':
+    'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
+  'panels.summary.screenName': '「{title}」',
+  'panels.summary.separator': '・',
+  'panels.summary.moreScreens': '{named} ほか {count} 個',
+  'panels.summary.title': 'ファイルの名前: {title}',
+  'panels.summary.author': '作った人: {author}',
+  'panels.summary.counts': '画面が {screens} 個、パネルが {panels} 個あります。',
+  'panels.summary.countsUnused':
+    '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。',
+  'panels.summary.baseSame': '今のアプリの標準のパネル（{base}）をもとに作られたファイルです。',
+  'panels.summary.baseOlder':
+    '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。',
+  'panels.summary.same': '今の{language}のパネルと、画面もパネルも同じです。',
+  'panels.summary.added': '増える画面（{count} 個）: {names}',
+  'panels.summary.removed': 'なくなる画面（{count} 個）: {names}',
+  'panels.summary.changed': '中身が変わる画面（{count} 個）: {names}',
+  'panels.summaryHeading': 'ファイルの中身',
+  'panels.sharedHeading': '渡されたパネルのファイルを取り込むとき',
+  'panels.sharedImport':
+    '家族やほかの利用者から渡されたパネルのファイルも、「パネルのファイルを選ぶ」で取り込めます。取り込む前に、ファイルの名前と作った人、画面とパネルの数、今のパネルから変わる画面が出ます。確かめてから「はい、置き換える」を押してください。',
+  'panels.sharedSettings': '取り込んでも、設定（声・速さ・お気に入りなど）は変わりません。',
+  'panels.sharedPrivacy':
+    'パネルのファイルを人に渡すときは、知られたくない言葉が入っていないか確かめてください。',
+  'panels.sharedSpec': 'パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。',
   'panels.issue.screensEmpty': '画面（screens）が1つもありません。',
   'panels.issue.idPattern':
     '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。',

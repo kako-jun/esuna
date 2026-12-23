@@ -13,8 +13,11 @@
 import {
   ESUNA_CAREGIVER_ENTRY,
   STANDARD_BBS_BOARDS,
+  baseRelation,
   checkMasumel,
+  compareMasumel,
   rootScreenId,
+  summarizeMasumel,
   type BbsBoard,
   type MasumelCheckOptions,
   type MasumelCheckResult,
@@ -294,6 +297,61 @@ export function localeName(loc: string): string {
   return loc === 'en' ? t('panels.localeEn') : t('panels.localeJa')
 }
 
+// ---- 取り込む前の確認(masumel の仕様 11.2。#164 段 9) ----
+
+/** 取り込む前の確認で、名前を挙げる画面の数の上限。超えた分は数だけを言う */
+export const IMPORT_SCREENS_NAMED = 5
+
+/** 画面の題名を並べる(多すぎるときは IMPORT_SCREENS_NAMED 個までと、残りの数) */
+function screenNames(screens: readonly { title: string }[]): string {
+  const named = screens
+    .slice(0, IMPORT_SCREENS_NAMED)
+    .map((s) => t('panels.summary.screenName', { title: s.title }))
+    .join(t('panels.summary.separator'))
+  const rest = screens.length - IMPORT_SCREENS_NAMED
+  return rest > 0 ? t('panels.summary.moreScreens', { named, count: rest }) : named
+}
+
+/**
+ * 共有されたパネル定義を取り込む前の確認に並べる文(masumel の仕様 11.2)。doc は取り込むファイル、current は
+ * 同じ言語の今のパネル定義。ファイルの名前と作った人・画面とパネルの数・元にした標準のパネルの版・今のパネルから
+ * 変わることを、1 つずつの文にする。新しい版・知らない版の標準のパネルのことは、検査の注意の文(describeIssue)で言う
+ */
+export function importSummaryLines(doc: MasumelDoc, current: MasumelDoc): string[] {
+  const summary = summarizeMasumel(doc)
+  const lines: string[] = []
+  if (summary.title !== undefined) lines.push(t('panels.summary.title', { title: summary.title }))
+  if (summary.author !== undefined)
+    lines.push(t('panels.summary.author', { author: summary.author }))
+  lines.push(
+    summary.unusedScreens > 0
+      ? t('panels.summary.countsUnused', {
+          screens: summary.screens,
+          panels: summary.panels,
+          unused: summary.unusedScreens,
+        })
+      : t('panels.summary.counts', { screens: summary.screens, panels: summary.panels }),
+  )
+  const relation = baseRelation(doc.base, STANDARD_TREE_BASE)
+  if (relation === 'same') lines.push(t('panels.summary.baseSame', { base: doc.base }))
+  else if (relation === 'older') lines.push(t('panels.summary.baseOlder', { base: doc.base }))
+  const changes = compareMasumel(current, doc)
+  const language = localeName(doc.locale)
+  if (changes.same) {
+    lines.push(t('panels.summary.same', { language }))
+    return lines
+  }
+  const list = (key: 'added' | 'removed' | 'changed') => {
+    const screens = changes[key]
+    if (screens.length > 0)
+      lines.push(t(`panels.summary.${key}`, { count: screens.length, names: screenNames(screens) }))
+  }
+  list('added')
+  list('removed')
+  list('changed')
+  return lines
+}
+
 // ---- 検査の結果を読める文にする(仕様 10.3) ----
 
 /** 場所の前置き(画面とマス)。画面の id・題が読めないときは、何番目の画面かで言う */
@@ -353,6 +411,8 @@ export function describeIssue(issue: MasumelIssue): string {
       return t('panels.issue.locale', { value, locales: String(d.locales ?? '') })
     case 'baseUnknown':
       return t('panels.issue.baseUnknown', { value })
+    case 'baseNewer':
+      return t('panels.issue.baseNewer', { value, known: String(d.known ?? '') })
     case 'screensEmpty':
       return t('panels.issue.screensEmpty')
     case 'idPattern':

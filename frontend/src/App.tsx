@@ -1158,6 +1158,7 @@ export default function App() {
               tree: tree(),
               standard: standard(),
               locale: language(),
+              treeOf: (loc) => treeFor(savedPanels(), loc, standardTree(loc)),
               rejected: rejectedPanels(),
               save: (doc) => savePanels(language(), doc),
               replace: (loc, doc) => {

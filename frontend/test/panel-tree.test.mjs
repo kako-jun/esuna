@@ -211,6 +211,7 @@ describe('検査の結果の文', () => {
     'base',
     'locale',
     'baseUnknown',
+    'baseNewer',
     'screensEmpty',
     'idPattern',
     'duplicateScreen',
@@ -261,6 +262,7 @@ describe('検査の結果の文', () => {
             names: 'a, b',
             ids: 'p, q',
             locales: 'ja, en',
+            known: 'esuna-standard/3',
           },
         })
         assert.ok(text.length > 0, code)
@@ -402,6 +404,91 @@ describe('パネルのファイルを読む(データタブの取り込み)', ()
     const noEntry = await parsePanelsYaml(serializeMasumel(doc))
     assert.equal(noEntry.reason, 'invalid')
     assert.ok(codes(noEntry.check.errors).includes('caregiverMissing'))
+  })
+})
+
+describe('取り込む前の確認(masumel の仕様 11.2。#164 段 9)', () => {
+  beforeEach(() => setLanguage('ja'))
+
+  test('PT-23: ファイルの名前・作った人・画面とパネルの数・元の標準のパネル・変わる画面を言う', () => {
+    const doc = clone(STANDARD.ja)
+    doc.meta = { title: '家族用', author: '娘' }
+    const tools = doc.screens.find((s) => s.panels.some((p) => p.type === 'empty'))
+    const cell = tools.panels.find((p) => p.type === 'empty')
+    Object.assign(cell, { type: 'builtin', name: 'clock', label: '時計' })
+    delete cell.to
+    const lines = tree.importSummaryLines(doc, STANDARD.ja)
+    assert.equal(lines[0], 'ファイルの名前: 家族用')
+    assert.equal(lines[1], '作った人: 娘')
+    assert.match(lines[2], /^画面が \d+ 個、パネルが \d+ 個あります。$/)
+    assert.equal(
+      lines[3],
+      `今のアプリの標準のパネル（${tree.STANDARD_TREE_BASE}）をもとに作られたファイルです。`,
+    )
+    assert.equal(lines[4], `中身が変わる画面（1 個）: 「${tools.title}」`)
+    assert.equal(lines.length, 5)
+  })
+
+  test('PT-24: 今と同じなら同じと言い、前の版の標準のパネルなら「標準に増えたパネル」で足せると言う', () => {
+    assert.deepEqual(tree.importSummaryLines(STANDARD.ja, STANDARD.ja).slice(-1), [
+      '今の日本語のパネルと、画面もパネルも同じです。',
+    ])
+    const older = { ...clone(STANDARD.ja), base: 'esuna-standard/1' }
+    assert.ok(
+      tree
+        .importSummaryLines(older, STANDARD.ja)
+        .includes(
+          '前の版の標準のパネル（esuna-standard/1）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。',
+        ),
+    )
+  })
+
+  test('PT-25: 増える画面・なくなる画面は、題名を 5 つまで挙げ、残りは数で言う', () => {
+    const current = clone(STANDARD.ja)
+    const doc = clone(STANDARD.ja)
+    const parent = doc.screens.find((s) => s.panels.some((p) => p.type === 'empty'))
+    const empty = parent.panels.find((p) => p.type === 'empty')
+    Object.assign(empty, { type: 'screen', to: 'n1', label: '新しい' })
+    // n1 → n2 → … → n7 の 7 画面を足す
+    for (let i = 1; i <= 7; i++) {
+      doc.screens.push({
+        id: `n${i}`,
+        title: `新${i}`,
+        kind: 'M',
+        panels: i < 7 ? [{ pos: 2, type: 'screen', to: `n${i + 1}`, label: `次${i}` }] : [],
+      })
+    }
+    const added = tree.importSummaryLines(doc, current).find((l) => l.startsWith('増える画面'))
+    assert.equal(added, '増える画面（7 個）: 「新1」・「新2」・「新3」・「新4」・「新5」 ほか 2 個')
+    const removed = tree.importSummaryLines(current, doc).find((l) => l.startsWith('なくなる画面'))
+    assert.ok(removed.startsWith('なくなる画面（7 個）: '))
+  })
+
+  test('PT-26: 新しい版のアプリで作ったファイルは、警告 baseNewer で伝え、あらましには版を書かない', async () => {
+    const newer = { ...clone(STANDARD.ja), base: 'esuna-standard/99' }
+    const result = await parsePanelsYaml(serializeMasumel(newer))
+    assert.equal(result.ok, true)
+    assert.deepEqual(codes(result.check.warnings), ['baseNewer'])
+    assert.equal(
+      tree.describeIssue(result.check.warnings[0]),
+      `このファイルは、新しい版のアプリの標準のパネル esuna-standard/99 をもとに作られています。このアプリが知っているのは ${tree.STANDARD_TREE_BASE} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。`,
+    )
+    assert.ok(!tree.importSummaryLines(newer, STANDARD.ja).join('').includes('esuna-standard/99'))
+  })
+
+  test('PT-27: 英語でも、辞書のキーや {…} が残らない', () => {
+    setLanguage('en')
+    const doc = {
+      ...clone(STANDARD.en),
+      base: 'esuna-standard/1',
+      meta: { title: 'T', author: 'A' },
+    }
+    doc.screens.push({ id: 'lonely', title: 'L', kind: 'M', panels: [] })
+    for (const line of tree.importSummaryLines(doc, STANDARD.en)) {
+      assert.ok(!line.startsWith('panels.'), line)
+      assert.ok(!/\{\w+\}/.test(line), line)
+    }
+    setLanguage('ja')
   })
 })
 
