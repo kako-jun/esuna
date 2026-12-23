@@ -3,6 +3,8 @@ import GridSystem, { GridAction } from './components/GridSystem'
 import HatenaEntryReader from './components/HatenaEntryReader'
 import HatenaCommentReader from './components/HatenaCommentReader'
 import SNSPostReader, { type SNSPlatform } from './components/SNSPostReader'
+import BBSPostReader from './components/BBSPostReader'
+import BBSBoardMenu from './components/BBSBoardMenu'
 import FivechBoardList from './components/FivechBoardList'
 import FivechThreadList from './components/FivechThreadList'
 import FivechPostReader from './components/FivechPostReader'
@@ -47,7 +49,7 @@ import {
   rateName,
   volumeName,
 } from './lib/audio-settings'
-import type { MasumelDoc } from 'masumel'
+import type { BbsBoard, MasumelDoc } from 'masumel'
 import {
   findScreen,
   isReachable,
@@ -70,6 +72,8 @@ type Page =
   | 'menu'
   | 'news'
   | 'sns'
+  | 'bbs'
+  | 'bbs-boards'
   | 'caregiver-menu'
   | 'hatena-comments'
   | '5ch-boards'
@@ -145,6 +149,10 @@ export default function App() {
   // ニュースの画面で選んだはてなブックマークの種別と、SNS の画面で選んだサイト (#104 段階 4)
   const [hatenaType, setHatenaType] = createSignal<'hot' | 'latest'>('hot')
   const [snsPlatform, setSnsPlatform] = createSignal<SNSPlatform>('mastodon')
+  // 掲示板(#164 段 7): 押した入口(bbs パネル)の板と、聞いている板と、入口を押したメニューの画面
+  const [bbsBoards, setBbsBoards] = createSignal<BbsBoard[]>([])
+  const [bbsBoard, setBbsBoard] = createSignal<BbsBoard | null>(null)
+  const [bbsOrigin, setBbsOrigin] = createSignal<string | null>(null)
   const store = useAppStore()
 
   onMount(() => {
@@ -456,6 +464,46 @@ export default function App() {
     )
   }
 
+  /** 掲示板の板 board の投稿を聞く画面を開く(#164 段 7) */
+  const openBbsBoard = (board: BbsBoard) => {
+    setBbsBoard({ ...board })
+    navigateTo('bbs')
+    speechManager()?.speak(t('app.toBbs', { board: board.name }))
+  }
+
+  /**
+   * 掲示板の入口(bbs パネル)を押した。板が 1 つなら、すぐ投稿を聞く画面へ。2 つ以上なら、板を選ぶ画面(種別 M)へ。
+   * 押したメニューの画面を覚えて、「戻る」でそこへ戻る
+   */
+  const openBbs = (screenId: string, boards: readonly BbsBoard[]) => {
+    setBbsOrigin(screenId)
+    setBbsBoards(boards.map((b) => ({ ...b })))
+    if (boards.length === 1) {
+      openBbsBoard(boards[0])
+      return
+    }
+    navigateTo('bbs-boards')
+    speechManager()?.speak(t('app.toBbsBoards'))
+  }
+
+  /** 掲示板の画面から、入口を押したメニューの画面へ戻る(画面がもう無ければ、メインメニュー) */
+  const backFromBbs = () => {
+    const origin = bbsOrigin()
+    const target = origin !== null && isReachable(tree(), origin) ? origin : rootId(tree())
+    openMenu(target)
+    speechManager()?.speak(backMessage(tree(), standard(), target))
+  }
+
+  /** 投稿を聞く画面の「戻る」。板を選ぶ画面を通ってきたなら板を選ぶ画面へ、そうでなければ入口のメニューの画面へ */
+  const backFromBbsBoard = () => {
+    if (bbsBoards().length > 1) {
+      navigateTo('bbs-boards')
+      speechManager()?.speak(t('app.backToBbsBoards'))
+      return
+    }
+    backFromBbs()
+  }
+
   /** 読み上げの速さを倍率 rate にする(読み上げ速度設定の画面の倍率のマス) */
   const setSpeechRateTo = (rate: number) => {
     const label =
@@ -568,6 +616,9 @@ export default function App() {
       case 'phrase':
         speechManager()?.speak(panel.text)
         break
+      case 'bbs':
+        openBbs(screenId, panel.boards)
+        break
     }
   }
 
@@ -677,6 +728,23 @@ export default function App() {
               onBack={() => {
                 backToOrigin(`sns-${snsPlatform()}`)
               }}
+            />
+          </main>
+        </Match>
+        <Match when={currentPage() === 'bbs' && bbsBoard()}>
+          {(board) => (
+            <main>
+              <BBSPostReader board={board()} speech={speechManager()!} onBack={backFromBbsBoard} />
+            </main>
+          )}
+        </Match>
+        <Match when={currentPage() === 'bbs-boards'}>
+          <main>
+            <BBSBoardMenu
+              boards={bbsBoards()}
+              speech={speechManager()!}
+              onChoose={openBbsBoard}
+              onBack={backFromBbs}
             />
           </main>
         </Match>

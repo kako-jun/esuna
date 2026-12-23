@@ -76,6 +76,8 @@ export const STANDARD_LOOKS: Readonly<Record<string, LookSpec>> = {
   'builtin:hatena-latest': { key: 'app.hatenaLatestLabel', wrapped: true },
   'builtin:rss-feeds': { key: 'app.rssLabel', wrapped: true },
   'builtin:read-weather': { key: 'app.weatherLabel', wrapped: true },
+  // SNS(#164 段 7 で 4 番に掲示板)
+  'bbs:sns-hub': { key: 'app.bbsLabel' },
   // 音声番組
   'builtin:podcast-list': { key: 'service.namePodcast' },
   'builtin:radio-stations': { key: 'app.menuRadio' },
@@ -221,6 +223,8 @@ export function menuSlots(
 /** esuna が描くパネルか(固定マスの役割の予約名の builtin は、警告して描かない。仕様 7.1) */
 function isDrawable(panel: LabeledPanel): boolean {
   if (panel.type === 'builtin') return !['back', 'pause', 'guide'].includes(panel.name)
+  // 掲示板の入口(#164 段 7)は、板が 1 つ以上あるとき(検査を通ったパネル定義では必ずある)
+  if (panel.type === 'bbs') return panel.boards.length > 0
   return panel.type === 'phrase' || panel.type === 'screen'
 }
 

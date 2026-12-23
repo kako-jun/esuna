@@ -126,9 +126,10 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     .map((f) => f.name)
     .sort();
 
-  test('GW-4a: createSleepTimerAction を使う画面はちょうど 14 画面 (L・R・P の画面)', () => {
+  test('GW-4a: createSleepTimerAction を使う画面はちょうど 15 画面 (L・R・P の画面)', () => {
     const expected = [
       'components/AutoplayPlayer.tsx',
+      'components/BBSPostReader.tsx', // 掲示板の投稿一覧 (#164 段 7。種別 R)
       'components/ContinueReading.tsx',
       'components/FavoritesList.tsx',
       'components/HatenaCommentReader.tsx',
@@ -151,6 +152,7 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
       'components/VoiceMemoRecorder.tsx', // 音声メモは置かない (O の例外)
       'components/TimerManager.tsx', // タイマー一覧は置かない (O の例外)
       'components/FivechBoardList.tsx', // 5ch 板一覧は置かない
+      'components/BBSBoardMenu.tsx', // 掲示板の板一覧は M なので置かない (#164 段 7)
       'App.tsx', // メインメニューなどの共通メニュー画面
       'components/CaregiverMenu.tsx', // 介護者メニュー
     ]) {
@@ -210,11 +212,12 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     assert.ok(del.includes('はい、削除する') && del.includes('いいえ、やめる'), 'DataDeletionSection: 削除の確認が無い');
   });
 
-  test('GW-4e: 14 画面すべてで sleepTimer.action() は 7 番 (index 6)、pauseResume.action() は 8 番 (index 7)', () => {
+  test('GW-4e: 15 画面すべてで sleepTimer.action() は 7 番 (index 6)、pauseResume.action() は 8 番 (index 7)', () => {
     // 文字列の位置でなく TypeScript の AST で配列リテラルの要素として数えるので、
     // 整形や前後のマスの書き方が変わっても「7 番」の意味はぶれない (相対順の代用はしない)
     const expected = [
       'components/AutoplayPlayer.tsx',
+      'components/BBSPostReader.tsx', // 掲示板の投稿一覧 (#164 段 7。種別 R)
       'components/ContinueReading.tsx',
       'components/FavoritesList.tsx',
       'components/HatenaCommentReader.tsx',
@@ -317,7 +320,10 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
           if (texts.length > 0 && texts[texts.length - 1].startsWith('createGuideAction(')) {
             checked++;
             const spread = texts.find((t) => t.startsWith('...'));
-            if (spread) {
+            if (spread && spread.startsWith('...boardCells(')) {
+              // 掲示板の板一覧 (#164 段 7) の板の名前はパネル定義の値で、メニューの画面と同じく
+              // 中央の名指しは lib/bbs.ts の boardCells が付け、test/bbs.test.mjs が確かめる
+            } else if (spread) {
               // 速度設定のプリセット列のようにマスを展開で作る画面は、展開側で名指しを持つ
               assert.ok(spread.includes('guideLabel:'), `${f.name}: 展開で作るマスに guideLabel が無い`);
             } else if (texts.length === 9) {
@@ -705,6 +711,7 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
       if (p.type === 'empty') return 'empty';
       if (p.type === 'screen') return `screen:${p.to}:${p.label}`;
       if (p.type === 'builtin') return `builtin:${p.name}:${p.label}`;
+      if (p.type === 'bbs') return `bbs:${p.boards.map((b) => b.id).join(',')}:${p.label}`;
       return `phrase:${p.id}:${p.label}`;
     });
   };
@@ -756,12 +763,12 @@ describe('メイン再編 (静的検査・#104 段階 4)', () => {
     assert.ok(actionOf('read-weather').includes('getWeatherSentence'), '今日の天気を読まない');
   });
 
-  test('GW-8c: SNS (どのサイト？) は 2=Mastodon 3=Bluesky、4〜7=空き。投稿画面へサイトを渡す', () => {
+  test('GW-8c: SNS (どのサイト？) は 2=Mastodon 3=Bluesky 4=掲示板 (#164 段 7)、5〜7=空き。投稿画面へサイトを渡す', () => {
     assert.deepEqual(cells('sns-hub'), [
       'BACK',
       'builtin:sns-mastodon:Mastodon',
       'builtin:sns-bluesky:Bluesky',
-      'empty',
+      'bbs:github-9731ab06:掲示板',
       'empty',
       'empty',
       'empty',

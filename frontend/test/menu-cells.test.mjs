@@ -9,6 +9,9 @@
 //
 // 意図して変えたこと(1 つだけ): 英語の読み上げ名は、パネル定義の表示名(語の間に空白がある形)を使う。
 // 段 6 の前は wrappedLabel が「|」と改行を詰めて読んでいたので、「Read|the|time」を「Readthetime」と読んでいた。
+//
+// 段 6 の後で足したマス(1 つだけ): SNS(どのサイト？)の 4 番の「掲示板」(#164 段 7)。段 6 の前は空きだった。
+// 下の TODAY では bbs として書き、板(boards)と表示名を確かめる。
 import { test, describe, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -85,7 +88,7 @@ const TODAY = [
       'BACK',
       L('Mastodon', { builtin: 'sns-mastodon' }),
       L('Bluesky', { builtin: 'sns-bluesky' }),
-      E,
+      K('app.bbsLabel', { bbs: ['github-9731ab06'] }),
       E,
       E,
       E,
@@ -291,6 +294,12 @@ for (const loc of ['ja', 'en']) {
             if (cell.to) assert.deepEqual([panel.type, panel.to], ['screen', cell.to], where)
             if (cell.builtin)
               assert.deepEqual([panel.type, panel.name], ['builtin', cell.builtin], where)
+            if (cell.bbs)
+              assert.deepEqual(
+                [panel.type, panel.boards.map((b) => b.id)],
+                ['bbs', cell.bbs],
+                where,
+              )
             if (cell.phrase) {
               assert.equal(panel.type, 'phrase', where)
               const text =

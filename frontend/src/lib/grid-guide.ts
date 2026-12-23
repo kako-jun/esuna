@@ -23,6 +23,8 @@ const PAGE_NAME_KEYS: Record<string, MessageKey> = {
   RSSニュースフィード一覧: 'page.rssFeeds',
   RSSニュース記事一覧: 'page.rssArticles',
   SNS投稿一覧: 'page.snsPosts',
+  掲示板の投稿一覧: 'page.bbsPosts',
+  掲示板の板一覧: 'page.bbsBoards',
   おまかせモード: 'page.autoplay',
   お気に入り一覧: 'page.favorites',
   はてなブックマークコメント一覧: 'page.hatenaComments',

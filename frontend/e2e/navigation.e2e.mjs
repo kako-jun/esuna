@@ -27,9 +27,12 @@
 //   「全部の画面を標準に戻す」で元に戻る/介助者メニューを閉じると設定・ヘルプへ戻る
 // - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
 //   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
+// - bbs-listen: 掲示板を聞く(#164 段 7)。SNS の 4 番「掲示板」で投稿の画面が開き、標準の板の公開 id で読みに行く。
+//   4 番で本文を読みやすい文で読み(宛先は「N へ。」、リンクは「リンク」)、3 番で次へ進める/板がまだ無い・つながらないは
+//   読み上げるだけで画面は止まらず、1 番で SNS の画面へ戻れる。掲示板の API はすべて差し替え、書く操作は一度も送らない
 
 import { LABELS } from './labels.mjs'
-import { checkLayoutRules } from './layout-rules.mjs'
+import { BBS_API_PATTERN, checkLayoutRules } from './layout-rules.mjs'
 import {
   activateCell,
   cellNumber,
@@ -41,6 +44,7 @@ import {
   runChecks,
   startServer,
   stopServer,
+  waitAndPressLabel,
   waitForCell,
 } from './lib.mjs'
 
@@ -1445,6 +1449,109 @@ async function checkFavoritesEdgeCases(chromium) {
 }
 
 // 位置の規則(1=戻る・9=画面案内 など)を全画面で確かめる。有効な規則は layout-rules.mjs の段階で決まる。
+/**
+ * 掲示板を聞く(#164 段 7)。掲示板の API(Nostalgic BBS)は page.route ですべて差し替え、本物には問い合わせない。
+ * 読み上げは speechSynthesis.speak の記録で見る
+ */
+async function checkBbsListen(chromium) {
+  const failures = []
+  let server
+  let browser
+  let page
+  try {
+    server = await startServer()
+    browser = await launchBrowser(chromium)
+    page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
+    await page.addInitScript(() => {
+      window.__spoken = []
+      const ss = window.speechSynthesis
+      const orig = ss.speak.bind(ss)
+      ss.speak = (u) => {
+        window.__spoken.push(u.text)
+        return orig(u)
+      }
+    })
+    const posts = [
+      { id: 2, author: 'a', message: '>>1 そうですね。\nまた明日。', timestamp: '2026-12-23 10:00:00Z' },
+      { id: 1, author: 'b', message: 'こんにちは https://example.com/page', timestamp: '2026-12-23 09:00:00Z' },
+    ]
+    let mode = 'ok'
+    const urls = []
+    await page.route(BBS_API_PATTERN, (route) => {
+      urls.push(route.request().url())
+      if (mode === 'ok') return route.fulfill({ status: 200, json: { success: true, data: { messages: posts } } })
+      if (mode === 'missing') return route.fulfill({ status: 404, json: { success: false, error: 'BBS not found' } })
+      return route.abort('internetdisconnected')
+    })
+    const spokenSince = async (from, needle, timeout = 8000) => {
+      await page
+        .waitForFunction(([f, n]) => window.__spoken.slice(f).some((t) => t.includes(n)), [from, needle], { timeout })
+        .catch(() => {})
+      return page.evaluate(([f, n]) => window.__spoken.slice(f).find((t) => t.includes(n)) ?? null, [from, needle])
+    }
+    const mark = () => page.evaluate(() => window.__spoken.length)
+
+    await openApp(page, server.port)
+    await waitAndPressLabel(page, LABELS.main.sns)
+    let from = await mark()
+    await waitAndPressLabel(page, LABELS.snsHub.bbs)
+    await waitForCell(page, '掲示板を再取得')
+    if (!(await spokenSince(from, '雑談の投稿を2件読み込みました'))) failures.push('読み込めた件数が読まれない')
+    // 入口の案内(掲示板「雑談」を開きます)の後ろに、読み込みの結果が続く(画面の案内を読み直して案内を切らない)
+    const opened = await page.evaluate((f) => {
+      const spoken = window.__spoken.slice(f)
+      return {
+        intro: spoken.findIndex((t) => t.includes('掲示板「雑談」を開きます')),
+        loaded: spoken.findIndex((t) => t.includes('雑談の投稿を2件読み込みました')),
+        screen: spoken.filter((t) => t.includes('掲示板「雑談」の画面です')).length,
+      }
+    }, from)
+    if (opened.intro < 0 || opened.loaded < opened.intro || opened.screen > 0) {
+      failures.push(`開いたときの読み上げの順が違う: ${JSON.stringify(opened)}`)
+    }
+    if (urls.length !== 1) failures.push(`開いたときの読み込みが 1 回でない: ${urls.length}`)
+    else {
+      const url = new URL(urls[0])
+      if (url.searchParams.get('action') !== 'get') failures.push(`読む以外の操作を送った: ${urls[0]}`)
+      if (url.searchParams.get('id') !== 'github-9731ab06') failures.push(`標準の板の公開 id でない: ${urls[0]}`)
+    }
+
+    from = await mark()
+    await activateCell(page, 4)
+    const first = await spokenSince(from, 'そうですね')
+    if (!first || !first.startsWith('1 へ。')) failures.push(`4 番の本文が読みやすい文でない: ${first}`)
+    from = await mark()
+    await activateCell(page, 3)
+    if (!(await spokenSince(from, '投稿 2（全2件）'))) failures.push('3 番で次の投稿の案内が読まれない')
+    from = await mark()
+    await activateCell(page, 4)
+    const second = await spokenSince(from, 'こんにちは')
+    if (!second || second.includes('https://') || !second.includes('リンク')) failures.push(`リンクを「リンク」と読まない: ${second}`)
+
+    mode = 'missing'
+    from = await mark()
+    await activateCell(page, 6)
+    if (!(await spokenSince(from, 'まだ投稿がありません'))) failures.push('板がまだ無いときに「まだ投稿がありません」と読まない')
+    mode = 'offline'
+    from = await mark()
+    await activateCell(page, 6)
+    if (!(await spokenSince(from, 'いまは読めません'))) failures.push('つながらないときに「いまは読めません」と読まない')
+
+    await activateCell(page, 1)
+    await waitForCell(page, LABELS.snsHub.mastodon).catch(() => failures.push('1 番で SNS の画面へ戻らない'))
+    const writes = urls.filter((u) => new URL(u).searchParams.get('action') !== 'get')
+    if (writes.length > 0) failures.push(`読む以外の操作を送った: ${writes.join(', ')}`)
+  } catch (error) {
+    failures.push(`例外: ${error.message}`)
+  } finally {
+    if (failures.length > 0) await reportShot(page, `bbs-listen-${server?.port ?? 'nostart'}`)
+    await browser?.close()
+    await stopServer(server)
+  }
+  return failures
+}
+
 async function checkLayoutRulesSmoke(chromium) {
   const failures = []
   let server
@@ -1798,5 +1905,6 @@ await runChecks(
     { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
     { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
     { name: 'layout-rules', run: checkLayoutRulesSmoke },
+    { name: 'bbs-listen', run: checkBbsListen },
   ],
 )

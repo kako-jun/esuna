@@ -3,7 +3,8 @@
 // (設計 §4.6)。esuna が決めるのは、次のことだけ:
 // - 検査(lib/panel-tree.ts の checkPanels)と、その結果の文(describeIssue)
 // - 固定マスの名前(メインメニューは 8 一時停止と再開・9 画面案内、ほかの画面は 1 戻る・8・9)
-// - 足せるパネルの種類(読み上げる文・下の画面・アプリの機能)と、選べるアプリの機能(仕様 9.4 の全部)
+// - 足せるパネルの種類(読み上げる文・下の画面・アプリの機能・掲示板)と、選べるアプリの機能(仕様 9.4 の全部)と、
+//   掲示板のパネルで選べる板(標準ツリーの板。#164 段 7)
 // - 介助者メニューへの入口の説明と、esuna の言葉(「メインメニュー」「読み上げる文」)
 // - 文字数の上限
 import { Show } from 'solid-js'
@@ -16,6 +17,7 @@ import {
   builtinOptions,
   checkPanels,
   describeIssue,
+  editorBbsBoards,
   editorPanelNotes,
   fixedPanelLabels,
   localeName,
@@ -77,6 +79,7 @@ export default function PanelsSection(props: { panels: PanelsContext }) {
         fixedLabels={fixedPanelLabels}
         addableTypes={ADDABLE_TYPES}
         builtins={builtinOptions(props.panels.standard)}
+        bbsBoards={editorBbsBoards(props.panels.locale)}
         limits={EDITOR_LIMITS}
         panelNotes={editorPanelNotes}
         draft={props.panels.draft}
