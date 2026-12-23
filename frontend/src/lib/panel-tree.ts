@@ -12,8 +12,10 @@
 
 import {
   ESUNA_CAREGIVER_ENTRY,
+  STANDARD_BBS_BOARDS,
   checkMasumel,
   rootScreenId,
+  type BbsBoard,
   type MasumelCheckOptions,
   type MasumelCheckResult,
   type MasumelDoc,
@@ -26,12 +28,13 @@ import { LANGUAGES, t, type Language } from './i18n/index.ts'
 /**
  * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
  * 標準ツリーの中身(画面・パネル・文言)を変えたら版を上げる(masumel の仕様 §12.2)。上げないと、
- * 利用者のファイルとの違いをアプリが見分けられず、編集画面の「標準に増えたパネル」を示せない
+ * 利用者のファイルとの違いをアプリが見分けられず、編集画面の「標準に増えたパネル」を示せない。
+ * 2 は #164 段 7 で、「SNS」(sns-hub)の 4 番に掲示板の入口(パネルの種類 bbs)を足した版
  */
-export const STANDARD_TREE_BASE = 'esuna-standard/1'
+export const STANDARD_TREE_BASE = 'esuna-standard/2'
 
-/** このアプリが知っている標準ツリーの版 */
-export const KNOWN_STANDARD_BASES: readonly string[] = [STANDARD_TREE_BASE]
+/** このアプリが知っている標準ツリーの版(古い版の base のファイルも、警告なしで読む) */
+export const KNOWN_STANDARD_BASES: readonly string[] = ['esuna-standard/1', STANDARD_TREE_BASE]
 
 /** 利用者のパネル定義の保存キー(設定のキー esuna とは別。設計 §4.8) */
 export const PANELS_STORAGE_KEY = 'esuna:panels'
@@ -226,8 +229,19 @@ export function hasStandardTitle(tree: MasumelDoc, standard: MasumelDoc, id: str
 
 // ---- 介助者メニューの「パネル」タブの編集画面(masumel の PanelEditor)に渡す esuna の決まり ----
 
-/** 編集画面で足せるパネルの種類。esuna に文字盤とパターン作文は無い(仕様 9.3) */
-export const ADDABLE_TYPES = ['phrase', 'screen', 'builtin'] as const
+/** 編集画面で足せるパネルの種類。esuna に文字盤とパターン作文は無い(仕様 9.3)。掲示板は #164 段 7 から */
+export const ADDABLE_TYPES = ['phrase', 'screen', 'builtin', 'bbs'] as const
+
+/**
+ * 編集画面で掲示板のパネルに選べる板(#164 段 7)。esuna が知っている板は、標準ツリーの板(masumel の
+ * STANDARD_BBS_BOARDS)。板の名前は表示の言語のもの
+ */
+export function editorBbsBoards(loc: Language): BbsBoard[] {
+  return STANDARD_BBS_BOARDS.map((board) => ({
+    id: board.id,
+    name: board.names[loc] ?? board.names.ja ?? board.id,
+  }))
+}
 
 /**
  * 固定マスの名前。esuna は固定マスの番号の小さい順に渡す(メインメニューは 8・9、ほかの画面は 1・8・9)
@@ -294,7 +308,12 @@ function placeOf(issue: MasumelIssue): string {
 
 /** 検査で見つけたこと 1 つを、どこが・なぜ駄目かを書いた 1 つの文にする */
 export function describeIssue(issue: MasumelIssue): string {
-  const place = placeOf(issue)
+  // 掲示板のパネルの板のこと(detail.board)は、何番目の板かを場所に足す(#164 段 7)
+  const board = issue.detail?.board
+  const place =
+    board !== undefined
+      ? t('panels.issue.boardPlace', { place: placeOf(issue), n: Number(board) })
+      : placeOf(issue)
   const d = issue.detail ?? {}
   const key = String(d.key ?? '')
   const value = String(d.value ?? '')
@@ -375,6 +394,17 @@ export function describeIssue(issue: MasumelIssue): string {
       return t('panels.issue.unreachable', { place })
     case 'duplicatePhraseId':
       return t('panels.issue.duplicatePhraseId', { place, id: String(d.id ?? '') })
+    case 'boardsCount':
+      return t('panels.issue.boardsCount', {
+        place,
+        count: String(d.count ?? ''),
+        min: String(d.min ?? ''),
+        max: String(d.max ?? ''),
+      })
+    case 'boardId':
+      return t('panels.issue.boardId', { place, value })
+    case 'duplicateBoard':
+      return t('panels.issue.duplicateBoard', { place, id: String(d.id ?? '') })
     case 'reservedBuiltin':
       return t('panels.issue.reservedBuiltin', { place, name: String(d.name ?? '') })
     case 'caregiverMissing':

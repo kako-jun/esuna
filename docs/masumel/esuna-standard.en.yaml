@@ -3,7 +3,7 @@
 # ja と en は文言だけが違い、木の形は同じにする(frontend/test/panel-tree.test.mjs が確かめる)。
 format: masumel/1
 app: esuna
-base: esuna-standard/1
+base: esuna-standard/2
 locale: en
 screens:
   - id: main
@@ -33,7 +33,7 @@ screens:
     panels:
       - { pos: 2, type: builtin, name: sns-mastodon, label: Mastodon }
       - { pos: 3, type: builtin, name: sns-bluesky, label: Bluesky }
-      - { pos: 4, type: empty }
+      - { pos: 4, type: bbs, label: Message board, boards: [{ id: github-9731ab06, name: Chat }] }
       - { pos: 5, type: empty }
       - { pos: 6, type: empty }
       - { pos: 7, type: empty }
