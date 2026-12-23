@@ -1,11 +1,25 @@
-// 掲示板を聞く(#164 段 7。設計 §4.5)。板は libra と共通の Nostalgic BBS で、聞くだけ(書くのは段 8 の文字盤から)。
-// 読み込みと読み上げの整形は、両アプリで共通の masumel の部品(readBbs・speakableBbsText)を使う。
-// ここでは、投稿の画面(種別 R)と板を選ぶ画面(種別 M)で読む文と、読み込みの結果の扱いを決める。
+// 掲示板を聞く(#164 段 7)・書く(#164 段 8。設計 §4.4・§4.5)。板は libra と共通の Nostalgic BBS。
+// 読み込み・書き込みと読み上げの整形は、両アプリで共通の masumel の部品(readBbs・postBbs・speakableBbsText)を使い、
+// 文字盤の文字の並びと濁点などへの変え方も masumel の部品(letterRowsFor・applyLetterVariant)を使う。
+// ここでは、投稿の画面(種別 R)と板を選ぶ画面(種別 M)で読む文と、読み込みの結果の扱い、文字盤(種別 K)で書く文の
+// 直し方と、書いた結果を伝える文を決める。
 // 通信の失敗も、板がまだ無いことも、例外にしない(ほかの操作を止めない)。
 //
 // このモジュールは node のテストから読む(test/bbs.test.mjs)ので、.ts の拡張子で import する。
 
-import { readBbs, speakableBbsText, type BbsBoard, type BbsPost } from 'masumel'
+import {
+  BBS_MESSAGE_MAX,
+  applyLetterVariant,
+  bbsMessageLength,
+  letterRowsFor,
+  postBbs,
+  readBbs,
+  speakableBbsText,
+  type BbsBoard,
+  type BbsPost,
+  type BbsPostResult,
+  type LetterRow,
+} from 'masumel'
 import { t, type Language } from './i18n/index.ts'
 import type { GridAction } from '../components/GridSystem'
 
@@ -166,4 +180,104 @@ export function boardCells(
     const centre = i === 3 ? { guideLabel: board.name } : {}
     return { label: board.name, action: () => onChoose(board), ...centre }
   })
+}
+
+// ---- 書く(#164 段 8) ----
+
+/** 書くのを待つ時間(ミリ秒)。読むのと同じ 8 秒 */
+export const BBS_POST_TIMEOUT_MS = 8000
+
+/** 文字盤の行(言語ごと。masumel の共通の並び。日本語は清音 46 字と長音、英語は A〜Z) */
+export function letterRows(lang: Language): readonly LetterRow[] {
+  return letterRowsFor(lang)
+}
+
+/** 文字盤で字を入れた結果。full は、入れると書ける長さ(420)を超えるので入れなかった */
+export type LetterEdit = { text: string; changed: boolean; full?: boolean }
+
+/** 文の最後に字 char を入れる。書ける長さ(Nostalgic BBS と同じ数え方で 420)を超えるなら入れない */
+export function appendLetter(text: string, char: string): LetterEdit {
+  const next = text + char
+  if (bbsMessageLength(next) > BBS_MESSAGE_MAX) return { text, changed: false, full: true }
+  return { text: next, changed: true }
+}
+
+/** 文の最後の 1 字を消す(字はコードポイントで数える)。消す字が無ければ changed は false */
+export function deleteLastLetter(text: string): LetterEdit & { removed?: string } {
+  const chars = Array.from(text)
+  const removed = chars.pop()
+  if (removed === undefined) return { text, changed: false }
+  return { text: chars.join(''), changed: true, removed }
+}
+
+/** 文の最後の字を、濁点・半濁点・小さい字(英語は小文字・大文字)に変える。変えられなければ changed は false */
+export function changeLastLetter(text: string): LetterEdit & { last?: string } {
+  const next = applyLetterVariant(text)
+  if (next === null) return { text, changed: false }
+  return { text: next, changed: true, last: Array.from(next).at(-1) }
+}
+
+/**
+ * 板に書く。例外は投げない(masumel の postBbs)。投稿者の名前は送らない(サーバーの既定の Anonymous。
+ * 本名を板に出さないため)。1 回呼ぶと 1 回だけ送る
+ */
+export async function sendBoardPost(
+  board: BbsBoard,
+  text: string,
+  doFetch?: typeof fetch,
+): Promise<BbsPostResult> {
+  try {
+    return await postBbs(board.id, text, {
+      timeoutMs: BBS_POST_TIMEOUT_MS,
+      ...(doFetch ? { fetch: doFetch } : {}),
+    })
+  } catch {
+    return { status: 'failed', reason: 'offline' }
+  }
+}
+
+/** 書いた結果を伝える文。止めた(aborted)ときは null */
+export function postResultMessage(result: BbsPostResult): string | null {
+  if (result.status === 'ok') return t('bbs.posted')
+  switch (result.reason) {
+    case 'empty':
+      return t('bbs.postEmpty')
+    case 'tooLong':
+      return t('bbs.postTooLong')
+    case 'missing':
+      return t('bbs.postMissing')
+    case 'rateLimited':
+      return result.waitSeconds
+        ? t('bbs.postWait', { seconds: result.waitSeconds })
+        : t('bbs.postWaitLittle')
+    case 'timeout':
+      return t('bbs.postUnknown')
+    case 'offline':
+      return t('bbs.postOffline')
+    case 'aborted':
+      return null
+    default:
+      return t('bbs.postFailed')
+  }
+}
+
+/** 注意を読み上げたことを覚える保存キー(端末ごと) */
+export const BBS_CAUTION_STORAGE_KEY = 'esuna:bbsCaution'
+
+/** この端末で、書く前の注意をもう読み上げたか。localStorage が使えないときは false(もう一度読むほうが安全) */
+export function bbsCautionHeard(): boolean {
+  try {
+    return globalThis.localStorage?.getItem(BBS_CAUTION_STORAGE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+/** 書く前の注意を読み上げたことを覚える。保存できなくても例外にしない(次も読むだけ) */
+export function markBbsCautionHeard(): void {
+  try {
+    globalThis.localStorage?.setItem(BBS_CAUTION_STORAGE_KEY, '1')
+  } catch {
+    // 保存できなければ、次に書くときにもう一度読む
+  }
 }
