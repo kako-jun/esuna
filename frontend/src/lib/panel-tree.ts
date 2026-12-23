@@ -29,12 +29,17 @@ import { LANGUAGES, t, type Language } from './i18n/index.ts'
  * 標準ツリー自身の名前と版。標準ツリーの base は自分の名前を書く。
  * 標準ツリーの中身(画面・パネル・文言)を変えたら版を上げる(masumel の仕様 §12.2)。上げないと、
  * 利用者のファイルとの違いをアプリが見分けられず、編集画面の「標準に増えたパネル」を示せない。
- * 2 は #164 段 7 で、「SNS」(sns-hub)の 4 番に掲示板の入口(パネルの種類 bbs)を足した版
+ * 2 は #164 段 7 で、「SNS」(sns-hub)の 4 番に掲示板の入口(パネルの種類 bbs)を足した版。
+ * 3 は #164 段 8 で、ヘルプの「機能説明」の文に、掲示板に書けることを足した版(画面とパネルは 2 と同じ)
  */
-export const STANDARD_TREE_BASE = 'esuna-standard/2'
+export const STANDARD_TREE_BASE = 'esuna-standard/3'
 
 /** このアプリが知っている標準ツリーの版(古い版の base のファイルも、警告なしで読む) */
-export const KNOWN_STANDARD_BASES: readonly string[] = ['esuna-standard/1', STANDARD_TREE_BASE]
+export const KNOWN_STANDARD_BASES: readonly string[] = [
+  'esuna-standard/1',
+  'esuna-standard/2',
+  STANDARD_TREE_BASE,
+]
 
 /** 利用者のパネル定義の保存キー(設定のキー esuna とは別。設計 §4.8) */
 export const PANELS_STORAGE_KEY = 'esuna:panels'
