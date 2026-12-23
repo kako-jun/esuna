@@ -5,32 +5,32 @@
 
 :root {
   /* Quiet navy palette */
-  --ff-bg:          #05070c;   /* Near-black navy */
-  --ff-panel:       #0b1220;   /* Calm dark blue panel */
-  --ff-panel-dark:  #020409;   /* Sunken surface (empty / unimplemented cells) — clearly darker than panel */
-  --ff-border:      #ffffff;   /* White border (outer) */
-  --ff-border-inner:#aaaaff;   /* Soft blue-white for inner border line */
-  --ff-text:        #ffffff;   /* Pure white text */
-  --ff-text-dim:    #aaaaff;   /* Dimmed text / empty cells */
-  --ff-cursor:      #ffffff;   /* Cursor / selected indicator */
-  --ff-selected-bg: #13233c;   /* Selected cell background */
-  --ff-gap:         #03060b;   /* Grid gap — near-black navy */
+  --ff-bg: #05070c; /* Near-black navy */
+  --ff-panel: #0b1220; /* Calm dark blue panel */
+  --ff-panel-dark: #020409; /* Sunken surface (empty / unimplemented cells) — clearly darker than panel */
+  --ff-border: #ffffff; /* White border (outer) */
+  --ff-border-inner: #aaaaff; /* Soft blue-white for inner border line */
+  --ff-text: #ffffff; /* Pure white text */
+  --ff-text-dim: #aaaaff; /* Dimmed text / empty cells */
+  --ff-cursor: #ffffff; /* Cursor / selected indicator */
+  --ff-selected-bg: #13233c; /* Selected cell background */
+  --ff-gap: #03060b; /* Grid gap — near-black navy */
 }
 
 /* ライトテーマ: 紺の identity はそのままに明暗を反転する。
    ui.theme が 'light' のとき（'auto' で OS がライトのときも）App が
    <html data-theme="light"> を付ける。 */
 :root[data-theme='light'] {
-  --ff-bg:          #d7deee;   /* Pale periwinkle */
-  --ff-panel:       #f8fafd;   /* Near-white panel */
-  --ff-panel-dark:  #b9c9e6;   /* Sunken surface — clearly darker than panel */
-  --ff-border:      #0b1220;   /* Dark navy border (outer) */
-  --ff-border-inner:#28355e;   /* Deep blue for inner border line */
-  --ff-text:        #0b1220;   /* Near-black navy text */
-  --ff-text-dim:    #28355e;   /* Dimmed text / empty cells */
-  --ff-cursor:      #0b1220;   /* Cursor / selected indicator */
-  --ff-selected-bg: #b7ccf5;   /* Selected cell background */
-  --ff-gap:         #8fa1c4;   /* Grid gap — mid blue-gray */
+  --ff-bg: #d7deee; /* Pale periwinkle */
+  --ff-panel: #f8fafd; /* Near-white panel */
+  --ff-panel-dark: #b9c9e6; /* Sunken surface — clearly darker than panel */
+  --ff-border: #0b1220; /* Dark navy border (outer) */
+  --ff-border-inner: #28355e; /* Deep blue for inner border line */
+  --ff-text: #0b1220; /* Near-black navy text */
+  --ff-text-dim: #28355e; /* Dimmed text / empty cells */
+  --ff-cursor: #0b1220; /* Cursor / selected indicator */
+  --ff-selected-bg: #b7ccf5; /* Selected cell background */
+  --ff-gap: #8fa1c4; /* Grid gap — mid blue-gray */
 }
 
 /* Reset */
@@ -40,7 +40,9 @@
   margin: 0;
 }
 
-html, body, #app {
+html,
+body,
+#app {
   height: 100vh;
   width: 100vw;
 }
@@ -237,8 +239,13 @@ body {
    Blinking cursor animation (FF-style step blink)
    ============================================================ */
 @keyframes ff-blink {
-  0%,  100% { opacity: 1; }
-  50%        { opacity: 0; }
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
 }
 
 /* ============================================================
@@ -268,10 +275,18 @@ body {
 }
 
 /* Utility classes */
-.h-screen { height: 100vh; }
-.w-screen { width: 100vw; }
-.p-4 { padding: 1rem; }
-.text-center { text-align: center; }
+.h-screen {
+  height: 100vh;
+}
+.w-screen {
+  width: 100vw;
+}
+.p-4 {
+  padding: 1rem;
+}
+.text-center {
+  text-align: center;
+}
 
 .status-message {
   display: flex;
@@ -768,9 +783,22 @@ body {
   word-break: auto-phrase;
 }
 
-.panels-issues {
+.panels-file-section h3 {
+  font-size: 1rem;
+}
+
+.panels-issues,
+.panels-shared,
+.panels-summary {
   margin: 0;
   padding-left: 1.4em;
+}
+
+/* 公開ページのリンク。介助者メニューのほかのリンクと同じく主な文字の色(--ff-text)にする(DESIGN.md §2) */
+.panels-shared a {
+  color: var(--ff-text);
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
 }
 
 /* 「パネル」タブ(#164 段 6)。共通の編集画面(masumel/editor)の色を、esuna の色の役割に合わせる。

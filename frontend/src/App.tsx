@@ -1045,7 +1045,10 @@ export default function App() {
                       // お気に入りから新しく開くときは、前回の再開指定を持ち越さない (#142)
                       store.setResumeArticleLocator(null)
                       if (typeof window !== 'undefined') {
-                        sessionStorage.setItem('esuna:selectedRSSFeed', JSON.stringify(favorite.data))
+                        sessionStorage.setItem(
+                          'esuna:selectedRSSFeed',
+                          JSON.stringify(favorite.data),
+                        )
                       }
                       navigateTo('rss-articles')
                       speechManager()!.speak(t('app.openRssFeed', { title: favorite.title }))
@@ -1155,6 +1158,7 @@ export default function App() {
               tree: tree(),
               standard: standard(),
               locale: language(),
+              treeOf: (loc) => treeFor(savedPanels(), loc, standardTree(loc)),
               rejected: rejectedPanels(),
               save: (doc) => savePanels(language(), doc),
               replace: (loc, doc) => {
