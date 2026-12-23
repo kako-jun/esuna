@@ -27,6 +27,9 @@
 //   「全部の画面を標準に戻す」で元に戻る/介助者メニューを閉じると設定・ヘルプへ戻る
 // - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
 //   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
+// - bbs-write: 掲示板に書く(#164 段 8)。掲示板の画面の 3「書く」から文字盤(行 → 字)で書き、書き込む前の確認で
+//   注意(初めての 1 回だけ)と書く文を読み、5 で書く。連投の制限(429)では確認の画面に残る。書く要求は GET の
+//   action=post・id・message だけ。掲示板の API はすべて差し替える
 // - bbs-listen: 掲示板を聞く(#164 段 7)。SNS の 4 番「掲示板」で投稿の画面が開き、標準の板の公開 id で読みに行く。
 //   4 番で本文を読みやすい文で読み(宛先は「N へ。」、リンクは「リンク」)、3 番で次へ進める/板がまだ無い・つながらないは
 //   読み上げるだけで画面は止まらず、1 番で SNS の画面へ戻れる。掲示板の API はすべて差し替え、書く操作は一度も送らない
@@ -1496,6 +1499,8 @@ async function checkBbsListen(chromium) {
     await waitAndPressLabel(page, LABELS.main.sns)
     let from = await mark()
     await waitAndPressLabel(page, LABELS.snsHub.bbs)
+    // 掲示板の画面(#164 段 8。2 聞く・3 書く)から聞く
+    await waitAndPressLabel(page, LABELS.bbsHub.listen)
     await waitForCell(page, '掲示板を再取得')
     if (!(await spokenSince(from, '雑談の投稿を2件読み込みました'))) failures.push('読み込めた件数が読まれない')
     // 入口の案内(掲示板「雑談」を開きます)の後ろに、読み込みの結果が続く(画面の案内を読み直して案内を切らない)
@@ -1539,6 +1544,8 @@ async function checkBbsListen(chromium) {
     if (!(await spokenSince(from, 'いまは読めません'))) failures.push('つながらないときに「いまは読めません」と読まない')
 
     await activateCell(page, 1)
+    await waitForCell(page, LABELS.bbsHub.write).catch(() => failures.push('1 番で掲示板の画面へ戻らない'))
+    await activateCell(page, 1)
     await waitForCell(page, LABELS.snsHub.mastodon).catch(() => failures.push('1 番で SNS の画面へ戻らない'))
     const writes = urls.filter((u) => new URL(u).searchParams.get('action') !== 'get')
     if (writes.length > 0) failures.push(`読む以外の操作を送った: ${writes.join(', ')}`)
@@ -1546,6 +1553,128 @@ async function checkBbsListen(chromium) {
     failures.push(`例外: ${error.message}`)
   } finally {
     if (failures.length > 0) await reportShot(page, `bbs-listen-${server?.port ?? 'nostart'}`)
+    await browser?.close()
+    await stopServer(server)
+  }
+  return failures
+}
+
+/**
+ * 掲示板に書く(#164 段 8)。掲示板の画面の 3「書く」から文字盤(種別 K)で書き、書き込む前の確認の 5 で書く。
+ * 掲示板の API(Nostalgic BBS)は page.route ですべて差し替え、本物には問い合わせない(書く要求も差し替える)。
+ * 読み上げは speechSynthesis.speak の記録で見る
+ */
+async function checkBbsWrite(chromium) {
+  const failures = []
+  let server
+  let browser
+  let page
+  try {
+    server = await startServer()
+    browser = await launchBrowser(chromium)
+    page = await browser.newPage({ viewport: { width: 1024, height: 768 } })
+    page.on('pageerror', (e) => failures.push(`pageerror: ${e.message}`))
+    await page.addInitScript(() => {
+      window.__spoken = []
+      const ss = window.speechSynthesis
+      const orig = ss.speak.bind(ss)
+      ss.speak = (u) => {
+        window.__spoken.push(u.text)
+        return orig(u)
+      }
+    })
+    let postAnswer = { status: 429, json: { error: 'Please wait 6 seconds before posting again' } }
+    const posts = []
+    await page.route(BBS_API_PATTERN, (route) => {
+      const url = new URL(route.request().url())
+      if (url.searchParams.get('action') === 'post') {
+        posts.push({ method: route.request().method(), url })
+        return route.fulfill(postAnswer)
+      }
+      return route.fulfill({ status: 200, json: { success: true, data: { messages: [] } } })
+    })
+    const spokenSince = async (from, needle, timeout = 8000) => {
+      await page
+        .waitForFunction(([f, n]) => window.__spoken.slice(f).some((t) => t.includes(n)), [from, needle], { timeout })
+        .catch(() => {})
+      return page.evaluate(([f, n]) => window.__spoken.slice(f).find((t) => t.includes(n)) ?? null, [from, needle])
+    }
+    const mark = () => page.evaluate(() => window.__spoken.length)
+    const caution = '病院名・病室・本名は書かないでください。'
+
+    await openApp(page, server.port)
+    await waitAndPressLabel(page, LABELS.main.sns)
+    await waitAndPressLabel(page, LABELS.snsHub.bbs)
+    await waitAndPressLabel(page, LABELS.bbsHub.write)
+    await waitForCell(page, '1字消す')
+    // か行 → か を入れる → 行へ戻る → さ行 → さ を入れて 6 で ざ にする →「かざ」
+    let from = await mark()
+    await activateCell(page, 3)
+    if (!(await spokenSince(from, 'か行'))) failures.push('3 番で次の行が読まれない')
+    await activateCell(page, 5)
+    await waitForCell(page, '濁点')
+    await activateCell(page, 5)
+    await activateCell(page, 1)
+    await waitForCell(page, '1字消す')
+    await activateCell(page, 3)
+    await activateCell(page, 5)
+    await waitForCell(page, '濁点')
+    await activateCell(page, 5)
+    from = await mark()
+    await activateCell(page, 6)
+    if (!(await spokenSince(from, 'ざに変えました'))) failures.push('6 番で濁点に変わらない')
+    from = await mark()
+    await activateCell(page, 4)
+    if (!(await spokenSince(from, '書いた文は、かざ'))) failures.push('4 番で書いた文が読まれない')
+    // 7 できた → 書き込む前の確認。注意(初めての 1 回)と書く文を読む
+    from = await mark()
+    await activateCell(page, 7)
+    await waitForCell(page, '掲示板に書き込む')
+    const intro = await spokenSince(from, '書き込む前に確かめる画面です')
+    if (!intro || !intro.startsWith(caution) || !intro.includes('かざ')) {
+      failures.push(`確かめる画面で注意と書く文を読まない: ${intro}`)
+    }
+    if (posts.length !== 0) failures.push('5 を押す前に書いた')
+    // 続けて書きすぎた(429): 待つ秒数を伝え、確かめる画面に残る
+    from = await mark()
+    await activateCell(page, 5)
+    if (!(await spokenSince(from, '6秒待ってから'))) failures.push('429 で待つ秒数を読まない')
+    await waitForCell(page, '掲示板に書き込む').catch(() => failures.push('429 の後、確かめる画面に残らない'))
+    // 書ける: 書けたことを読み、投稿の画面へ
+    postAnswer = { status: 200, json: { success: true, data: { id: 'github-9731ab06', messages: [] } } }
+    from = await mark()
+    await activateCell(page, 5)
+    if (!(await spokenSince(from, '書き込みました'))) failures.push('書けたことを読まない')
+    await waitForCell(page, '掲示板を再取得').catch(() => failures.push('書けた後、投稿の画面へ移らない'))
+    // 2 回目は注意を読まない(端末ごとに 1 回)
+    await activateCell(page, 1)
+    await waitAndPressLabel(page, LABELS.bbsHub.write)
+    await waitForCell(page, '1字消す')
+    await activateCell(page, 5)
+    await waitForCell(page, '濁点')
+    await activateCell(page, 5)
+    from = await mark()
+    await activateCell(page, 7)
+    const second = await spokenSince(from, '書き込む前に確かめる画面です')
+    if (!second || second.includes(caution)) failures.push(`2 回目も注意を読む: ${second}`)
+    // 送ったのは 5 を押した 2 回だけ。GET で action=post・id・message だけ(名前は付けない)
+    const sent = posts.map(({ method, url }) => ({
+      method,
+      keys: [...url.searchParams.keys()].join(','),
+      id: url.searchParams.get('id'),
+      message: url.searchParams.get('message'),
+    }))
+    const want = ['かざ', 'かざ'].map((message) => ({
+      method: 'GET',
+      keys: 'action,id,message',
+      id: 'github-9731ab06',
+      message,
+    }))
+    if (JSON.stringify(sent) !== JSON.stringify(want)) failures.push(`書く要求が違う: ${JSON.stringify(sent)}`)
+  } catch (error) {
+    failures.push(`例外: ${error.message}`)
+  } finally {
+    if (failures.length > 0) await reportShot(page, `bbs-write-${server?.port ?? 'nostart'}`)
     await browser?.close()
     await stopServer(server)
   }
@@ -1906,5 +2035,6 @@ await runChecks(
     { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
     { name: 'layout-rules', run: checkLayoutRulesSmoke },
     { name: 'bbs-listen', run: checkBbsListen },
+    { name: 'bbs-write', run: checkBbsWrite },
   ],
 )

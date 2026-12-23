@@ -29,6 +29,8 @@ export const LABELS = {
   // SNS(どのサイト？)の行き先 (#104 段階 4)
   // 4 番の掲示板は #164 段 7 で足した
   snsHub: { mastodon: 'Mastodon', bluesky: 'Bluesky', bbs: '掲示板' },
+  // 掲示板の画面(聞く・書く)の行き先 (#164 段 8)
+  bbsHub: { listen: '聞く', write: '書く' },
   // 音声番組(Podcast/ラジオ)の行き先
   audio: { podcast: 'Podcast', radio: 'ラジオ' },
   // 保存/補助(道具)メニューの行き先
@@ -88,4 +90,8 @@ export const SCREEN_MARKERS = {
   news: ['はてなブックマーク 人気'],
   'sns-hub': ['Mastodon', 'Bluesky'],
   bbs: ['掲示板を再取得'],
+  'bbs-hub': ['=聞く', '=書く'],
+  'bbs-letters-row': ['前の行', '1字消す'],
+  'bbs-letters-char': ['前の字', '濁点'],
+  'bbs-write': ['掲示板に書き込む'],
 }
