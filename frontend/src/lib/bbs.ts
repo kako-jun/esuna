@@ -81,6 +81,57 @@ export function loadedMessage(state: BbsListState, boardName: string): string {
   }
 }
 
+/** 自動で次へ進むとき(useAutoNavigation の onNext)に、投稿の画面がすること */
+export type BbsAutoStep =
+  /** 今の投稿の本文を読む(まだ読んでいないので、進まない) */
+  | 'read'
+  /** 次の投稿へ進み、その本文を読む */
+  | 'advance'
+  /** 最後の投稿まで読んだので、「最後の投稿です」と 1 回だけ言う */
+  | 'last'
+  /** 何もしない(「最後の投稿です」を言った後。言い続けないため) */
+  | 'none'
+
+/**
+ * 投稿の画面の自動で次へ進む動きの覚え。読み上げが終わるたびに onNext が呼ばれるので、
+ * - 本文を読んだ投稿の番号(readIndex)を覚え、件数の案内や 2・3 番の案内の後は、進まずに今の投稿の本文から読む
+ * - 最後の投稿で「最後の投稿です」と言ったことを覚え、2 回目からは何も言わない(言い続けないため)。
+ *   読み込み直し・2・3 番での移動・本文の読み上げで忘れる
+ */
+export function createBbsAutoplay() {
+  let readIndex = -1
+  let saidLast = false
+  return {
+    /** 読み込み直したとき(今の投稿は先頭に戻り、本文はまだ読んでいない) */
+    loaded() {
+      readIndex = -1
+      saidLast = false
+    },
+    /** 2・3 番で別の投稿へ移ったとき */
+    moved() {
+      saidLast = false
+    },
+    /** 3 番で最後の投稿より先へ行こうとして「最後の投稿です」と言ったとき(自動で同じことを言い足さない) */
+    saidLastByHand() {
+      saidLast = true
+    },
+    /** index 番の投稿の本文を読んだとき */
+    read(index: number) {
+      readIndex = index
+      saidLast = false
+    },
+    /** 自動で次へ進むときにすること。'last' を返したら、言ったものとして覚える */
+    next(count: number, index: number): BbsAutoStep {
+      if (count === 0) return 'none'
+      if (readIndex !== index) return 'read'
+      if (index < count - 1) return 'advance'
+      if (saidLast) return 'none'
+      saidLast = true
+      return 'last'
+    },
+  }
+}
+
 /** 中央(5 番)のマスに出す文。読み込み中・投稿が無い・読めないときはその状態、投稿があれば本文の冒頭 */
 export function centreText(state: BbsListState, index: number): string {
   switch (state.status) {

@@ -16,6 +16,7 @@ import { createPauseResumeAction } from '../lib/pause-action'
 import { createSleepTimerAction } from '../lib/sleep-action'
 import {
   centreText,
+  createBbsAutoplay,
   loadBoardPosts,
   loadedMessage,
   postInfo,
@@ -37,10 +38,11 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
   const [state, setState] = createSignal<BbsListState>({ status: 'loading' })
   const [index, setIndex] = createSignal(0)
   /**
-   * 本文を読み上げた投稿の番号(まだなら -1)。自動で次へ進むとき、今の投稿の本文をまだ読んでいなければ、
-   * 進まずに今の投稿から読む(読み込みの件数の案内や、2・3 番の案内の後に、最初の投稿を飛ばさないため)
+   * 自動で次へ進む動きの覚え(lib/bbs.ts の createBbsAutoplay)。本文を読んだ投稿の番号を覚え、
+   * 読み込みの件数の案内や 2・3 番の案内の後は、進まずに今の投稿の本文から読む(最初の投稿を飛ばさないため)。
+   * 最後の投稿まで読んだら「最後の投稿です」を 1 回だけ言う(読み上げが終わるたびに言い続けないため)
    */
-  let readIndex = -1
+  const autoplay = createBbsAutoplay()
   let controller: AbortController | null = null
 
   const posts = () => {
@@ -63,7 +65,7 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     controller = null
     setState(next)
     setIndex(0)
-    readIndex = -1
+    autoplay.loaded()
     props.speech.speak(
       loadedMessage(next, props.board.name),
       first ? { interrupt: false } : undefined,
@@ -85,7 +87,7 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
       props.speech.speak(loadedMessage(state(), props.board.name))
       return
     }
-    readIndex = index()
+    autoplay.read(index())
     props.speech.speak(postSpeech(post, language()))
   }
 
@@ -109,10 +111,12 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
       return
     }
     if (next >= posts().length) {
+      autoplay.saidLastByHand()
       props.speech.speak(t('bbs.last'))
       return
     }
     setIndex(next)
+    autoplay.moved()
     // 前・次への移動は選ぶ操作なので、案内だけを読む(本文は 4 番を押したときだけ。#137 と同じ)
     speakPostInfo()
   }
@@ -123,12 +127,13 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     },
     speech: props.speech,
     onNext: () => {
-      if (posts().length > 0 && readIndex !== index()) {
+      const step = autoplay.next(posts().length, index())
+      if (step === 'read') {
         speakPost()
-      } else if (index() < posts().length - 1) {
+      } else if (step === 'advance') {
         setIndex(index() + 1)
         speakPost()
-      } else if (posts().length > 0) {
+      } else if (step === 'last') {
         props.speech.speak(t('bbs.last'))
       }
     },
