@@ -939,7 +939,6 @@ export const en: Record<MessageKey, string> = {
   "bbs.failedLabel": "Cannot read",
   "bbs.infoSpoken": "About this post",
   "bbs.currentGuide": "The current post",
-  "bbs.boardsIntro": "Choose the board to read.",
   "panels.issue.boardPlace": "{place}board {n}: ",
   "panels.issue.boardsCount": "{place}The message board has {count} boards. Use {min} to {max} boards.",
   "panels.issue.boardId": "{place}The id {value} is not in the form of a board's public id. Write it like github-9731ab06: lowercase letters and digits, then - and 8 hex digits.",

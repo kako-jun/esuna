@@ -36,6 +36,9 @@ export default function BBSBoardMenu(props: BBSBoardMenuProps) {
     return actionList
   }
 
+  // 画面の案内は、App が読む(入口から来たときは app.toBbsBoards、投稿の画面から戻ったときは app.backToBbsBoards)
+  // ので、onInit は渡さない。ここでも読むと、同じことを言い直して App の案内を途中で切ってしまうため
+  // (板が 1 つのときの投稿の画面と同じ)
   return (
     <div class="h-screen w-screen">
       <GridSystem
@@ -45,7 +48,6 @@ export default function BBSBoardMenu(props: BBSBoardMenuProps) {
           props.speech.stop()
           props.onBack()
         }}
-        onInit={() => props.speech.speak(t('bbs.boardsIntro'))}
       />
     </div>
   )

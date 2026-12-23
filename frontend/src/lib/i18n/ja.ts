@@ -958,7 +958,6 @@ export const ja = {
   "bbs.failedLabel": "読めません",
   "bbs.infoSpoken": "投稿の案内",
   "bbs.currentGuide": "いまの投稿",
-  "bbs.boardsIntro": "読む板を選んでください。",
   "panels.issue.boardPlace": "{place}{n} 番目の板の ",
   "panels.issue.boardsCount": "{place}掲示板の板が {count} 個あります。板は {min} 個から {max} 個までにしてください。",
   "panels.issue.boardId": "{place}id {value} は、掲示板の板の公開 ID の形ではありません。github-9731ab06 のように、小文字の英数字と、- と 16 進の 8 字で書きます。",
