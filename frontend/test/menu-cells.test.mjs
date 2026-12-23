@@ -18,7 +18,7 @@ const { setLanguage, t } = await import('../src/lib/i18n/index.ts')
 const { wrappedLabel, spokenText } = await import('../src/lib/grid-guide.ts')
 const { nextValuesCell, speedCell, speedPresetCell, volumeCell } =
   await import('../src/lib/audio-settings.ts')
-const { standardTreeFrom, findScreen } = await import('../src/lib/panel-tree.ts')
+const { standardTreeFrom, findScreen, screenWithBuiltin } = await import('../src/lib/panel-tree.ts')
 const { menuSlots, pageNameOf, backMessage, parentOf, STANDARD_PAGE_NAMES } =
   await import('../src/lib/menu-cells.ts')
 
@@ -345,6 +345,40 @@ for (const loc of ['ja', 'en']) {
       const main = menuSlots(standard, standard, 'main', STATES[0])
       assert.equal(spokenText(main[6].look), 'Settings / Help')
     })
+  })
+}
+
+// アプリが作る画面(一覧・本文・再生など)から戻ったときの案内。段 6 の前は、画面ごとに辞書キーを直書きしていた
+// (main 0c00da7 の App.tsx の onBack)。標準ツリーでは、その builtin が最初に見つかる画面へ戻り、同じ案内を言う
+const BACK_FROM_BUILTIN = [
+  ['hatena-hot', 'app.backToNewsHub'],
+  ['hatena-latest', 'app.backToNewsHub'],
+  ['rss-feeds', 'app.backToNewsHub'],
+  ['sns-mastodon', 'app.backToSnsHub'],
+  ['sns-bluesky', 'app.backToSnsHub'],
+  ['podcast-list', 'app.backToAudioMenu'],
+  ['radio-stations', 'app.backToAudioMenu'],
+  ['novel-list', 'app.backToMain'],
+  ['favorites', 'app.backToTools'],
+  ['continue-reading', 'app.backToTools'],
+  ['voice-memo', 'app.backToTools'],
+  ['timer', 'app.backToTools'],
+  ['autoplay-player', 'app.backToTools'],
+]
+
+for (const loc of ['ja', 'en']) {
+  describe(`アプリが作る画面から戻ったときの案内 (${loc})`, () => {
+    const standard = STANDARD[loc]
+    before(() => setLanguage(loc))
+    after(() => setLanguage('ja'))
+
+    for (const [name, key] of BACK_FROM_BUILTIN) {
+      test(`MC-9 (${name}): 段 6 の前と同じく ${key} を言う`, () => {
+        const target = screenWithBuiltin(standard, name)
+        assert.ok(target, `${name} が標準ツリーにある`)
+        assert.equal(backMessage(standard, standard, target), t(key))
+      })
+    }
   })
 }
 
