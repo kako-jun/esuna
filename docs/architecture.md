@@ -126,7 +126,7 @@ frontend/src/
     ├── autoplay.ts              # 自動再生管理
     ├── content-scraper.ts       # コンテンツスクレイパー
     ├── grid-guide.ts            # グリッド案内
-    ├── panel-grid-standard.ts   # 画面とパネルの標準ツリー（panel-grid/1）の組み立てと YAML の書き出し（#164）
+    ├── masumel-standard.ts   # 画面とパネルの標準ツリー（masumel/1）の組み立てと YAML の書き出し（#164）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
@@ -371,7 +371,7 @@ class SpeechManager {
 
 ### 画面とパネルの標準ツリー
 
-`docs/panel-grid/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `panel-grid/1`）は、今のコードから生成した、メニュー画面とそのマス（メインメニューは 1〜7 番、それ以外は 2〜7 番）の棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。生成元は `frontend/src/lib/panel-grid-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/panel-grid-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる（`App.tsx` は各画面の 9 マスの並びをマスごとに切り出し、空き・遷移先・ラベルの辞書キー・読み上げ名・案内名・押して読む文の辞書キーと差し込む正式名称（`FORMAL_SERVICE_NAMES`）・画面名・1 番の戻る先（ツリーの親の画面）を照らす）。更新は `UPDATE_PANEL_GRID=1 npm test`。英語の折り返しラベル（`wrappedLabel`）は、ツリーでは語の間に空白を入れて書く（「Read the time」）。今のアプリは英語でも空白なしで詰めて読む（「Readthetime」）が、これはアプリの不具合で別に直すため、ツリーは意図して今のアプリの英語の読み上げと違う。英語の文言で語の途中を「|」で割っているもの（「Favor|ites」）は、表の `pipeInWord` の印で空白を入れずにつなぐ（「Favorites」）。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
+`docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `masumel/1`。形式の仕様は共通リポジトリ [kako-jun/masumel](https://github.com/kako-jun/masumel) で公開する）は、今のコードから生成した、メニュー画面とそのマス（メインメニューは 1〜7 番、それ以外は 2〜7 番）の棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。生成元は `frontend/src/lib/masumel-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/masumel-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる（`App.tsx` は各画面の 9 マスの並びをマスごとに切り出し、空き・遷移先・ラベルの辞書キー・読み上げ名・案内名・押して読む文の辞書キーと差し込む正式名称（`FORMAL_SERVICE_NAMES`）・画面名・1 番の戻る先（ツリーの親の画面）を照らす）。更新は `UPDATE_MASUMEL=1 npm test`。英語の折り返しラベル（`wrappedLabel`）は、ツリーでは語の間に空白を入れて書く（「Read the time」）。今のアプリは英語でも空白なしで詰めて読む（「Readthetime」）が、これはアプリの不具合で別に直すため、ツリーは意図して今のアプリの英語の読み上げと違う。英語の文言で語の途中を「|」で割っているもの（「Favor|ites」）は、表の `pipeInWord` の印で空白を入れずにつなぐ（「Favorites」）。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
 
 ### キーバインド
 - **1-9キー**: 各グリッドを直接選択
