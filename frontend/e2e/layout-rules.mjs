@@ -59,9 +59,12 @@ const ROUTES = {
   // 段階 4 で追加された画面 (#104 段階 4 で labels.mjs を新並びに差し替えて有効化)
   news: { since_stage: 4, route: [L.main.news] },
   'sns-hub': { since_stage: 4, route: [L.main.sns] },
+  // 掲示板の投稿一覧 (#164 段 7)。標準ツリーの板は 1 つなので、SNS の 4 番からすぐ開く。
+  // 掲示板の API は checkLayoutRules の中で「板がまだ無い」の答えに差し替える(本物には問い合わせない)
+  bbs: { since_stage: 4, route: [L.main.sns, L.snsHub.bbs] },
 }
 // 段階ごとに巡る画面数(固定。ROUTES の行が消えたら落ちる)。段階 N の値は since_stage <= N の画面の数
-const EXPECTED_VISITED = [[0, 22], [4, 24]]
+const EXPECTED_VISITED = [[0, 22], [4, 25]]
 // 現行では巡れない画面(データ取得・段階の追加が要る)。理由を残す。
 export const UNREACHABLE = {
   'hatena-comment': 'はてな記事のデータ取得(モック)が要る',
@@ -69,7 +72,11 @@ export const UNREACHABLE = {
   'novel-reader': '青空文庫本文のデータ取得(モック)が要る',
   'podcast-ctl': '段階 5(任意)で追加',
   '5ch-boards': '到達不可・保留',
+  'bbs-boards': '掲示板の板が 2 つ以上のパネル定義のときだけ通る(標準ツリーの板は 1 つ)',
 }
+
+/** 掲示板(Nostalgic BBS)の API。e2e では本物に問い合わせず、すべて差し替える */
+export const BBS_API_PATTERN = 'https://api.nostalgic.llll-ll.com/bbs**'
 
 // 識別ラベル: 先頭「=」はマス全体の一致、それ以外は部分一致
 const hasMarkers = (texts, markers) =>
@@ -142,6 +149,10 @@ export async function checkLayoutRules(page, port) {
   const byId = new Map(LAYOUT.screens.map((s) => [s.id, s]))
   const active = RULES.filter((r) => r.since_stage <= STAGE)
   let visited = 0
+  // 掲示板の画面を開くと板を読みに行くので、「板がまだ無い」の答えを返す(本物のサーバーには問い合わせない)
+  await page.route(BBS_API_PATTERN, (route) =>
+    route.fulfill({ status: 404, json: { success: false, error: 'BBS not found' } }),
+  )
   const seenTexts = new Map() // 画面 ID → 着いたときのマスの文字(識別ラベルの取り違え検査用)
   // layout.json との整合: 道の画面 ID と、現行では巡れない画面の ID は layout.json に存在する
   for (const id of [...Object.keys(ROUTES), ...Object.keys(UNREACHABLE)]) {

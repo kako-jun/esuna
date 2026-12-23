@@ -27,7 +27,8 @@ export const LABELS = {
   // ニュース(どのサイト？)の行き先 (#104 段階 4)
   news: { hatenaHot: 'はてなブックマーク人気', hatenaLatest: 'はてなブックマーク新着', rss: 'RSSニュース', weather: '今日の天気を読む' },
   // SNS(どのサイト？)の行き先 (#104 段階 4)
-  snsHub: { mastodon: 'Mastodon', bluesky: 'Bluesky' },
+  // 4 番の掲示板は #164 段 7 で足した
+  snsHub: { mastodon: 'Mastodon', bluesky: 'Bluesky', bbs: '掲示板' },
   // 音声番組(Podcast/ラジオ)の行き先
   audio: { podcast: 'Podcast', radio: 'ラジオ' },
   // 保存/補助(道具)メニューの行き先
@@ -86,4 +87,5 @@ export const SCREEN_MARKERS = {
   'caregiver-confirm': ['=介助者メニューを開く'],
   news: ['はてなブックマーク 人気'],
   'sns-hub': ['Mastodon', 'Bluesky'],
+  bbs: ['掲示板を再取得'],
 }

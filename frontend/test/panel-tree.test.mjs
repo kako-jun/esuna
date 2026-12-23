@@ -78,7 +78,10 @@ describe('標準ツリー', () => {
       doc.screens.map((s) => ({
         id: s.id,
         kind: s.kind,
-        panels: s.panels.map(({ label, text, ...rest }) => rest),
+        // 掲示板の板(#164 段 7)は、名前だけが文言で、板の id は同じ
+        panels: s.panels.map(({ label, text, boards, ...rest }) =>
+          boards ? { ...rest, boards: boards.map((b) => b.id) } : rest,
+        ),
       }))
     assert.deepEqual(shape(STANDARD.en), shape(STANDARD.ja))
   })
@@ -114,7 +117,10 @@ describe('標準ツリーと docs/layout/layout.json の照合', () => {
     'caregiver-confirm': 'caregiver-confirm',
     help: 'help',
   }
-  const menuScreens = LAYOUT.screens.filter((s) => s.type === 'MAIN' || s.type === 'M')
+  // app_built はパネル定義に無く、アプリが組み立てるメニューの画面(掲示板の板一覧。#164 段 7)
+  const menuScreens = LAYOUT.screens.filter(
+    (s) => (s.type === 'MAIN' || s.type === 'M') && !s.app_built,
+  )
 
   test('PT-6: メニュー種別(MAIN・M)の画面を、layout.json と同じ並びで全部持つ', () => {
     assert.deepEqual(
@@ -141,7 +147,8 @@ describe('標準ツリーと docs/layout/layout.json の照合', () => {
           role === 'EMPTY',
           `${panel.pos} 番: ${panel.type} と ${role}`,
         )
-        if (panel.type === 'screen') assert.equal(role, 'DEST', `${panel.pos} 番`)
+        if (panel.type === 'screen' || panel.type === 'bbs')
+          assert.equal(role, 'DEST', `${panel.pos} 番`)
       }
     })
   }
@@ -358,7 +365,7 @@ describe('画面の木と編集画面に渡す決まり', () => {
     setLanguage('ja')
     assert.deepEqual(tree.fixedPanelLabels({}, true), ['一時停止と再開', '画面案内'])
     assert.deepEqual(tree.fixedPanelLabels({}, false), ['戻る', '一時停止と再開', '画面案内'])
-    assert.deepEqual([...tree.ADDABLE_TYPES], ['phrase', 'screen', 'builtin'])
+    assert.deepEqual([...tree.ADDABLE_TYPES], ['phrase', 'screen', 'builtin', 'bbs'])
   })
 
   test('PT-20: 書き出すファイル名', () => {
