@@ -23,3 +23,9 @@ declare module 'piper-plus/wasm/multilingual' {
     constructor(config: string);
   }
 }
+
+/** パネル定義の YAML(docs/masumel/*.yaml)。ビルドのときにデータへ変えて埋め込む(scripts/masumel-yaml-plugin.mjs) */
+declare module '*.yaml' {
+  const data: unknown;
+  export default data;
+}

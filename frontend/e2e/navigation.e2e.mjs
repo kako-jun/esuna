@@ -4,7 +4,7 @@
 //
 // - boot-and-navigate: 起動で9マスが出る → お気に入りと道具 → 音声メモ画面 → 戻る → 戻る でメインへ戻る
 // - settings-and-help: メインから設定・ヘルプへ入って戻れる / 設定・ヘルプからヘルプへ入って戻れる
-// - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは6つ(使用準備/音声/おまかせ/データ/クレジット/このアプリ)・矢印キーで循環・
+// - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは7つ(使用準備/音声/おまかせ/パネル/データ/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ見た目(色・文字サイズ・太さ・行の高さ)と見出し→本文の距離(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
@@ -21,6 +21,10 @@
 // - caregiver-setup-options: 「使用準備」タブへ移した設定(#113)。振動の切り替えで保存値・ラベル・aria-pressed・状態表示が変わる/
 //   自動で次へが保存され再読み込み後も残る/テーマ auto は OS の明暗(light・dark とも emulateMedia)でボタン表示が決まる/
 //   auto + OS light では表示ボタンを押すと保存値が明示の dark になり data-theme・theme-color・ラベルが追随し、もう一度で light に戻る
+// - panels-editor: 「パネル」タブ(#164 段 6)。編集画面でメインメニューの「ニュース」の名前を変えて保存すると、
+//   本人の画面に出て読み上げにも使われ、保存は esuna:panels に入る/介助者メニューへの入口を消すと保存できない/
+//   「データ」タブでパネルのファイルを書き出し、誤りのあるファイルは取り込まず、正しいファイルは「はい」で置き換わる/
+//   「全部の画面を標準に戻す」で元に戻る/介助者メニューを閉じると設定・ヘルプへ戻る
 // - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
 //   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
 
@@ -108,7 +112,7 @@ async function checkCaregiverTabs(chromium) {
     await page.waitForSelector('[role="tablist"]')
 
     const labels = await page.locator('[role="tab"]').allTextContents()
-    const expected = ['使用準備', '音声', 'おまかせ', 'データ', 'クレジット', 'このアプリ']
+    const expected = ['使用準備', '音声', 'おまかせ', 'パネル', 'データ', 'クレジット', 'このアプリ']
     if (JSON.stringify(labels) !== JSON.stringify(expected)) {
       failures.push(`タブの並びが違う: ${JSON.stringify(labels)}`)
     }
@@ -116,14 +120,14 @@ async function checkCaregiverTabs(chromium) {
       failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
     }
 
-    // 矢印キーで 6 タブを循環する(右へ 6 回で元に戻る)
+    // 矢印キーで 7 タブを循環する(右へ 7 回で元に戻る)
     await page.getByRole('tab', { name: '使用準備' }).focus()
     const seen = []
-    for (let i = 0; i < 6; i++) {
+    for (let i = 0; i < 7; i++) {
       await page.keyboard.press('ArrowRight')
       seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim()))
     }
-    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'おまかせ', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
+    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'おまかせ', 'パネル', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
       failures.push(`右矢印の循環が違う: ${JSON.stringify(seen)}`)
     }
     await page.keyboard.press('ArrowLeft')
@@ -1647,6 +1651,131 @@ async function checkCaregiverDataDeletion(chromium) {
   })
 }
 
+/** 「パネル」タブの編集画面と、「データ」タブのパネルのファイル (#164 段 6) */
+async function checkPanelsEditor(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    const step = async (name, fn) => {
+      try {
+        await fn()
+      } catch (error) {
+        failures.push(`${name}: ${error.message}`)
+      }
+    }
+    const editor = page.locator('.mm-editor')
+    const openEditorScreen = async (path) => {
+      await editor.locator('.mm-screen-button').filter({ hasText: path }).first().click()
+    }
+    const openEditorPanel = async (label) => {
+      await editor.locator('.mm-panel-button').filter({ has: page.locator('.mm-row-label', { hasText: label }) }).first().click()
+    }
+    const closeCaregiver = async () => {
+      await page.locator('.caregiver-header .caregiver-button').click()
+      await page.waitForSelector('[role="gridcell"]')
+    }
+
+    await step('名前を変えて保存すると本人の画面に出る', async () => {
+      await openCaregiverMenu(page)
+      await page.getByRole('tab', { name: 'パネル' }).click()
+      await page.waitForSelector('.mm-editor')
+      const panelText = (await page.locator('#caregiver-tabpanel').textContent()) ?? ''
+      if (!panelText.includes('本人の画面のパネル')) failures.push('パネルタブの見出しが無い')
+      if (!panelText.includes('メインメニューからの階層')) failures.push('画面の一覧の説明が esuna の言葉(メインメニュー)でない')
+      await openEditorScreen('メインメニュー')
+      // 9 マスの番号の順に、固定マス(8・9)も出る
+      const rows = await editor.locator('.mm-panel-row .mm-position').allTextContents()
+      if (rows.length !== 9) failures.push(`メインメニューの行が 9 でない: ${rows.length}`)
+      await openEditorPanel('ニュース')
+      await editor.locator('.mm-label').fill('新聞')
+      await editor.locator('.mm-save').click()
+      await page.waitForFunction(() => document.querySelector('.mm-editor')?.textContent?.includes('保存しました'))
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna:panels') ?? 'null'))
+      if (stored?.ja?.screens?.[0]?.panels?.[0]?.label !== '新聞') failures.push(`esuna:panels に保存されていない: ${JSON.stringify(stored?.ja?.screens?.[0]?.panels?.[0])}`)
+      if ('panels' in (await page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}')))) failures.push('設定のキーにパネルが入った')
+      await closeCaregiver()
+      // 閉じると設定・ヘルプへ戻る(確認の画面は通らない)
+      await waitForCell(page, LABELS.settings.caregiver)
+      await pressLabel(page, LABELS.back)
+      await waitForCell(page, '新聞')
+      if ((await cellNumber(page, LABELS.main.news)) !== 0) failures.push('メインメニューに「ニュース」が残っている')
+      // 読み上げ名(aria-label)も新しい名前
+      const label = await page.locator('[role="gridcell"]').first().getAttribute('aria-label')
+      if (!label?.includes('新聞')) failures.push(`1 番の読み上げ名が新しい名前でない: ${label}`)
+      // 押すと今までどおりニュースの画面へ進む
+      await pressLabel(page, '新聞')
+      await waitForCell(page, LABELS.news.weather)
+      await pressLabel(page, LABELS.back)
+      await waitForCell(page, '新聞')
+    })
+
+    await step('介助者メニューへの入口を消すと保存できない', async () => {
+      await openCaregiverMenu(page)
+      await page.getByRole('tab', { name: 'パネル' }).click()
+      await page.waitForSelector('.mm-editor')
+      await openEditorScreen('介助者メニュー')
+      await openEditorPanel('介助者メニューを開く')
+      const notes = (await editor.textContent()) ?? ''
+      if (!notes.includes('介助者メニューへの入口')) failures.push('入口のパネルに説明が出ていない')
+      await editor.locator('.mm-remove .mm-danger').click()
+      await editor.locator('.mm-remove .mm-danger').click()
+      await editor.locator('.mm-save').click()
+      const text = (await editor.textContent()) ?? ''
+      if (!text.includes('保存しませんでした')) failures.push('入口を消したのに保存を止めない')
+      if (!text.includes('介助者メニューへの入口')) failures.push('保存できない理由に入口のことが出ていない')
+      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna:panels')))
+      const confirm = stored.ja.screens.find((s) => s.id === 'caregiver-confirm')
+      if (!confirm.panels.some((p) => p.type === 'builtin' && p.name === 'caregiver-menu')) failures.push('入口が消えた形で保存された')
+      // 変更を捨てる
+      await editor.locator('.mm-discard .mm-danger').click()
+      await editor.locator('.mm-discard .mm-danger').click()
+    })
+
+    await step('データタブでパネルのファイルを書き出し・取り込む', async () => {
+      await page.getByRole('tab', { name: 'データ' }).click()
+      const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.panels-export').click()])
+      if (!/^esuna-panels-ja-\d{4}-\d{2}-\d{2}\.yaml$/.test(download.suggestedFilename())) failures.push(`パネルのファイル名が違う: ${download.suggestedFilename()}`)
+      const fs = await import('node:fs')
+      const yaml = fs.readFileSync(await download.path(), 'utf-8')
+      if (!yaml.startsWith('format: masumel/1\napp: esuna\n')) failures.push('書き出したファイルが masumel/1 の形でない')
+      if (!yaml.includes('label: 新聞')) failures.push('書き出したファイルに変えた名前が無い')
+      if (yaml.includes('"speech"') || yaml.includes('volume:')) failures.push('パネルのファイルに設定が入った')
+
+      // 誤りのあるファイルは取り込まず、理由を出す。今のパネルは変わらない
+      const before = await page.evaluate(() => localStorage.getItem('esuna:panels'))
+      const broken = yaml.replace('to: news-hub', 'to: nowhere')
+      await page.locator('.panels-file-input').setInputFiles({ name: 'broken.yaml', mimeType: 'application/yaml', buffer: Buffer.from(broken) })
+      await page.waitForFunction(() => document.querySelector('.panels-status')?.textContent?.includes('取り込みません'))
+      const issues = (await page.locator('.panels-issues').textContent()) ?? ''
+      if (!issues.includes('nowhere')) failures.push(`理由に行き先の画面が出ていない: ${issues}`)
+      if ((await page.locator('.panels-confirm').count()) > 0) failures.push('誤りのあるファイルで確認が出た')
+      if ((await page.evaluate(() => localStorage.getItem('esuna:panels'))) !== before) failures.push('誤りのあるファイルでパネルが変わった')
+
+      // 正しいファイルは、「はい」で置き換わる(初期フォーカスは「いいえ」)
+      const next = yaml.replace('label: 新聞', 'label: 朝刊')
+      await page.locator('.panels-file-input').setInputFiles({ name: 'next.yaml', mimeType: 'application/yaml', buffer: Buffer.from(next) })
+      await page.waitForSelector('.panels-confirm')
+      const focused = await page.evaluate(() => document.activeElement?.className ?? '')
+      if (!focused.includes('panels-confirm-no')) failures.push(`確認の初期フォーカスが「いいえ」でない: ${focused}`)
+      await page.locator('.panels-confirm-yes').click()
+      await page.waitForFunction(() => document.querySelector('.panels-status')?.textContent?.includes('取り込みました'))
+      await closeCaregiver()
+      await pressLabel(page, LABELS.back)
+      await waitForCell(page, '朝刊')
+    })
+
+    await step('全部の画面を標準に戻す', async () => {
+      await openCaregiverMenu(page)
+      await page.getByRole('tab', { name: 'パネル' }).click()
+      await page.waitForSelector('.mm-editor')
+      await editor.locator('.mm-reset-all .mm-danger').click()
+      await editor.locator('.mm-reset-all .mm-danger').click()
+      if ((await page.evaluate(() => localStorage.getItem('esuna:panels'))) !== null) failures.push('標準に戻しても保存が残っている')
+      await closeCaregiver()
+      await pressLabel(page, LABELS.back)
+      await waitForCell(page, LABELS.main.news)
+    })
+  })
+}
+
 await runChecks(
   [
     { name: 'boot-and-navigate', run: checkBootAndNavigate },
@@ -1665,6 +1794,7 @@ await runChecks(
     { name: 'install-button-align', run: checkInstallButtonAlign },
     { name: 'caregiver-setup-options', run: checkCaregiverSetupOptions },
     { name: 'caregiver-data-deletion', run: checkCaregiverDataDeletion },
+    { name: 'panels-editor', run: checkPanelsEditor },
     { name: 'favorites-and-progress', run: checkFavoritesAndProgress },
     { name: 'favorites-edge-cases', run: checkFavoritesEdgeCases },
     { name: 'layout-rules', run: checkLayoutRulesSmoke },

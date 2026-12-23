@@ -19,6 +19,8 @@ services:
     command: sh -c "npm install && npx vite --host 0.0.0.0 --port 5173"
     volumes:
       - ./frontend:/app
+      # 標準ツリーの YAML(パネル定義の正本)は frontend の外にあるので、同じ相対位置に読み込み専用で置く
+      - ./docs/masumel:/docs/masumel:ro
     environment:
       - VITE_API_URL=http://backend:8787
     depends_on:
