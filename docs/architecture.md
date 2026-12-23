@@ -324,6 +324,7 @@ POST /api/log
 
 **ほかのキー**（名前は `アプリ名:項目` にそろえる。旧名の読み替えはしない）:
 - localStorage `esuna:idb_migrated` — ボイスメモを IndexedDB へ移し終えた印（`'1'`）
+- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の書き出し・取り込みには含めない
 - sessionStorage `esuna:selectedRSSFeed` — 記事画面が読む選択中の RSS フィード（`{ name, url }` の JSON）
 - sessionStorage `esuna:sw-update-time` — 更新の再読み込みのクールダウン時刻
 
@@ -397,7 +398,7 @@ class SpeechManager {
 - **介助者メニューへの入口**: メインメニューからたどれる画面に、`builtin` の `caregiver-menu` のパネルが 1 つは要る（masumel の仕様 9.6。masumel の検査がエラーにする）。編集画面の保存・データタブの取り込み・起動時の保存値の読み込みのどれでも同じ検査を通るので、入口の無いパネル定義は使われない。
 
 - **掲示板のパネル**（`bbs`。#164 段 7・段 8）: 押すと掲示板の画面（`BBSHubMenu.tsx`。2 聞く・3 書く。#164 段 8）を開く。パネルの `boards` に読む板（板の公開 id と名前。1〜6 つ）を書く。聞くは、板が 1 つなら投稿の画面（`BBSPostReader.tsx`）をすぐ開き、2 つ以上なら先に板を選ぶ画面（`BBSBoardMenu.tsx`。パネル定義には入れず、アプリが組み立てる）を通る。書くも同じく、板が 1 つなら文字盤（`BBSLetterBoard.tsx`）を、2 つ以上なら先に板を選ぶ画面を通る。標準ツリーでは SNS（どのサイト？）の 4 番で、標準の板「雑談」（公開 id `github-9731ab06`）を読む。読み込み（`readBbs`）と読み上げの整形（`speakableBbsText`）は libra と共通の masumel の部品を使い、esuna の `lib/bbs.ts` は読み込みの結果（読めた・板がまだ無い・読めなかった）を読む文に変える。どの結果も例外にせず、ほかの操作を止めない。画面を離れたら読み込みを止める。
-- **掲示板に書く**（#164 段 8）: 文字盤（`BBSLetterBoard.tsx`。種別 K。行の画面と字の画面は別の 9 マスとして描き直し、段を替えたら選んでいたマスを外す）で書いた文は App のシグナル `bbsDraft` が持つ（画面を行き来しても残る）。7「できた」で書き込む前の確認（`BBSWriteConfirm.tsx`）へ進み、App が書く文と、端末で初めてなら注意（`localStorage` のキー `esuna:bbsCaution`）を読む。5 で App の `postBbsDraft` が masumel の `postBbs`（`lib/bbs.ts` の `sendBoardPost`。`action=post` を GET で 1 回、8 秒で止める。投稿者の名前は付けない）を呼ぶ。書いている間はシグナル `bbsSending` で二度送りを止める。結果は `postResultMessage` で読む文にし、書けたら文を消して投稿の画面へ移る。文字の並びと濁点などへの変え方は masumel の `letterRowsFor`・`applyLetterVariant`（libra と共通）。
+- **掲示板に書く**（#164 段 8）: 文字盤（`BBSLetterBoard.tsx`。種別 K。行の画面と字の画面は別の 9 マスとして描き直し、段を替えたら選んでいたマスを外す）で書いた文は App のシグナル `bbsDraft` が持つ（画面を行き来しても残る）。7「できた」で書き込む前の確認（`BBSWriteConfirm.tsx`）へ進み、App が書く文と、端末で初めてなら注意（`localStorage` のキー `esuna:bbsCaution`）を読む。5 で App の `postBbsDraft` が masumel の `postBbs`（`lib/bbs.ts` の `sendBoardPost`。`action=post` を GET で 1 回、8 秒で止める。投稿者の名前は付けない）を呼ぶ。書いている間はシグナル `bbsSending` で二度送りを止める。結果ですることは `lib/bbs.ts` の `postOutcome` が決め（読む文は `postResultMessage`）、書けたら文を消して投稿の画面へ移る。書いている間に本人が文字盤へ戻って文を直していたら（今の `bbsDraft` が送った文と違う）、書けても直した文は消さず、画面も移らず、何も読まない。文字の並びと濁点などへの変え方は masumel の `letterRowsFor`・`applyLetterVariant`（libra と共通）。
 
 マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。標準ツリーとの照合は `frontend/test/panel-tree.test.mjs`。
 
