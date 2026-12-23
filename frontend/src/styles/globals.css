@@ -794,6 +794,13 @@ body {
   padding-left: 1.4em;
 }
 
+/* 公開ページのリンク。介助者メニューのほかのリンクと同じく白の文字にする(DESIGN.md §2) */
+.panels-shared a {
+  color: var(--ff-text);
+  text-underline-offset: 0.15em;
+  overflow-wrap: anywhere;
+}
+
 /* 「パネル」タブ(#164 段 6)。共通の編集画面(masumel/editor)の色を、esuna の色の役割に合わせる。
    色は紺と白だけで、注意やエラーも色でなく文で分ける(DESIGN.md §2) */
 .panels-section {
