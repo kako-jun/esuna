@@ -27,6 +27,7 @@ Named after the Final Fantasy recovery spell, Esuna is designed so that losing y
 | Hatena Bookmark | ✅ Working |
 | Mastodon (public timeline) | ✅ Working |
 | Bluesky (What's Hot feed) | ✅ Working |
+| Message board (shared with libra, listen only) | ✅ Working (the standard board is not set up yet, so it says there are no posts) |
 | RSS news feeds | ✅ Working |
 | Aozora Bunko (novels) | ⚠️ Unstable |
 | Podcast | ✅ Working |
