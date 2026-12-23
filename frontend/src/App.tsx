@@ -1,4 +1,4 @@
-import { createSignal, onMount, onCleanup, Show, Switch, Match } from 'solid-js'
+import { createEffect, createSignal, onMount, onCleanup, Show, Switch, Match } from 'solid-js'
 import GridSystem, { GridAction } from './components/GridSystem'
 import HatenaEntryReader from './components/HatenaEntryReader'
 import HatenaCommentReader from './components/HatenaCommentReader'
@@ -25,7 +25,7 @@ import { greetingGate } from './lib/greeting-wait'
 import { getBuiltinVoice } from './lib/voice/builtin-voice'
 import { useAppStore } from './lib/store'
 import { loadSettings, updateSetting } from './lib/storage'
-import { setLanguage, t } from './lib/i18n'
+import { language, setLanguage, t, type Language } from './lib/i18n'
 import { getCurrentTimeText, getWeatherSentence, getGreeting } from './lib/weather'
 import type { Favorite } from './lib/favorites'
 import { getAllProgress, pickLatestProgress, noProgressMessage } from './lib/progress'
@@ -33,7 +33,7 @@ import { clearSessionClosed } from './lib/list-position'
 import type { Progress } from './lib/progress'
 import type { RadioStation } from './lib/radio'
 import { FORMAL_SERVICE_NAMES, getFeatureStatusSummary } from './lib/service-copy'
-import { createGuideAction, wrappedLabel } from './lib/grid-guide'
+import { createGuideAction } from './lib/grid-guide'
 import { performPauseToggle, subscribeSleepTimerUnfreeze } from './lib/pause-action'
 import { getSleepTimer, stopAllPlayback } from './lib/sleep-timer'
 import { closeAnnouncement } from './lib/idle-close'
@@ -45,26 +45,32 @@ import {
   nextValuesCell,
   createBuiltinWatcher,
   rateName,
-  speedCell,
-  speedPresetCell,
-  volumeCell,
   volumeName,
 } from './lib/audio-settings'
+import type { MasumelDoc } from 'masumel'
+import {
+  findScreen,
+  isReachable,
+  isStandardScreen,
+  loadSavedPanels,
+  rootId,
+  saveSavedPanel,
+  screenWithBuiltin,
+  treeFor,
+  type SavedPanels,
+} from './lib/panel-tree'
+import { standardTree } from './lib/panel-standard'
+import { backMessage, menuSlots, pageNameOf, parentOf, type LabeledPanel } from './lib/menu-cells'
 
+/**
+ * 画面。menu はメニューの画面(メインメニューと種別 M の画面。どの画面かは menuScreen が持つ)。
+ * ほかは一覧・本文・再生など、中身をアプリが作る画面と介助者メニュー
+ */
 type Page =
-  | 'main'
-  | 'news-hub'
+  | 'menu'
   | 'news'
-  | 'sns-hub'
   | 'sns'
-  | 'settings'
-  | 'settings-audio'
-  | 'settings-speech'
-  | 'caregiver-confirm'
   | 'caregiver-menu'
-  | 'help'
-  | 'tools'
-  | 'audio'
   | 'hatena-comments'
   | '5ch-boards'
   | '5ch-threads'
@@ -92,7 +98,38 @@ export default function App() {
   const [speechRate, setSpeechRate] = createSignal(1.0)
   // ダウンロードした声が有効(使っていない以外)の間は、ピッチを標準に固定する(#119)。
   // ピッチの設定自体は #113 で本人の画面から外した(保存値は残る)。固定の案内は watcher が鳴らす
-  const [currentPage, setCurrentPage] = createSignal<Page>('main')
+  const [currentPage, setCurrentPage] = createSignal<Page>('menu')
+  // パネル定義(#164 段 6): 言語ごとの、保存した利用者のパネル定義。無い言語は標準ツリーを使う。
+  // 保存した値が検査を通らない言語は rejectedPanels に入り、標準ツリーで開く
+  const initialPanels = loadSavedPanels()
+  const [savedPanels, setSavedPanels] = createSignal<SavedPanels>(initialPanels.saved)
+  const [rejectedPanels, setRejectedPanels] = createSignal<Language[]>(initialPanels.rejected)
+  // 編集画面の保存していない変更(介助者メニューを閉じても残す)。言語ごとに 1 つ持つ
+  // (英語のパネルを直しても、日本語の書きかけを黙って捨てないため)
+  const [panelDrafts, setPanelDrafts] = createSignal<Partial<Record<Language, MasumelDoc>>>({})
+  const setPanelDraft = (loc: Language, doc: MasumelDoc | null) =>
+    setPanelDrafts((prev) => {
+      const next = { ...prev }
+      if (doc) next[loc] = doc
+      else delete next[loc]
+      return next
+    })
+  const standard = () => standardTree(language())
+  const tree = () => treeFor(savedPanels(), language(), standard())
+  // 今のメニューの画面(パネル定義の画面 id。最初はルート画面。標準ツリーではメインメニュー)
+  const [menuScreen, setMenuScreen] = createSignal(rootId(tree()))
+  /** loc の言語のパネル定義を保存して、メニューの画面に反映する(null なら標準ツリーに戻す) */
+  const savePanels = (loc: Language, doc: MasumelDoc | null): boolean => {
+    if (!saveSavedPanel(loc, doc)) return false
+    setSavedPanels((prev) => {
+      const next = { ...prev }
+      if (doc) next[loc] = doc
+      else delete next[loc]
+      return next
+    })
+    setRejectedPanels((prev) => prev.filter((l) => l !== loc))
+    return true
+  }
   // 表示の今の値は #113 から介助者メニューが <html data-theme> を見て決める。ここでは反映用の setter だけ使う
   const [, setTheme] = createSignal<'dark' | 'light'>('dark')
 
@@ -315,480 +352,295 @@ export default function App() {
     openProgress(latest)
   }
 
-  // 規約: メインメニューでも 8=一時停止/再開・9=画面案内 を固定する（docs/grid-layout.md）。
-  // 行き先は7つまで。5ちゃんねるは未対応（板名の確認のみ）のためホームには置かない。
-  // 並びは #104 段階 4: 1=ニュース 2=SNS 3=青空文庫 4=Podcast / ラジオ 5=前回の続きから
-  // 6=お気に入りと道具 7=設定・ヘルプ（layout.json の main が正本）
-  const mainMenuActions = (): GridAction[] => {
-    const actionList: GridAction[] = [
-      {
-        label: t('app.menuNews'),
-        action: () => {
-          navigateTo('news-hub')
-          speechManager()?.speak(t('app.toNewsHub'))
-        },
-      },
-      {
-        label: 'SNS',
-        action: () => {
-          navigateTo('sns-hub')
-          speechManager()?.speak(t('app.toSnsHub', { summary: getFeatureStatusSummary('sns') }))
-        },
-      },
-      {
-        label: t('app.menuAozora'),
-        action: () => {
-          navigateTo('novel-list')
-          store.setContentType('novel')
-          speechManager()?.speak(t('app.toAozora', { summary: getFeatureStatusSummary('aozora') }))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.menuPodcastRadioLabel'), t('app.menuPodcastRadio')),
-        action: () => {
-          navigateTo('audio')
-          speechManager()?.speak(
-            t('app.toAudioMenu', { podcast: getFeatureStatusSummary('podcast'), radio: getFeatureStatusSummary('radio') }),
-          )
-        },
-      },
-      {
-        ...wrappedLabel(t('app.menuContinue')),
-        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
-        guideLabel: t('app.menuContinue'),
-        action: resumeLatestProgress,
-      },
-      {
-        ...wrappedLabel(t('app.menuToolsLabel'), t('app.menuTools')),
-        action: () => {
-          navigateTo('tools')
-          speechManager()?.speak(t('app.toTools'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.menuSettings')),
-        action: () => {
-          navigateTo('settings')
-          speechManager()?.speak(t('app.toSettings'))
-        },
-      },
-      pauseCell(),
-      createGuideAction('メインメニュー', speechManager()!, () => actionList),
-    ]
-    return actionList
+  // ---- メニューの画面(メインメニューと種別 M の画面) ----
+  // 9 マスの並び・表示名・行き先の正本はパネル定義(標準ツリーは docs/masumel/esuna-standard.{ja,en}.yaml。#164 段 6)。
+  // 固定マス(1 戻る・8 一時停止と再開・9 画面案内。メインメニューは 8・9)はアプリが差し込み、
+  // builtin のパネルは下の builtinActions の動きにつなぐ。9 マスの組み立ては lib/menu-cells.ts
+  const HELP_COMMON_PROMISE = t('app.helpPromise')
+
+  /** 画面 to へ移ったときの案内。標準ツリーと同じ画面なら今までの案内、ほかは題名で言う */
+  const SCREEN_ENTRY: Record<string, () => string> = {
+    'news-hub': () => t('app.toNewsHub'),
+    'sns-hub': () => t('app.toSnsHub', { summary: getFeatureStatusSummary('sns') }),
+    audio: () =>
+      t('app.toAudioMenu', {
+        podcast: getFeatureStatusSummary('podcast'),
+        radio: getFeatureStatusSummary('radio'),
+      }),
+    tools: () => t('app.toTools'),
+    settings: () => t('app.toSettings'),
+    'settings-audio': () => t('app.toAudioSettings'),
+    'settings-speech': () => t('app.toSpeechSettings', { rate: rateName(speechRate()) }),
+    help: () => t('app.toHelp'),
+    'caregiver-confirm': () => t('app.toCaregiverConfirm'),
   }
 
-  // ニュース（どのサイト？）。M 種別: 2〜5 に行き先・その場で読む項目を置く (#104 段階 4)
-  const newsHubActions = () => {
-    const empty: GridAction = { label: '', action: () => {} }
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('main')
-          speechManager()?.speak(t('app.backToMain'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.hatenaHotLabel'), t('app.hatenaHotSpoken')),
-        action: () => {
-          // 種別が変わるときは一覧を空にして取り直す (前の種別の一覧が残らないように)
-          if (hatenaType() !== 'hot') store.setHatenaEntries([])
-          setHatenaType('hot')
-          navigateTo('news')
-          store.setContentType('hatena-hot')
-          speechManager()?.speak(t('app.toHatenaHot', { summary: getFeatureStatusSummary('hatena') }))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.hatenaLatestLabel'), t('app.hatenaLatestSpoken')),
-        action: () => {
-          if (hatenaType() !== 'latest') store.setHatenaEntries([])
-          setHatenaType('latest')
-          navigateTo('news')
-          store.setContentType('hatena-latest')
-          speechManager()?.speak(t('app.toHatenaLatest', { summary: getFeatureStatusSummary('hatena') }))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.rssLabel')),
-        action: () => {
-          navigateTo('rss-feeds')
-          speechManager()?.speak(t('app.toRss', { summary: getFeatureStatusSummary('rss') }))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.weatherLabel')),
-        // 中央(5 番)は案内で生ラベルを読まないので、静的な役割名を付ける(#130 レビュー SHOULD-2 の (b))
-        guideLabel: t('app.weatherGuide'),
-        action: async () => {
-          const city = loadSettings().weather.city
-          if (!city) {
-            speechManager()?.speak(t('app.weatherNoCity'))
-            return
-          }
-          const weatherText = await getWeatherSentence(city)
-          speechManager()?.speak(weatherText ? t('app.weatherToday', { text: weatherText }) : t('app.weatherFailed'))
-        },
-      },
-      empty,
-      empty,
-      pauseCell(),
-      createGuideAction('ニュース', speechManager()!, () => actionList),
-    ]
-    return actionList
+  /** 画面が開いたときの案内(GridSystem の onInit)。標準ツリーと同じ画面だけ */
+  const SCREEN_INIT: Record<string, () => void> = {
+    settings: () => {
+      // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
+      if (document.hidden) return
+      speechManager()?.speak(t('app.settingsInit'))
+    },
+    'settings-audio': () =>
+      speechManager()?.speak(
+        t('app.audioSettingsInit', { summary: audioSettingsSummary(speechRate(), speechVolume()) }),
+      ),
+    'settings-speech': () =>
+      speechManager()?.speak(t('app.speechSettingsInit', { rate: rateName(speechRate()) })),
   }
 
-  // SNS（どのサイト？）。M 種別: 2=Mastodon・3=Bluesky (#104 段階 4)
-  const snsHubActions = () => {
-    const empty: GridAction = { label: '', action: () => {} }
-    const openSNS = (platform: SNSPlatform, name: string) => {
-      // サイトが変わるときは投稿を空にして取り直す (前のサイトの投稿が残らないように。ニュースの種別変更と同じ)
-      if (snsPlatform() !== platform) store.setSNSPosts([])
-      setSnsPlatform(platform)
-      navigateTo('sns')
-      store.setContentType('sns')
-      speechManager()?.speak(t('app.toSnsPlatform', { name, summary: getFeatureStatusSummary('sns') }))
+  const entryMessage = (screenId: string): string => {
+    const tr = tree()
+    const known = SCREEN_ENTRY[screenId]
+    if (known && isStandardScreen(tr, standard(), screenId)) return known()
+    return t('panels.toScreen', { title: findScreen(tr, screenId)?.title ?? '' })
+  }
+
+  /** メニューの画面 screenId を開く */
+  const openMenu = (screenId: string) => {
+    setMenuScreen(screenId)
+    navigateTo('menu')
+    store.setPage(screenId as any)
+  }
+
+  /** メニューの画面の 1 番「戻る」: 親の画面へ戻る */
+  const menuBack = (screenId: string) => {
+    const parent = parentOf(tree(), screenId)
+    if (parent === undefined) return
+    openMenu(parent)
+    speechManager()?.speak(backMessage(tree(), standard(), parent, screenId))
+  }
+
+  /**
+   * builtin のパネルを最後に押した画面(builtin の名前 → 画面 id)。一覧・本文などのアプリが作る画面の
+   * 「戻る」は、builtin を押した画面へ戻る。押した画面が分からない(前回の続きから開いたなど)・もう無いときは、
+   * その builtin が最初に見つかる画面、それも無ければメインメニューへ戻る
+   */
+  const builtinOrigin = new Map<string, string>()
+  const originOf = (name: string): string => {
+    const tr = tree()
+    const pressed = builtinOrigin.get(name)
+    if (pressed !== undefined && isReachable(tr, pressed)) return pressed
+    return screenWithBuiltin(tr, name) ?? rootId(tr)
+  }
+  /** アプリが作る画面から、builtin を押した画面へ戻る */
+  const backToOrigin = (name: string) => {
+    const target = originOf(name)
+    openMenu(target)
+    speechManager()?.speak(backMessage(tree(), standard(), target))
+  }
+
+  // ニュースの画面で選んだはてなブックマークの種別を開く。種別が変わるときは一覧を空にして取り直す
+  // (前の種別の一覧が残らないように)
+  const openHatena = (type: 'hot' | 'latest') => {
+    if (hatenaType() !== type) store.setHatenaEntries([])
+    setHatenaType(type)
+    navigateTo('news')
+    store.setContentType(type === 'hot' ? 'hatena-hot' : 'hatena-latest')
+    speechManager()?.speak(
+      t(type === 'hot' ? 'app.toHatenaHot' : 'app.toHatenaLatest', {
+        summary: getFeatureStatusSummary('hatena'),
+      }),
+    )
+  }
+
+  // SNS のサイトを開く。サイトが変わるときは投稿を空にして取り直す (前のサイトの投稿が残らないように。ニュースの種別変更と同じ)
+  const openSNS = (platform: SNSPlatform, name: string) => {
+    if (snsPlatform() !== platform) store.setSNSPosts([])
+    setSnsPlatform(platform)
+    navigateTo('sns')
+    store.setContentType('sns')
+    speechManager()?.speak(
+      t('app.toSnsPlatform', { name, summary: getFeatureStatusSummary('sns') }),
+    )
+  }
+
+  /** 読み上げの速さを倍率 rate にする(読み上げ速度設定の画面の倍率のマス) */
+  const setSpeechRateTo = (rate: number) => {
+    const label =
+      SPEED_PRESETS.find((preset) => preset.rate === rate)?.label ??
+      t('audio.presetLabel', { rate })
+    updateSetting('speech', { rate })
+    setSpeechRate(rate)
+    speechManager()?.setDefaults({ rate })
+    speechManager()?.speak(t('app.speedSet', { label }), { rate })
+  }
+
+  /** builtin のパネルの動き(masumel の仕様 9.4 の名前 → 押したときの動き) */
+  const builtinActions: Record<string, () => void> = {
+    'novel-list': () => {
+      navigateTo('novel-list')
+      store.setContentType('novel')
+      speechManager()?.speak(t('app.toAozora', { summary: getFeatureStatusSummary('aozora') }))
+    },
+    // メインの 5 番「前回の続きから」: 直近の 1 件をそのまま再開する
+    'resume-latest-progress': () => resumeLatestProgress(),
+    'hatena-hot': () => openHatena('hot'),
+    'hatena-latest': () => openHatena('latest'),
+    'rss-feeds': () => {
+      navigateTo('rss-feeds')
+      speechManager()?.speak(t('app.toRss', { summary: getFeatureStatusSummary('rss') }))
+    },
+    'read-weather': () => {
+      void (async () => {
+        const city = loadSettings().weather.city
+        if (!city) {
+          speechManager()?.speak(t('app.weatherNoCity'))
+          return
+        }
+        const weatherText = await getWeatherSentence(city)
+        speechManager()?.speak(
+          weatherText ? t('app.weatherToday', { text: weatherText }) : t('app.weatherFailed'),
+        )
+      })()
+    },
+    'sns-mastodon': () => openSNS('mastodon', 'Mastodon'),
+    'sns-bluesky': () => openSNS('bluesky', 'Bluesky'),
+    'podcast-list': () => {
+      navigateTo('podcast-list')
+      store.setContentType('podcast')
+      speechManager()?.speak(
+        t('app.toPodcastListFromAudio', { summary: getFeatureStatusSummary('podcast') }),
+      )
+    },
+    'radio-stations': () => {
+      navigateTo('radio-stations')
+      speechManager()?.speak(t('app.toRadioList', { summary: getFeatureStatusSummary('radio') }))
+    },
+    'read-time': () => speechManager()?.speak(getCurrentTimeText()),
+    favorites: () => {
+      navigateTo('favorites')
+      speechManager()?.speak(t('app.toFavorites'))
+    },
+    // おまかせの設定（サービス・時間・エンドレス）は介助者メニューにある（#111）。本人の画面では設定なしで直接始める
+    'autoplay-player': () => {
+      navigateTo('autoplay-player')
+      speechManager()?.speak(t('app.autoplayStart'))
+    },
+    timer: () => {
+      navigateTo('timer')
+      speechManager()?.speak(t('app.toTimer'))
+    },
+    'voice-memo': () => {
+      navigateTo('voice-memo')
+      speechManager()?.speak(t('app.toVoiceMemo'))
+    },
+    'continue-reading': () => {
+      navigateTo('continue-reading')
+      speechManager()?.speak(t('app.toContinueList'))
+    },
+    volume: () => {
+      const volume = speechVolume()
+      const next = nextVolume(volume)
+      updateSetting('speech', { volume: next })
+      setSpeechVolume(next)
+      speechManager()?.setDefaults({ volume: next })
+      speechManager()?.speak(
+        t('app.volumeChanged', {
+          next: volumeName(next, true),
+          after: volumeName(nextVolume(next), true),
+        }),
+      )
+    },
+    // 中央に常に出す「押すと変わる次の値」を声で読む
+    'next-values': () => speechManager()?.speak(nextValuesCell(speechVolume()).spoken),
+    ...Object.fromEntries(
+      SPEED_PRESETS.map(({ rate }) => [`speech-rate-${rate}`, () => setSpeechRateTo(rate)]),
+    ),
+    'caregiver-menu': () => {
+      navigateTo('caregiver-menu')
+      speechManager()?.speak(t('app.toCaregiverMenu'))
+    },
+  }
+
+  /** メニューの画面のパネルを押したときの動き */
+  const pressPanel = (screenId: string, panel: LabeledPanel) => {
+    switch (panel.type) {
+      case 'screen':
+        openMenu(panel.to)
+        speechManager()?.speak(entryMessage(panel.to))
+        break
+      case 'builtin':
+        builtinOrigin.set(panel.name, screenId)
+        builtinActions[panel.name]?.()
+        break
+      case 'phrase':
+        speechManager()?.speak(panel.text)
+        break
     }
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('main')
-          speechManager()?.speak(t('app.backToMain'))
-        },
-      },
-      { label: 'Mastodon', action: () => openSNS('mastodon', 'Mastodon') },
-      { label: 'Bluesky', action: () => openSNS('bluesky', 'Bluesky') },
-      empty,
-      // 中央 (5 番) も空き。空きマスの形をそろえるため、このマスだけリテラルで書く
-      { label: '', action: () => {} },
-      empty,
-      empty,
-      pauseCell(),
-      createGuideAction('SNS', speechManager()!, () => actionList),
-    ]
-    return actionList
   }
 
-  // お気に入りと道具。並びは layout.json の tools が正本 (#104 段階 4):
-  // 2=今の時刻を読む 3=お気に入り 4=おまかせを始める 5=タイマー 6=音声メモ 7=前回の続きの一覧
-  const toolsMenuActions = () => {
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('main')
-          speechManager()?.speak(t('app.backToMain'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.readTimeLabel')),
-        action: () => {
-          speechManager()?.speak(getCurrentTimeText())
-        },
-      },
-      {
-        ...wrappedLabel(t('app.favoritesLabel')),
-        action: () => {
-          navigateTo('favorites')
-          speechManager()?.speak(t('app.toFavorites'))
-        },
-      },
-      {
-        // おまかせの設定（サービス・時間・エンドレス）は介助者メニューへ移した（#111）。
-        // 本人の画面では設定なしで直接始める
-        ...wrappedLabel(t('app.autoplayStartLabel')),
-        action: () => {
-          navigateTo('autoplay-player')
-          speechManager()?.speak(t('app.autoplayStart'))
-        },
-      },
-      {
-        label: t('app.menuTimer'),
-        guideLabel: t('app.menuTimer'),
-        action: () => {
-          navigateTo('timer')
-          speechManager()?.speak(t('app.toTimer'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.voiceMemoLabel')),
-        action: () => {
-          navigateTo('voice-memo')
-          speechManager()?.speak(t('app.toVoiceMemo'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.continueListLabel')),
-        action: () => {
-          navigateTo('continue-reading')
-          speechManager()?.speak(t('app.toContinueList'))
-        },
-      },
-      pauseCell(),
-      createGuideAction('お気に入りと道具', speechManager()!, () => actionList),
-    ]
-    return actionList
-  }
-
-  const audioMenuActions = () => {
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('main')
-          speechManager()?.speak(t('app.backToMain'))
-        },
-      },
-      {
-        label: t('service.namePodcast'),
-        action: () => {
-          navigateTo('podcast-list')
-          store.setContentType('podcast')
-          speechManager()?.speak(t('app.toPodcastListFromAudio', { summary: getFeatureStatusSummary('podcast') }))
-        },
-      },
-      {
-        label: t('app.menuRadio'),
-        action: () => {
-          navigateTo('radio-stations')
-          speechManager()?.speak(t('app.toRadioList', { summary: getFeatureStatusSummary('radio') }))
-        },
-      },
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      pauseCell(),
-      createGuideAction('音声番組メニュー', speechManager()!, () => actionList),
-    ]
-    return actionList
-  }
-
-  // 設定の画面。本人に残すのは音声の設定への行き先と介助者メニューの入口だけ(#113)。
-  // 8=一時停止/再開・9=画面案内 の固定セルを確保する。
-  // 設定・ヘルプの画面。本人に残すのは音声の設定・ヘルプへの行き先と介助者メニューの入口だけ (#113・#104 段階 4)。
-  // 並びは layout.json の settings が正本: 2=音声の設定 3=ヘルプ 4=介助者メニュー。5〜7 は空き（詰めない）
-  const settingsActions = () => {
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('main')
-          speechManager()?.speak(t('app.backToMain'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.audioSettingsLabel')),
-        action: () => {
-          navigateTo('settings-audio')
-          speechManager()?.speak(t('app.toAudioSettings'))
-        },
-      },
-      {
-        label: t('app.menuHelp'),
-        action: () => {
-          navigateTo('help')
-          speechManager()?.speak(t('app.toHelp'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.caregiverLabel')),
-        action: () => {
-          navigateTo('caregiver-confirm')
-          speechManager()?.speak(t('app.toCaregiverConfirm'))
-        },
-      },
-      // 5〜7 は空き。自動で次へ・振動・表示は #113 で介助者メニューの「使用準備」タブへ移した。
-      // 詰めない(利用者が位置を覚え直さないため)。保存形式(ui.autoNavigation / ui.vibration / ui.theme)は変えない
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      pauseCell(),
-      createGuideAction('設定・ヘルプ', speechManager()!, () => actionList),
-    ]
-    return actionList
-  }
-
-  const audioSettingsActions = () => {
-    const volume = speechVolume()
-    const speed = speedCell(speechRate())
-    const vol = volumeCell(volume)
-    const note = nextValuesCell(volume)
-    // 速さ・音量・次の値のマスはどれも「いまの値」を含む状態依存の文なので、dynamic を
-    // 付けて固定文として観測・登録しない(#130 レビュー M1 残件)。cell() 経由で一括で付ける
-    const cell = (c: { label: string; spoken: string }) => ({ ...wrappedLabel(c.label, c.spoken), dynamic: true })
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('settings')
-          speechManager()?.speak(t('app.backToSettings'))
-        },
-      },
-      {
-        ...cell(speed),
-        action: () => {
-          navigateTo('settings-speech')
-          speechManager()?.speak(t('app.toSpeechSettings', { rate: rateName(speechRate()) }))
-        },
-      },
-      {
-        ...cell(vol),
-        action: () => {
-          const next = nextVolume(volume)
-          updateSetting('speech', { volume: next })
-          setSpeechVolume(next)
-          speechManager()?.setDefaults({ volume: next })
-          speechManager()?.speak(
-            t('app.volumeChanged', { next: volumeName(next, true), after: volumeName(nextVolume(next), true) }),
+  /** メニューの画面の 9 マス(lib/menu-cells.ts の menuSlots に、押したときの動きをつなぐ) */
+  const menuActions = (screenId: string): GridAction[] => {
+    const tr = tree()
+    const std = standard()
+    const screen = findScreen(tr, screenId)
+    if (!screen) return []
+    const slots = menuSlots(tr, std, screenId, { rate: speechRate(), volume: speechVolume() })
+    const actionList: GridAction[] = slots.map((slot): GridAction => {
+      switch (slot.kind) {
+        case 'back':
+          return { label: t('common.back'), action: () => menuBack(screenId) }
+        case 'pause':
+          return pauseCell()
+        case 'guide':
+          // ヘルプの画面案内は、全マスの名前に加えて全画面共通の約束も読む (#104 段階 4)
+          // 全画面共通の約束は、標準ツリーのヘルプの画面(id help)で読む。編集画面で足した画面の id は
+          // screen-1 のような値なので、取り込んだファイルで id を help にしない限り、ほかの画面では読まない。
+          // パネルを直したヘルプの画面でも、約束は全画面に共通の内容なので、そのまま読む
+          return createGuideAction(
+            pageNameOf(tr, std, screen),
+            speechManager()!,
+            () => actionList,
+            screenId === 'help' ? HELP_COMMON_PROMISE : undefined,
+            // 事前合成には画面 id で登録する(題名が同じ画面どうしで、固定文を上書きしないため)
+            { screenKey: `menu:${screenId}` },
           )
-        },
-      },
-      // 4 は空き。ピッチは #113 で本人の画面から外した(ダウンロードした声では効かないため)。
-      // 保存したピッチの値は消さず、ブラウザの声ではそのまま使う。詰めない
-      { label: '', action: () => {} },
-      // 中央のマスに、押すと変わる次の値(音量)を常に出す(セルの文字は「項目名：いまの値」だけにして切れを防ぐ)。押すと声で読む
-      // 案内では値そのものでなく静的な役割名で名指しする(#130 レビュー SHOULD-2 の (b))
-      { ...cell(note), guideLabel: t('app.nextValueGuide'), action: () => speechManager()?.speak(note.spoken) },
-      { label: '', action: () => {} },
-      { label: '', action: () => {} },
-      pauseCell(),
-      createGuideAction('音声の設定', speechManager()!, () => actionList),
-    ]
+        case 'empty':
+          return { label: '', action: () => {} }
+        case 'panel':
+          return { ...slot.look, action: () => pressPanel(screenId, slot.panel) }
+      }
+    })
     return actionList
   }
 
-  const speechSettingsActions = () => {
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('settings-audio')
-          speechManager()?.speak(t('app.backToAudioSettings'))
-        },
-      },
-      ...SPEED_PRESETS.map(({ rate, label }) => ({
-        ...wrappedLabel(speedPresetCell(rate, speechRate()).label, speedPresetCell(rate, speechRate()).spoken),
-        badge: speedPresetCell(rate, speechRate()).badge,
-        // プリセットの名前(○倍速)は静的なので、案内では役割名としてそのまま名指しする。
-        // 状態で変わるのは「いま選ばれています」の添えだけ(#130 レビュー SHOULD-2 の (b))
-        guideLabel: t('app.speedPresetGuide', { rate }),
-        // 選ばれているプリセットは読み上げ名に「いま選ばれています」が付く状態依存の文なので、
-        // 固定文として事前合成しない(#130 レビュー M1 残件)
-        dynamic: true,
-        action: () => {
-          updateSetting('speech', { rate })
-          setSpeechRate(rate)
-          speechManager()?.setDefaults({ rate })
-          speechManager()?.speak(t('app.speedSet', { label }), { rate })
-        },
-      })),
-      { label: '', action: () => {} },
-      pauseCell(),
-      createGuideAction('読み上げ速度設定', speechManager()!, () => actionList),
-    ]
-    return actionList
-  }
+  // パネル定義が変わって(保存・取り込み・言語の切り替え)今のメニューの画面が無くなったら、メインメニューへ戻す
+  createEffect(() => {
+    const tr = tree()
+    if (!isReachable(tr, menuScreen())) setMenuScreen(rootId(tr))
+  })
 
-  // 介助者メニューの前に置く確認の画面。本人の操作と同じ 9 マスで、誤って入っても 1 番で戻れる
-  const caregiverConfirmActions = () => {
-    const empty: GridAction = { label: '', action: () => {} }
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('settings')
-          speechManager()?.speak(t('app.backToSettings'))
-        },
-      },
-      empty,
-      empty,
-      empty,
-      {
-        ...wrappedLabel(t('app.openCaregiverLabel')),
-        guideLabel: t('app.openCaregiverGuide'),
-        action: () => {
-          navigateTo('caregiver-menu')
-          speechManager()?.speak(t('app.toCaregiverMenu'))
-        },
-      },
-      empty,
-      empty,
-      pauseCell(),
-      createGuideAction('介助者メニューの確認', speechManager()!, () => actionList),
-    ]
-    return actionList
-  }
-
+  /**
+   * 介助者メニューを閉じる。介助者メニューを開いた画面へ戻る。ただし「介助者メニューの確認」の画面から
+   * 開いたときは、確認の画面の親(標準ツリーでは設定・ヘルプ)へ戻る(確認をもう一度通らないため)
+   */
   const closeCaregiverMenu = (reason: 'user' | 'idle') => {
-    navigateTo('settings')
+    const origin = originOf('caregiver-menu')
+    const target = origin === 'caregiver-confirm' ? (parentOf(tree(), origin) ?? origin) : origin
+    openMenu(target)
     const message = closeAnnouncement(reason, document.hidden)
     if (message) speechManager()?.speak(message)
   }
 
-  // ヘルプ。並びは layout.json の help が正本 (#104 段階 4):
-  // 2=最初の案内（1・8・9・7 の約束を含む）3=機能説明 4=タッチ操作 5=キーボード操作 6=音声機能 7=自動ナビゲーション
-  const HELP_COMMON_PROMISE = t('app.helpPromise')
-  const helpActions = () => {
-    const actionList: GridAction[] = [
-      {
-        label: t('common.back'),
-        action: () => {
-          navigateTo('settings')
-          speechManager()?.speak(t('app.backToSettingsHelp'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.helpFirstLabel')),
-        action: () => {
-          speechManager()?.speak(t('app.helpFirstStart') + HELP_COMMON_PROMISE + t('app.helpFirstRest'))
-        },
-      },
-      {
-        label: t('app.helpFeaturesLabel'),
-        action: () => {
-          speechManager()?.speak(
-            t('app.helpFeatures', {
-              hatena: FORMAL_SERVICE_NAMES.hatena,
-              aozora: FORMAL_SERVICE_NAMES.aozora,
-              fivech: FORMAL_SERVICE_NAMES.fivech,
-            }),
-          )
-        },
-      },
-      {
-        ...wrappedLabel(t('app.helpTouchLabel')),
-        action: () => {
-          speechManager()?.speak(t('app.helpTouch'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.helpKeyboardLabel')),
-        guideLabel: t('app.helpKeyboardGuide'),
-        action: () => {
-          speechManager()?.speak(t('app.helpKeyboard'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.helpVoiceLabel')),
-        action: () => {
-          speechManager()?.speak(t('app.helpVoice'))
-        },
-      },
-      {
-        ...wrappedLabel(t('app.helpAutoNavLabel'), t('app.helpAutoNavSpoken')),
-        action: () => {
-          speechManager()?.speak(t('app.helpAutoNav'))
-        },
-      },
-      pauseCell(),
-      // ヘルプの画面案内は、全マスの名前に加えて全画面共通の約束も読む (#104 段階 4)
-      createGuideAction('ヘルプ', speechManager()!, () => actionList, HELP_COMMON_PROMISE),
-    ]
-    return actionList
-  }
+  /** 今のメニューの画面。画面が変わるたびに GridSystem を作り直す(選んだマスや画面の案内を画面ごとにする) */
+  const menuView = () => (
+    <Show when={menuScreen()} keyed>
+      {(screenId) => (
+        <main>
+          <GridSystem
+            actions={menuActions(screenId)}
+            speech={speechManager()!}
+            onBack={parentOf(tree(), screenId) === undefined ? undefined : () => menuBack(screenId)}
+            onInit={
+              isStandardScreen(tree(), standard(), screenId) ? SCREEN_INIT[screenId] : undefined
+            }
+          />
+        </main>
+      )}
+    </Show>
+  )
 
   return (
     <Show
@@ -801,31 +653,15 @@ export default function App() {
         </div>
       }
     >
-      <Switch
-        fallback={
-          <main>
-            <GridSystem actions={mainMenuActions()} speech={speechManager()!} />
-          </main>
-        }
-      >
-        <Match when={currentPage() === 'news-hub'}>
-          <main>
-            <GridSystem actions={newsHubActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak(t('app.backToMain')) }} />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'sns-hub'}>
-          <main>
-            <GridSystem actions={snsHubActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak(t('app.backToMain')) }} />
-          </main>
-        </Match>
+      <Switch fallback={menuView()}>
+        <Match when={currentPage() === 'menu'}>{menuView()}</Match>
         <Match when={currentPage() === 'news'}>
           <main>
             <HatenaEntryReader
               type={hatenaType()}
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('news-hub')
-                speechManager()!.speak(t('app.backToNewsHub'))
+                backToOrigin(`hatena-${hatenaType()}`)
               }}
               onViewComments={() => {
                 navigateTo('hatena-comments')
@@ -839,8 +675,7 @@ export default function App() {
               platform={snsPlatform()}
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('sns-hub')
-                speechManager()!.speak(t('app.backToSnsHub'))
+                backToOrigin(`sns-${snsPlatform()}`)
               }}
             />
           </main>
@@ -900,8 +735,7 @@ export default function App() {
             <NovelList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('main')
-                speechManager()!.speak(t('app.backToMain'))
+                backToOrigin('novel-list')
               }}
               onSelectNovel={() => {
                 navigateTo('novel-content')
@@ -925,8 +759,7 @@ export default function App() {
             <PodcastList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('audio')
-                speechManager()!.speak(t('app.backToAudioMenu'))
+                backToOrigin('podcast-list')
               }}
               onSelectPodcast={() => {
                 navigateTo('podcast-episodes')
@@ -950,8 +783,7 @@ export default function App() {
             <RSSFeedList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('news-hub')
-                speechManager()!.speak(t('app.backToNewsHub'))
+                backToOrigin('rss-feeds')
               }}
               onSelectFeed={() => {
                 navigateTo('rss-articles')
@@ -975,8 +807,7 @@ export default function App() {
             <FavoritesList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak(t('app.backToTools'))
+                backToOrigin('favorites')
               }}
               onSelectFavorite={(favorite: Favorite) => {
                 switch (favorite.type) {
@@ -1047,8 +878,7 @@ export default function App() {
             <ContinueReading
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak(t('app.backToTools'))
+                backToOrigin('continue-reading')
               }}
               onSelectProgress={openProgress}
             />
@@ -1059,8 +889,7 @@ export default function App() {
             <VoiceMemoRecorder
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak(t('app.backToTools'))
+                backToOrigin('voice-memo')
               }}
             />
           </main>
@@ -1070,20 +899,9 @@ export default function App() {
             <TimerManager
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak(t('app.backToTools'))
+                backToOrigin('timer')
               }}
             />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'tools'}>
-          <main>
-            <GridSystem actions={toolsMenuActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak(t('app.backToMain')) }} />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'audio'}>
-          <main>
-            <GridSystem actions={audioMenuActions()} speech={speechManager()!} onBack={() => { navigateTo('main'); speechManager()?.speak(t('app.backToMain')) }} />
           </main>
         </Match>
         <Match when={currentPage() === 'radio-stations'}>
@@ -1091,8 +909,7 @@ export default function App() {
             <RadioStationList
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('audio')
-                speechManager()!.speak(t('app.backToAudioMenu'))
+                backToOrigin('radio-stations')
               }}
               onSelectStation={(station: RadioStation) => {
                 setSelectedRadioStation(station)
@@ -1120,64 +937,32 @@ export default function App() {
             <AutoplayPlayer
               speech={speechManager()!}
               onBack={() => {
-                navigateTo('tools')
-                speechManager()!.speak(t('app.backToTools'))
+                backToOrigin('autoplay-player')
               }}
             />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'settings'}>
-          <main>
-            <GridSystem
-              actions={settingsActions()}
-              speech={speechManager()!}
-              onBack={() => { navigateTo('main'); speechManager()?.speak(t('app.backToMain')) }}
-              onInit={() => {
-                // 介助者メニューが裏のタブで自動的に閉じたときは、案内も読み上げない
-                if (document.hidden) return
-                speechManager()?.speak(t('app.settingsInit'))
-              }}
-            />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'settings-audio'}>
-          <main>
-            <GridSystem
-              actions={audioSettingsActions()}
-              speech={speechManager()!}
-              onBack={() => { navigateTo('settings'); speechManager()?.speak(t('app.backToSettings')) }}
-              onInit={() =>
-                speechManager()?.speak(
-                  t('app.audioSettingsInit', { summary: audioSettingsSummary(speechRate(), speechVolume()) }),
-                )
-              }
-            />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'caregiver-confirm'}>
-          <main>
-            <GridSystem actions={caregiverConfirmActions()} speech={speechManager()!} onBack={() => { navigateTo('settings'); speechManager()?.speak(t('app.backToSettings')) }} />
           </main>
         </Match>
         <Match when={currentPage() === 'caregiver-menu'}>
-          <CaregiverMenu onClose={closeCaregiverMenu} />
-        </Match>
-        <Match when={currentPage() === 'settings-speech'}>
-          <main>
-            <GridSystem
-              actions={speechSettingsActions()}
-              speech={speechManager()!}
-              onBack={() => { navigateTo('settings-audio'); speechManager()?.speak(t('app.backToAudioSettings')) }}
-              onInit={() =>
-                speechManager()?.speak(t('app.speechSettingsInit', { rate: rateName(speechRate()) }))
-              }
-            />
-          </main>
-        </Match>
-        <Match when={currentPage() === 'help'}>
-          <main>
-            <GridSystem actions={helpActions()} speech={speechManager()!} onBack={() => { navigateTo('settings'); speechManager()?.speak(t('app.backToSettingsHelp')) }} />
-          </main>
+          <CaregiverMenu
+            onClose={closeCaregiverMenu}
+            panels={{
+              tree: tree(),
+              standard: standard(),
+              locale: language(),
+              rejected: rejectedPanels(),
+              save: (doc) => savePanels(language(), doc),
+              replace: (loc, doc) => {
+                // 取り込んだ言語の、保存していない変更は捨てる(取り込んだパネル定義の上に古い変更を重ねないため)
+                setPanelDraft(loc, null)
+                return savePanels(loc, doc)
+              },
+              draft: {
+                get: () => panelDrafts()[language()] ?? null,
+                set: (doc) => setPanelDraft(language(), doc),
+              },
+              hasDraft: (loc) => panelDrafts()[loc] !== undefined,
+            }}
+          />
         </Match>
       </Switch>
     </Show>

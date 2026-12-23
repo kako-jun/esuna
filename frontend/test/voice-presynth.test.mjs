@@ -41,6 +41,20 @@ describe('FixedTextRegistry', () => {
     assert.equal(registry.plan()[0].text, 'Aです。');
   });
 
+  test('題名が同じ別の画面は、識別子で分けて登録し、隣接階層は画面名で見つける', () => {
+    const registry = new FixedTextRegistry();
+    // パネルの編集で足した、題名が同じ 2 つの画面
+    registry.registerScreen('menu:screen-1', ['天気です。'], '天気');
+    registry.registerScreen('menu:screen-2', ['もう1つの天気です。'], '天気');
+    assert.deepEqual(registry.textsOf('menu:screen-1'), ['天気です。']);
+    assert.deepEqual(registry.textsOf('menu:screen-2'), ['もう1つの天気です。']);
+    // ラベルに「天気」が出る画面からは、どちらも隣接階層
+    registry.registerScreen('menu:main', ['天気'], 'メインメニュー');
+    const plan = registry.plan();
+    assert.equal(plan.find((p) => p.text === '天気です。').tier, 1);
+    assert.equal(plan.find((p) => p.text === 'もう1つの天気です。').tier, 1);
+  });
+
   test('観測は重複を無視し、空白だけの文は集めない', () => {
     const registry = new FixedTextRegistry();
     registry.observe('同じ文');

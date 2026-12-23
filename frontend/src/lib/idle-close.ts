@@ -7,6 +7,8 @@ export const CAREGIVER_IDLE_MS = 60_000
 /** 操作できる要素。何もない場所・本文・スクロールする領域は含めない */
 const ACTIONABLE = 'button, a[href], [role="tab"]'
 const TAB_MOVE_KEYS = ['ArrowLeft', 'ArrowRight', 'Home', 'End']
+/** 書き込む・選ぶ欄。ここでの入力と変更を数え直す(パネルの編集で文を書いている間に閉じないように) */
+const FIELDS = 'input, textarea, select'
 
 interface ActivityTarget {
   closest(selector: string): { matches(selector: string): boolean } | null
@@ -24,6 +26,8 @@ export interface ActivityEvent {
  * - click: 有効なボタン・タブ・リンクを押した(キーボードの Enter / Space による実行も click になる)
  * - keydown: Tab でのフォーカス移動と、タブ上の左右・Home・End でのタブ切り替え。押しっぱなしの
  *   繰り返しは数えない
+ * - input / change: 書き込む・選ぶ欄(input・textarea・select)に書いた・選んだ。パネルの編集で文を
+ *   書いている間に、60 秒で閉じて書きかけを失わないようにする
  * 何もない場所や本文に触れても数え直さない。誤って入った本人が画面に触れ続けても閉じるようにするため
  */
 export function countsAsActivity(event: ActivityEvent): boolean {
@@ -33,6 +37,7 @@ export function countsAsActivity(event: ActivityEvent): boolean {
     const element = target?.closest?.(ACTIONABLE)
     return element != null && !element.matches(':disabled, [aria-disabled="true"]')
   }
+  if (event.type === 'input' || event.type === 'change') return target?.closest?.(FIELDS) != null
   if (event.type !== 'keydown' || event.repeat) return false
   if (event.key === 'Tab') return true
   return TAB_MOVE_KEYS.includes(event.key ?? '') && target?.closest?.('[role="tab"]') != null
@@ -63,7 +68,7 @@ export function watchActivity(target: ListenerTarget, onActivity: () => void): (
     }
     if (countsAsActivity(event as unknown as ActivityEvent)) onActivity()
   }
-  const types = ['click', 'keydown']
+  const types = ['click', 'keydown', 'input', 'change']
   types.forEach((type) => target.addEventListener(type, handle, { capture: true }))
   return () => types.forEach((type) => target.removeEventListener(type, handle, { capture: true }))
 }

@@ -725,11 +725,13 @@ body {
   word-break: auto-phrase;
 }
 
-.data-section h2 {
+.data-section h2,
+.panels-file-section h2 {
   font-size: 1.125rem;
 }
 
-.data-file-input {
+.data-file-input,
+.panels-file-input {
   display: none;
 }
 
@@ -737,7 +739,8 @@ body {
   width: 100%;
 }
 
-.data-confirm {
+.data-confirm,
+.panels-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -748,13 +751,60 @@ body {
 }
 
 /* 状態の文は、空のときも場所を取らない */
-.data-status:empty {
+.data-status:empty,
+.panels-status:empty {
   display: none;
 }
 
 .data-section button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* 「データ」タブのパネルのファイル(#164 段 6)。設定の書き出し・取り込みの下に、間を空けて置く */
+.panels-file-section {
+  margin-top: 24px;
+  word-break: normal;
+  word-break: auto-phrase;
+}
+
+.panels-issues {
+  margin: 0;
+  padding-left: 1.4em;
+}
+
+/* 「パネル」タブ(#164 段 6)。共通の編集画面(masumel/editor)の色を、esuna の色の役割に合わせる。
+   色は紺と白だけで、注意やエラーも色でなく文で分ける(DESIGN.md §2) */
+.panels-section {
+  word-break: normal;
+  word-break: auto-phrase;
+  --mm-text: var(--ff-text);
+  --mm-muted: var(--ff-text-dim);
+  --mm-border: var(--ff-border-inner);
+  --mm-focus: var(--ff-cursor);
+  --mm-button-bg: var(--ff-panel);
+  --mm-button-text: var(--ff-text);
+  --mm-primary-bg: var(--ff-text);
+  --mm-primary-text: var(--ff-bg);
+  --mm-disabled-bg: var(--ff-panel-dark);
+  --mm-disabled-text: var(--ff-text-dim);
+  --mm-fixed-bg: var(--ff-panel-dark);
+  --mm-fixed-text: var(--ff-text-dim);
+  --mm-input-bg: var(--ff-panel);
+  --mm-input-text: var(--ff-text);
+  --mm-error: var(--ff-text);
+  --mm-error-bg: var(--ff-selected-bg);
+  --mm-warn: var(--ff-text);
+  --mm-warn-bg: var(--ff-selected-bg);
+  --mm-urgent-bg: var(--ff-selected-bg);
+}
+
+.panels-section h2 {
+  font-size: 1.125rem;
+}
+
+.panels-section .mm-editor {
+  width: 100%;
 }
 
 /* 「データ」タブの削除欄(#113)。項目名と削除ボタンを 1 行に並べる */

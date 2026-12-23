@@ -121,9 +121,9 @@ export class SpeechManager {
     return { builtin: choice.backend === 'builtin', notice: choice.announceFallback }
   }
 
-  /** 画面の固定文(ラベル・画面案内)を事前合成の対象として登録する(#130) */
-  registerFixedScreen(screenId: string, texts: string[]) {
-    this.builtin.registerFixedScreen(screenId, texts)
+  /** 画面の固定文(ラベル・画面案内)を事前合成の対象として登録する(#130)。name は画面名(省くと screenId) */
+  registerFixedScreen(screenId: string, texts: string[], name?: string) {
+    this.builtin.registerFixedScreen(screenId, texts, name)
   }
 
   private playBuiltin(

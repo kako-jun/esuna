@@ -126,6 +126,26 @@ describe('固定文の登録(#130 レビュー M1)', () => {
     assert.ok(!guide.includes(centreTitle), '画面案内文にも中央の生ラベルは入らない');
   });
 
+  test('screenKey を渡すと、その識別子で、画面名を添えて登録する', async () => {
+    const registered = [];
+    const speech = {
+      registerFixedScreen: (id, texts, name) => registered.push({ id, texts, name }),
+      speak: () => {},
+    };
+    createGuideAction('天気', speech, () => [action({ label: '戻る' })], undefined, {
+      screenKey: 'menu:screen-1',
+    });
+    createGuideAction('天気', speech, () => [action({ label: '戻る' })]);
+    await tick();
+    assert.deepEqual(
+      registered.map((r) => [r.id, r.name]),
+      [
+        ['menu:screen-1', '天気'],
+        ['天気', undefined],
+      ],
+    );
+  });
+
   test('登録に失敗しても画面案内のマスは作れる', () => {
     const speech = {
       registerFixedScreen: () => {

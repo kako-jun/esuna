@@ -100,6 +100,11 @@ export function createGuideAction(
      * Podcast 再生画面が、入場時の自動開始を取り消すために使う (#135 レビュー M-2)
      */
     onInvoke?: () => void;
+    /**
+     * 事前合成に登録する画面の識別子 (opt-in。省くと pageName)。メニューの画面はパネル定義の画面 id を渡す。
+     * パネルの編集で足した画面は題名が重なることがあり、画面名で登録すると別の画面の固定文を上書きするため
+     */
+    screenKey?: string;
   },
 ): GridAction {
   // 画面が表示された時点で、その画面の固定文(ラベル群)と画面案内文を登録する(#130)。
@@ -127,7 +132,9 @@ export function createGuideAction(
       index === 4 || !a || a.dynamic || !a.label.trim() ? [] : [spokenText(a).trim()],
     );
     try {
-      speech.registerFixedScreen(pageName, [...labels, buildGridGuide(pageName, actions, note)]);
+      const texts = [...labels, buildGridGuide(pageName, actions, note)];
+      if (options?.screenKey === undefined) speech.registerFixedScreen(pageName, texts);
+      else speech.registerFixedScreen(options.screenKey, texts, pageName);
     } catch {
       // 登録に失敗しても画面案内は壊さない
     }

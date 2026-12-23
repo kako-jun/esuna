@@ -12,8 +12,10 @@ export interface FixedTextPlanItem {
 }
 
 export class FixedTextRegistry {
-  /** 画面名 → その画面の固定文(ラベル・画面案内など)。登録順を保つ */
+  /** 画面の識別子 → その画面の固定文(ラベル・画面案内など)。登録順を保つ */
   private screens = new Map<string, string[]>()
+  /** 画面の識別子 → 画面名(隣接階層を見つけるのに使う)。識別子と同じなら持たない */
+  private names = new Map<string, string>()
   /** 観測した固定文(観測順) */
   private observed: string[] = []
   private observedSet = new Set<string>()
@@ -30,8 +32,10 @@ export class FixedTextRegistry {
   /**
    * 画面の固定文を登録し、その画面を現在の画面にする。
    * 画面遷移のたびに呼ばれる前提で、同じ画面の再登録は文の集合を差し替える。
+   * name は隣接階層を見つけるための画面名。省くと screenId を画面名とする。題名が同じ別の画面
+   * (パネルの編集で足した画面など)を、別の画面として登録するときに、識別子と画面名を分ける
    */
-  registerScreen(screenId: string, texts: string[]): void {
+  registerScreen(screenId: string, texts: string[], name: string = screenId): void {
     const unique: string[] = []
     const seen = new Set<string>()
     for (const text of texts) {
@@ -42,6 +46,8 @@ export class FixedTextRegistry {
       this.observe(value)
     }
     this.screens.set(screenId, unique)
+    if (name === screenId) this.names.delete(screenId)
+    else this.names.set(screenId, name)
     this.currentScreen = screenId
   }
 
@@ -82,7 +88,8 @@ export class FixedTextRegistry {
     if (this.currentScreen) {
       for (const [screenId, texts] of this.screens) {
         if (screenId === this.currentScreen) continue
-        const linked = currentTexts.some((text) => text.includes(screenId))
+        const name = this.names.get(screenId) ?? screenId
+        const linked = currentTexts.some((text) => text.includes(name))
         if (!linked) continue
         for (const text of texts) push(text, 1)
       }

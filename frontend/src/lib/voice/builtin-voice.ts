@@ -216,9 +216,9 @@ export class BuiltinVoice {
     this.presynth.kick()
   }
 
-  /** 画面の固定文(ラベル・画面案内)を登録し、その画面を現在の画面にする(#130) */
-  registerFixedScreen(screenId: string, texts: string[]): void {
-    this.fixedTexts.registerScreen(screenId, texts)
+  /** 画面の固定文(ラベル・画面案内)を登録し、その画面を現在の画面にする(#130)。name は画面名(省くと screenId) */
+  registerFixedScreen(screenId: string, texts: string[], name?: string): void {
+    this.fixedTexts.registerScreen(screenId, texts, name)
     this.presynth.kick()
   }
 
