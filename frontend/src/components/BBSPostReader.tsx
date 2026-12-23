@@ -36,6 +36,11 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
   const store = useAppStore()
   const [state, setState] = createSignal<BbsListState>({ status: 'loading' })
   const [index, setIndex] = createSignal(0)
+  /**
+   * 本文を読み上げた投稿の番号(まだなら -1)。自動で次へ進むとき、今の投稿の本文をまだ読んでいなければ、
+   * 進まずに今の投稿から読む(読み込みの件数の案内や、2・3 番の案内の後に、最初の投稿を飛ばさないため)
+   */
+  let readIndex = -1
   let controller: AbortController | null = null
 
   const posts = () => {
@@ -43,7 +48,11 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     return current.status === 'ok' ? current.posts : []
   }
 
-  const load = async () => {
+  /**
+   * 板を読み込む。first は画面を開いたときの読み込みで、結果の文を、入口で読んだ案内(App の app.toBbs)の後ろに
+   * 続けて読む(割り込まない)。6 番の再取得では、押した操作への答えなので割り込んで読む
+   */
+  const load = async (first = false) => {
     controller?.abort()
     const mine = typeof AbortController === 'function' ? new AbortController() : null
     controller = mine
@@ -54,11 +63,15 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     controller = null
     setState(next)
     setIndex(0)
-    props.speech.speak(loadedMessage(next, props.board.name))
+    readIndex = -1
+    props.speech.speak(
+      loadedMessage(next, props.board.name),
+      first ? { interrupt: false } : undefined,
+    )
   }
 
   onMount(() => {
-    void load()
+    void load(true)
   })
   onCleanup(() => {
     controller?.abort()
@@ -72,6 +85,7 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
       props.speech.speak(loadedMessage(state(), props.board.name))
       return
     }
+    readIndex = index()
     props.speech.speak(postSpeech(post, language()))
   }
 
@@ -109,7 +123,9 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     },
     speech: props.speech,
     onNext: () => {
-      if (index() < posts().length - 1) {
+      if (posts().length > 0 && readIndex !== index()) {
+        speakPost()
+      } else if (index() < posts().length - 1) {
         setIndex(index() + 1)
         speakPost()
       } else if (posts().length > 0) {
@@ -147,6 +163,9 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
     return actionList
   }
 
+  // 画面の案内は、入口を押したときに App が読む(app.toBbs。板を選ぶ画面から来たときも同じ)ので、onInit は渡さない。
+  // ここで読み直すと、その案内を途中で切ってしまうため(SNS の画面は screenIntro を読み直すが、掲示板では読まない)。
+  // 読み込みの結果の文は、その案内の後ろに続けて読む(load の first)
   return (
     <div class="h-screen w-screen">
       <GridSystem
@@ -155,9 +174,6 @@ export default function BBSPostReader(props: BBSPostReaderProps) {
         onBack={() => {
           props.speech.stop()
           props.onBack()
-        }}
-        onInit={() => {
-          props.speech.speak(t('bbs.screenIntro', { board: props.board.name }))
         }}
       />
     </div>

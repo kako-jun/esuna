@@ -1498,6 +1498,18 @@ async function checkBbsListen(chromium) {
     await waitAndPressLabel(page, LABELS.snsHub.bbs)
     await waitForCell(page, '掲示板を再取得')
     if (!(await spokenSince(from, '雑談の投稿を2件読み込みました'))) failures.push('読み込めた件数が読まれない')
+    // 入口の案内(掲示板「雑談」を開きます)の後ろに、読み込みの結果が続く(画面の案内を読み直して案内を切らない)
+    const opened = await page.evaluate((f) => {
+      const spoken = window.__spoken.slice(f)
+      return {
+        intro: spoken.findIndex((t) => t.includes('掲示板「雑談」を開きます')),
+        loaded: spoken.findIndex((t) => t.includes('雑談の投稿を2件読み込みました')),
+        screen: spoken.filter((t) => t.includes('掲示板「雑談」の画面です')).length,
+      }
+    }, from)
+    if (opened.intro < 0 || opened.loaded < opened.intro || opened.screen > 0) {
+      failures.push(`開いたときの読み上げの順が違う: ${JSON.stringify(opened)}`)
+    }
     if (urls.length !== 1) failures.push(`開いたときの読み込みが 1 回でない: ${urls.length}`)
     else {
       const url = new URL(urls[0])
