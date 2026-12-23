@@ -126,7 +126,7 @@ frontend/src/
     ├── autoplay.ts              # 自動再生管理
     ├── content-scraper.ts       # コンテンツスクレイパー
     ├── grid-guide.ts            # グリッド案内
-    ├── masumel-standard.ts   # 画面とパネルの標準ツリー（masumel/1）の組み立てと YAML の書き出し（#164）
+    ├── masumel-standard.ts      # 画面とパネルの標準ツリー（masumel/1）の組み立てと YAML の書き出し（#164）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
