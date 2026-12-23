@@ -64,6 +64,13 @@ const BLANKS = [
 ];
 const BLANK = BLANKS[4];
 const disabledButton = node('button', { disabled: '' }, TABPANEL);
+/** 書き込む・選ぶ欄(パネルの編集の表示名・読み上げる文・機能の選択など) */
+const FIELD_NODES = [
+  node('input', { type: 'text' }, TABPANEL),
+  node('textarea', {}, TABPANEL),
+  node('select', {}, TABPANEL),
+  node('input', { type: 'radio' }, node('label', {}, TABPANEL)),
+];
 
 const setup = (t) => {
   t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
@@ -157,6 +164,20 @@ describe('数え直す操作', () => {
     }
   });
 
+  test('書き込む・選ぶ欄での入力と変更は数え直す', () => {
+    for (const target of FIELD_NODES) {
+      assert.equal(countsAsActivity({ type: 'input', target }), true, target.tag);
+      assert.equal(countsAsActivity({ type: 'change', target }), true, target.tag);
+    }
+  });
+
+  test('欄でない場所の input / change は数え直さない', () => {
+    for (const target of [...BLANKS, BUTTON, TAB, null, {}]) {
+      assert.equal(countsAsActivity({ type: 'input', target }), false);
+      assert.equal(countsAsActivity({ type: 'change', target }), false);
+    }
+  });
+
   test('ほかのキーと、押しっぱなしの繰り返しは数え直さない', () => {
     // Enter / Space の実行は click として数えるので、keydown では数えない
     for (const name of ['Enter', ' ', '1', '5', 'ArrowDown', 'ArrowUp', 'PageDown', 'Shift']) {
@@ -238,6 +259,8 @@ describe('操作の監視', () => {
       [
         ['click', true],
         ['keydown', true],
+        ['input', true],
+        ['change', true],
       ],
     );
     stop();
@@ -252,6 +275,28 @@ describe('操作の監視', () => {
     target.dispatch({ type: 'click', target: BUTTON });
     target.dispatch({ type: 'keydown', key: 'Tab', target: BUTTON });
     assert.equal(count(), 2);
+  });
+
+  test('欄に書き続けている間は、60 秒たっても閉じない', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout', 'Date'] });
+    let closed = 0;
+    const idle = createIdleAutoClose(() => closed++);
+    idle.reset();
+    const target = fakeTarget();
+    const stop = watchActivity(target, () => idle.reset());
+    const [text] = FIELD_NODES;
+    // 50 秒ごとに 1 文字書く。書くたびに数え直すので、合わせて 150 秒たっても閉じない
+    for (let i = 0; i < 3; i++) {
+      t.mock.timers.tick(50_000);
+      target.dispatch({ type: 'input', target: text });
+    }
+    assert.equal(closed, 0);
+    // 書くのをやめると、最後に書いてから 60 秒で閉じる
+    t.mock.timers.tick(59_999);
+    assert.equal(closed, 0);
+    t.mock.timers.tick(1);
+    assert.equal(closed, 1);
+    stop();
   });
 
   test('Enter の繰り返しは既定の動作を止め、数え直さない', () => {
