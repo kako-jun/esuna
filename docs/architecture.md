@@ -102,6 +102,8 @@ frontend/src/
 │   ├── AutoplayPlayer.tsx       # おまかせモード
 │   ├── AutoplaySection.tsx      # 介助者メニューの「おまかせ」タブ（おまかせ設定。#111 で本人の画面から移動）
 │   ├── CaregiverMenu.tsx        # 介助者メニュー（9マスではない画面）
+│   ├── PanelsSection.tsx        # 介助者メニューの「パネル」タブ（共通の編集画面 masumel/editor に esuna の決まりを渡す。#164 段 6）
+│   ├── PanelFileSection.tsx     # 「データ」タブのパネルのファイルの書き出し・取り込み（#164 段 6）
 │   ├── InstallSection.tsx       # 介助者メニューのインストール欄
 │   ├── LanguageSection.tsx      # 介助者メニューの言語切り替え（#117）
 │   ├── IdleRing.tsx             # 自動で閉じるまでの円
@@ -126,7 +128,10 @@ frontend/src/
     ├── autoplay.ts              # 自動再生管理
     ├── content-scraper.ts       # コンテンツスクレイパー
     ├── grid-guide.ts            # グリッド案内
-    ├── masumel-standard.ts      # 画面とパネルの標準ツリー（masumel/1）の組み立てと YAML の書き出し（#164）
+    ├── panel-tree.ts            # パネル定義（masumel/1）の検査・保存（esuna:panels）・画面の木・編集画面に渡す決まり・検査の結果の文（#164 段 6）
+    ├── panel-standard.ts        # 同梱の標準ツリー（docs/masumel/*.yaml。ビルドのときに埋め込む）を読む
+    ├── panel-file.ts            # パネルのファイル（YAML）の読み込みと検査（「データ」タブの取り込み）
+    ├── menu-cells.ts            # メニュー画面の 9 マスを、パネル定義から組み立てる（見せ方・読み方・案内）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
     ├── grid-drag.ts             # ドラッグの状態遷移（click 抑止・手ぶれ・拡大中の判定）
     ├── vibration.ts             # 振動フィードバック
@@ -277,6 +282,8 @@ POST /api/log
 
 介助者メニューの「データ」タブ（`lib/data-backup.ts`）は、このうち `settings` / `favorites` / `progress` / `timers` / `autoplaySettings` だけを JSON に書き出し・取り込む。`apiBaseUrl`（接続先）・`voiceMemos`（旧形式の一時キー）・IndexedDB の音声メモ・ダウンロードした声の資産は対象外。
 
+本人のメニュー画面のパネル定義（#164 段 6）は、このキーとは別のキー `esuna:panels` に、言語ごとの木の全体を `{ "ja": {...}, "en": {...} }` の形で置く（`lib/panel-tree.ts`）。設定の JSON には入れず、「データ」タブの「パネルのファイル」で YAML（形式 `masumel/1`）として別に書き出し・取り込む（設定とパネル定義は共有の向きが違うので、ファイルを分ける。設計 §4.8）。
+
 **キー**: `esuna`
 ```json
 {
@@ -369,9 +376,18 @@ class SpeechManager {
 
 > **#104 の新仕様**（1＝戻る・8＝一時停止と再開・Escape / B＝戻るは段階 2a で実装済み。位置の統一は段階 3 で実装済み。メイン再編は段階 4 で実装済み）: 1＝戻る・8＝一時停止と再開・9＝画面案内は全画面で同じ。5＝その画面の主役。2〜7 は画面の種別ごとに意味を固定し、聞く画面（一覧・本文・再生）の 7 はおやすみタイマー。表と全画面の割り付けは [grid-layout.md](./grid-layout.md) が正本（元データは `docs/layout/layout.json`）。
 
-### 画面とパネルの標準ツリー
+### メニュー画面とパネル定義（#164 段 6）
 
-`docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 `masumel/1`。形式の仕様は共通リポジトリ [kako-jun/masumel](https://github.com/kako-jun/masumel) で公開する）は、今のコードから生成した、メニュー画面とそのマス（メインメニューは 1〜7 番、それ以外は 2〜7 番）の棚卸し。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。生成元は `frontend/src/lib/masumel-standard.ts`（`exportStandardTree(locale)`）で、`frontend/test/masumel-standard.test.mjs` が出力とファイルの一致と、表と `App.tsx`・`docs/layout/layout.json` の一致を確かめる（`App.tsx` は各画面の 9 マスの並びをマスごとに切り出し、空き・遷移先・ラベルの辞書キー・読み上げ名・案内名・押して読む文の辞書キーと差し込む正式名称（`FORMAL_SERVICE_NAMES`）・画面名・1 番の戻る先（ツリーの親の画面）を照らす）。更新は `UPDATE_MASUMEL=1 npm test`。英語の折り返しラベル（`wrappedLabel`）は、ツリーでは語の間に空白を入れて書く（「Read the time」）。今のアプリは英語でも空白なしで詰めて読む（「Readthetime」）が、これはアプリの不具合で別に直すため、ツリーは意図して今のアプリの英語の読み上げと違う。英語の文言で語の途中を「|」で割っているもの（「Favor|ites」）は、表の `pipeInWord` の印で空白を入れずにつなぐ（「Favorites」）。マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。
+メニュー画面（メインメニューと種別 M の画面）は、パネル定義（形式 `masumel/1`。形式の仕様・JSON Schema・検査・編集画面の部品は共通リポジトリ [kako-jun/masumel](https://github.com/kako-jun/masumel) にあり、`frontend/package.json` が git の依存として取り込む）から描く。
+
+- **標準ツリー**: `docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml` が、メニュー画面の並び・表示名・行き先・押して読む文の正本（ja と en は文言だけが違い、木の形は同じ）。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。中身を変えたら `base` の版と `lib/panel-tree.ts` の `STANDARD_TREE_BASE` を上げる（masumel の仕様 12.2）。
+- **埋め込みと検査**: `frontend/scripts/masumel-yaml-plugin.mjs` が、ビルドのときに YAML をデータへ変えて埋め込む（YAML を読むライブラリ `yaml` は、データタブで利用者のファイルを取り込むときだけ読み込む）。ビルドの始めに標準ツリーをアプリと同じ検査に通し、エラーか警告があればビルドを止める。
+- **利用者のパネル定義**: 介助者メニューの「パネル」タブで直したもの、または「データ」タブで取り込んだもの。設定のキー `esuna` とは別のキー `esuna:panels` に、言語ごとに木の全体を置く。あればそれで描き、無い言語は標準ツリーで描く。起動のたびに検査し、エラーがある言語は標準ツリーで開く（保存した値は消さない）。
+- **描き方**（`lib/menu-cells.ts` と `App.tsx`）: パネル定義の画面の `pos` の番号のマスにパネルを置き、固定マスを差し込む。`screen` のパネルは下の画面へ進み、`builtin` のパネルは `App.tsx` の `builtinActions`（masumel の仕様 9.4 の名前 → 今までの動き）につなぎ、`phrase` のパネルは文を読み上げる。標準ツリーと同じパネル（表示名も標準のまま）は今までの表示（マスの幅に入らないときの折り返しの位置「|」と改行を含む表示名）で出し、表示名を変えたパネルと標準に無いパネルは、パネル定義の表示名をそのまま出す。読み上げ名と画面案内の名前は、どのパネルもパネル定義の表示名を使う（英語は語の間に空白がある形。段 6 の前は英語の折り返しの表示名を詰めて「Readthetime」と読んでいた）。今の値を含むマス（速度設定・音量・次の値の案内・速さの倍率）は、アプリが今の値を差し込む。画面へ移ったとき・戻ったときの案内と画面案内の名前は、標準ツリーと同じ画面なら今までの文、変えた画面は題名で言う。標準ツリーのままなら、本人に見える・聞こえるものは段 6 の前と同じで、`frontend/test/menu-cells.test.mjs` が段 6 の前の `App.tsx` を写した表と 1 画面ずつ比べる。
+- **戻る先**: メニュー画面の 1 番は、木の親の画面へ戻る。一覧・本文などアプリが作る画面の「戻る」は、入口の `builtin` を押した画面へ戻る（押した画面が分からない・もう無いときは、その `builtin` が最初に見つかる画面、それも無ければメインメニュー）。介助者メニューを閉じると、開いた画面へ戻る（確認の画面から開いたときは、確認の画面の親）。
+- **介助者メニューへの入口**: メインメニューからたどれる画面に、`builtin` の `caregiver-menu` のパネルが 1 つは要る（masumel の仕様 9.6。masumel の検査がエラーにする）。編集画面の保存・データタブの取り込み・起動時の保存値の読み込みのどれでも同じ検査を通るので、入口の無いパネル定義は使われない。
+
+マスの位置の規則は引き続き [grid-layout.md](./grid-layout.md) と `docs/layout/layout.json` が正本。標準ツリーとの照合は `frontend/test/panel-tree.test.mjs`。
 
 ### キーバインド
 - **1-9キー**: 各グリッドを直接選択

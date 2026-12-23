@@ -221,7 +221,7 @@ TalkBack の「触って探索」や VoiceOver が有効な場合は、OS が 1 
 #### 段階 1 の e2e
 
 - 画面の行き先は、位置の番号でなくラベルで探して押す。ラベルの定数は `frontend/e2e/labels.mjs` の 1 か所（段階 3・4 でラベルが変わるときはここだけ差し替える）。補助関数は `frontend/e2e/lib.mjs` の `cellNumber`・`pressLabel`・`waitAndPressLabel`
-- 規則スモークは `frontend/e2e/layout-rules.mjs`（`npm run e2e:navigation` の `layout-rules`）。規則スモークだけを実行するには `E2E_ONLY=layout-rules npm run e2e:navigation`（検査名は環境変数 `E2E_ONLY` で絞る。navigation.e2e.mjs への引数では絞れない）。`layout.json` を読み、メインからラベルで全画面を巡って規則を検査する。段階 4 までの規則（`guide-is-9`・`back-is-1`＋「1 を押すと 1 つ前に戻る」・`pause-is-8`・`sleep-is-7`・`main-5-continue`）が有効（段階 3 で新しい規則は増えていない。位置の統一は `grid-wiring.test.mjs` の GW-7、メイン再編は GW-8 の静的検査で固定する）
+- 規則スモークは `frontend/e2e/layout-rules.mjs`（`npm run e2e:navigation` の `layout-rules`）。規則スモークだけを実行するには `E2E_ONLY=layout-rules npm run e2e:navigation`（検査名は環境変数 `E2E_ONLY` で絞る。navigation.e2e.mjs への引数では絞れない）。`layout.json` を読み、メインからラベルで全画面を巡って規則を検査する。段階 4 までの規則（`guide-is-9`・`back-is-1`＋「1 を押すと 1 つ前に戻る」・`pause-is-8`・`sleep-is-7`・`main-5-continue`）が有効（段階 3 で新しい規則は増えていない。位置の統一は `grid-wiring.test.mjs` の GW-7、メイン再編は GW-8 の静的検査で固定する。#164 段 6 からメニュー画面はパネル定義から描くので、GW-8 は標準ツリーの並びと `App.tsx` の `builtinActions` を見て、見せ方と読み方は `menu-cells.test.mjs` が段 6 の前と比べる）
 - 規則には `since_stage` が付いており、まだ実装されていない規則（`main-5-continue`＝段階 4）は無効（`pause-is-8`・`sleep-is-7`＝段階 2 は #111 で `implemented_stage` を 2 に上げて有効化済み）。有効な段階は環境変数 `E2E_LAYOUT_STAGE`（非整数は例外）か、既定の `layout.json` の `implemented_stage`。**段階 N の実装 PR で `implemented_stage` を N に上げ、上の表の N の行の末尾に「**完了**」を付ける**（表の末尾列の末尾だけを見る。説明文の途中の語は拾わない）と、その段階までの規則が有効になる。上げ忘れは `layout_check.py report` が落ちて気づく（`implemented_stage` と表の「完了」の一致を機械検査。コード側に別の定数を持たない）。実装前に有効にすると落ちる（例: 段階 2 の実装前に `E2E_LAYOUT_STAGE=2` とすると 8・7 の規則が落ちた。将来の段階でも同じで、未実装の段階を有効にしてはならない）
 - 画面の道は `ROUTES`、各画面の識別ラベルは `labels.mjs` の `SCREEN_MARKERS`（着いた画面を確かめる）。巡る画面数は段階ごとに固定（`EXPECTED_VISITED`）で、道の行が消えると落ちる。現行で巡れない画面は `UNREACHABLE`（理由つき）: はてなコメント・RSS 記事・青空文庫本文（データ取得のモックが要る）、Podcast の再生の操作（段階 5）、5ch 板一覧（到達不可）。ニュース・SNS の画面は段階 4 で追加済み（`since_stage: 4` の道が有効。巡る画面は 24）
 - 位置の番号を直書きして残すのは、規約として番号が固定のものだけ: 1＝戻る（固定セル。道の途中・取得中に戻る操作）、一覧・本文の 2＝前・3＝次・5＝開く（キー操作そのものの検査）、道の途中の「中央を開く」。段階 3 で位置が変わりうる録音停止・お気に入り・再取得などはラベルで探す（`cellNumber`・`pressLabel`・`pressCellKey`）
@@ -274,6 +274,8 @@ TalkBack の「触って探索」や VoiceOver が有効な場合は、OS が 1 
 メインメニュー・「どのサイト？」の画面・音声番組・お気に入りと道具・設定・ヘルプ・音声の設定・速度設定・介助者メニューの確認にも固定セルを適用する（1＝戻る、8＝一時停止と再開、9＝画面案内）。
 
 行き先や設定項目は 2〜7 番に置く。項目が収まらない場合は、タイマーのプリセット画面のように画面を分ける。
+
+メニュー画面（種別 MAIN と M）は、パネル定義（形式 `masumel/1`）から描く（#164 段 6）。標準の並び・表示名・行き先の正本は `docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml` で、アプリは固定セル（メインメニューは 8・9、ほかは 1・8・9）を差し込むだけにする。標準のパネル定義のままなら、マスの並びはこの文書の割り付け表と同じ（`frontend/test/panel-tree.test.mjs` が `layout/layout.json` と照らす）。介助者メニューの「パネル」タブで介助者がパネルを直すと、メニュー画面の 2〜7 番（メインメニューは 1〜7 番）の中身はその利用者のものになる。編集画面は固定セルを灰色で出して触らせず、パネルを置ける番号の外（1・8・9）には置かせない。一覧・本文・再生などの画面（L・R・P・P2・O）は、今までどおりアプリが作り、パネル定義には入口（`builtin`）だけを書く。
 メインメニューの行き先は 7 つまでとし、未成立の機能はホームに置かない
 （status-matrix.md の判定と、利用者に見せる文言を一致させるため）。
 ## 状態画面（StatusMessage）

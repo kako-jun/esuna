@@ -68,6 +68,8 @@ cd backend && npm install && npm run dev
 
 docs/grid-layout.md を参照。UIの生成・修正時は必ず従うこと。
 
+メニュー画面（メインメニューと種別 M の画面）の並び・表示名・行き先の正本は、パネル定義の標準ツリー `docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml`（形式 masumel/1。#164 段 6）。App.tsx に画面ごとの 9 マスを直書きしない。中身を変えたら base の版と `frontend/src/lib/panel-tree.ts` の `STANDARD_TREE_BASE` を上げる。仕組みは docs/architecture.md の「メニュー画面とパネル定義」。
+
 ## デザインシステム
 
 DESIGN.md を参照。定義外の色・フォント・スペーシングを勝手に使わない。
