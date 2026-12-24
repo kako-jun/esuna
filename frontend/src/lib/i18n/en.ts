@@ -66,7 +66,8 @@ export const en: Record<MessageKey, string> = {
   'caregiver.tabSetup': 'Setup',
   'caregiver.tabVoice': 'Voice',
   'caregiver.tabAutoplay': 'Autoplay',
-  'caregiver.tabData': 'Data',
+  'caregiver.tabData': 'Save settings',
+  'caregiver.tabDelete': 'Delete',
   'caregiver.tabCredits': 'Credits',
   'caregiver.tabAbout': 'About',
   'caregiver.prevTabs': 'Show previous tabs',
@@ -102,32 +103,22 @@ export const en: Record<MessageKey, string> = {
   'backup.keyProgress': 'Continue reading',
   'backup.keyTimers': 'Timers',
   'backup.keyAutoplaySettings': 'Autoplay settings',
-  'backup.failNotJson': 'Could not read the file. Please choose a file exported by this app.',
-  'backup.failNotEsuna': 'This file was not exported by this app.',
-  'backup.failVersion': 'This file format is not supported.',
-  'backup.failInvalid': 'The contents of this file are not valid.',
-  'backup.skippedNote': '{keys} were damaged, so they were not exported.',
+  'backup.failNotJson': 'Could not read the file',
+  'backup.failNotEsuna': 'This is not a file of this app',
+  'backup.failVersion': 'This file format is not supported',
+  'backup.failInvalid': 'The file contents are not valid',
+  'backup.skippedNote': ' ({keys} damaged, not saved)',
   'backup.skippedJoiner': ', ',
-  'backup.exported': 'Exported. The file name is {name}. {note}',
-  'backup.tooLarge': 'The file is too large. Please choose a file exported by this app.',
-  'backup.confirmImport':
-    'Import "{name}"? Your current data will be replaced with the contents of this file.',
-  'backup.saveFailed': 'Could not save. Your current data has not changed.',
-  'backup.imported': 'Imported. The screen will reload.',
-  'backup.cancelled': 'Import cancelled. Your current data has not changed.',
-  'data.heading': 'Export and import data',
-  'data.intro':
-    'Exports settings and favorites into a single file. Use it when changing devices or before clearing browser data.',
-  'data.includedLabel': 'Included',
-  'data.included':
-    'Settings such as voice and appearance, favorites, continue reading, timers, and autoplay settings',
-  'data.excludedLabel': 'Not included',
-  'data.excluded': 'Recorded memos and downloaded voice data',
-  'data.voiceNote': 'After importing, download the downloaded voice again from the Voice tab.',
-  'data.export': 'Export',
-  'data.import': 'Choose a file to import',
-  'data.confirmNo': 'No, cancel',
-  'data.confirmYes': 'Yes, import',
+  'backup.exported': 'Saved: {name}{note}',
+  'backup.tooLarge': 'The file is too large',
+  'backup.confirmImport': '{name}',
+  'backup.saveFailed': 'Could not save',
+  'backup.imported': 'Loaded',
+  'backup.cancelled': 'Loading cancelled',
+  'data.export': 'Save',
+  'data.import': 'Load',
+  'data.confirmNo': 'Cancel',
+  'data.confirmYes': 'Load',
 
   'guide.page': 'This is the {page} screen.',
   'guide.centerItem': 'Number 5 is {label}.',
@@ -496,9 +487,6 @@ export const en: Record<MessageKey, string> = {
   'setupOptions.themeSetLight': 'Display set to light.',
   'setupOptions.themeSetDark': 'Display set to dark.',
   'setupOptions.autoNavigationSet': 'Move on automatically set to {state}.',
-  'deletion.heading': 'Delete data',
-  'deletion.intro':
-    'Delete favorites, previous items, and timers one at a time. Deleted data cannot be restored. After pressing Delete, press again in the confirmation to delete.',
   'deletion.favorites': 'Favorites',
   'deletion.noFavorites': 'There are no favorites.',
   'deletion.progress': 'Continue from before',
@@ -512,8 +500,8 @@ export const en: Record<MessageKey, string> = {
   'deletion.deleteFailed': 'Could not delete "{label}".',
   'deletion.cancelled': 'Deletion cancelled.',
   'deletion.confirmLabel': 'Confirm deletion',
-  'deletion.confirmNo': 'No, cancel',
-  'deletion.confirmYes': 'Yes, delete',
+  'deletion.confirmNo': 'Cancel',
+  'deletion.confirmYes': 'Delete',
   'hatenaEntry.loaded0': 'Loaded 0 entries',
   'hatenaEntry.loadFailed':
     'Could not load Hatena Bookmark entries. The connection to the external service failed. Press 1 to go back.',
@@ -953,56 +941,17 @@ export const en: Record<MessageKey, string> = {
   'panels.valueLabel': '{name}:\n{value}',
   'panels.valueSpoken': '{name}, now {value}',
   'panels.fixedPause': 'Pause and resume',
-  'panels.caregiverEntryNote':
-    'This panel is the entry to the caregiver menu. At least one entry is needed on a screen reachable from the main menu. If you remove the last one, or move it to a screen that cannot be reached, the panels cannot be saved.',
   'panels.localeJa': 'Japanese',
   'panels.localeEn': 'English',
   'panels.languageJoiner': ', ',
-  'panels.heading': "Panels on the user's screens",
-  'panels.intro':
-    "Change the names, the sentences read aloud and the order of the panels on the user's menu screens (the main menu and the screens it leads to). Changed panels are saved as the panels for the language shown now ({language}). To change the panels for another language, change the display language on the Setup tab.",
-  'panels.tabRejected':
-    'The saved panels have an error, so the standard panels are shown. Clear the saved panels with "Reset all screens to standard" below, or import a correct panel file on the Data tab.',
-  'panels.rejectedNotice':
-    'The saved {languages} panels have an error, so the standard panels are shown. Import a correct panel file with "Choose a panel file" below, or set the display language to {languages} and use "Reset all screens to standard" on the Panels tab.',
-  'panels.editorLead':
-    'Choose a screen and change the names of its panels, the sentences read aloud and their order. When you are done, press "Save". The user\'s screens do not change until you save.',
-  'panels.editorSaved': "Saved. It is now on the user's screens.",
-  'panels.editorScreensLead':
-    'Choose the screen to change. The indent shows how deep a screen is below the main menu.',
-  'panels.editorUnreachable':
-    "{n} screens cannot be reached from any screen. They are not on the user's screens.",
-  'panels.editorUnreachableOne':
-    "{n} screen cannot be reached from any screen. It is not on the user's screens.",
+  'panels.rejectedNotice': 'The saved {languages} panels have errors',
   'panels.editorTextField': 'Sentence read aloud',
-  'panels.editorTextMissing': 'Write the sentence to read aloud.',
-  'panels.editorPhraseHelp': 'Pressing it reads a fixed sentence aloud.',
   'panels.editorPhraseType': 'Sentence read aloud',
-  'panels.fileHeading': 'Panel file',
-  'panels.fileIntro':
-    "Export the panels on the user's screens ({language}) to a file (YAML) separate from the settings, and import it on another device. When you replace the device, export both the settings file above and this panel file, and import both on the new device. Use this file also to give finished panels to family or other users. To change the panels, do not edit the file; use the Panels tab.",
-  'panels.export': 'Export panels',
-  'panels.import': 'Choose a panel file',
-  'panels.exported': 'Exported {name}.',
-  'panels.tooLarge': 'The file is too large (up to 1 MB). The panels have not changed.',
-  'panels.readFailed': 'The file could not be read. The panels have not changed.',
-  'panels.emptyFile': 'The file is empty. The panels have not changed.',
-  'panels.yamlError':
-    'It cannot be read as a panel file (line {line}). The panels have not changed.',
-  'panels.yamlErrorNoLine': 'It cannot be read as a panel file. The panels have not changed.',
-  'panels.invalid':
-    'This file has the errors below, so it is not imported. The current panels have not changed.',
-  'panels.confirmImport':
-    'Replace the current {language} panels with the {language} panels in {name}?',
-  'panels.confirmDraftNote':
-    'The {language} panel changes not saved on the Panels tab will be discarded.',
-  'panels.confirmNo': 'No, cancel',
-  'panels.confirmYes': 'Yes, replace',
-  'panels.imported': 'Imported the {language} panels.',
-  'panels.otherLanguageNote': 'These panels are used when the display language is {language}.',
-  'panels.importedWarnings': 'Note the following.',
-  'panels.saveFailed': 'It could not be saved. The current panels have not changed.',
-  'panels.cancelled': 'Import cancelled. The panels have not changed.',
+  'panels.tooLarge': 'The file is too large',
+  'panels.emptyFile': 'The file is empty',
+  'panels.yamlError': 'Cannot read line {line}',
+  'panels.yamlErrorNoLine': 'Could not read the file',
+  'panels.confirmDraftNote': 'Unapplied changes will be lost',
   'panels.placeScreen': 'Screen "{title}" ({id})',
   'panels.placeScreenId': 'Screen {id}',
   'panels.placeScreenIndex': 'Screen {index}',
@@ -1028,35 +977,8 @@ export const en: Record<MessageKey, string> = {
     'The value {value} of base is not correct. An esuna panel definition writes esuna-standard/ and a version number, like esuna-standard/1.',
   'panels.issue.locale':
     'The language (locale) is {value}. The languages of this app are {locales}.',
-  'panels.issue.baseUnknown':
-    'This app does not know the standard tree {value} in base. It cannot show the panels added to the standard tree.',
-  'panels.issue.baseNewer':
-    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show the panels added to the standard. Import the file after updating the app to compare it correctly.',
-  'panels.summary.screenName': '"{title}"',
-  'panels.summary.separator': ', ',
-  'panels.summary.moreScreens': '{named} and {count} more',
-  'panels.summary.title': 'File name: {title}',
-  'panels.summary.author': 'Made by: {author}',
-  'panels.summary.counts': 'Screens: {screens}. Panels: {panels}.',
-  'panels.summary.countsUnused':
-    'Screens: {screens}. Panels: {panels}. Screens that cannot be reached from anywhere and are not used: {unused}.',
-  'panels.summary.baseSame': 'The file was made from the standard panels of this app ({base}).',
-  'panels.summary.baseOlder':
-    'The file was made from the standard panels of an earlier version ({base}). After importing, you can choose panels newly added to the standard and add them in "Panels added to the standard" on the Panels tab.',
-  'panels.summary.same': 'The screens and panels are the same as the current {language} panels.',
-  'panels.summary.added': 'Screens added ({count}): {names}',
-  'panels.summary.removed': 'Screens removed ({count}): {names}',
-  'panels.summary.changed': 'Screens whose contents change ({count}): {names}',
-  'panels.summaryHeading': 'What is in the file',
-  'panels.sharedHeading': 'When importing a panel file you were given',
-  'panels.sharedImport':
-    'A panel file given by family or other users can also be imported with "Choose a panel file". Before importing, the file name, who made it, the number of screens and panels, and the screens that change from the current panels are shown. Check them, then press "Yes, replace".',
-  'panels.sharedSettings':
-    'Importing does not change the settings (voice, speed, favorites and so on).',
-  'panels.sharedPrivacy':
-    'Before giving a panel file to someone, check that it has no words you do not want others to know.',
-  'panels.sharedSpec':
-    'The format of panel files (masumel/1) is explained on the public page {url}.',
+  'panels.issue.baseUnknown': 'Unknown version: {value}.',
+  'panels.issue.baseNewer': 'From a newer app version ({value}).',
   'panels.issue.screensEmpty': 'There are no screens (screens).',
   'panels.issue.idPattern':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
@@ -1074,8 +996,7 @@ export const en: Record<MessageKey, string> = {
     '{place}A panel cannot be placed in cell {value}. On this screen, place it in cells {min} to {max}. Cell 1 (except on the main menu), cell 8 and cell 9 are fixed cells.',
   'panels.issue.duplicatePos':
     '{place}Cell {pos} has two panels. One cell can hold only one panel.',
-  'panels.issue.icon':
-    '{place}esuna panels cannot have a picture (icon). It is shown without the picture.',
+  'panels.issue.icon': '{place}The picture is not shown.',
   'panels.issue.builtinName': '{place}There is no builtin named {value}. Use one of {names}.',
   'panels.issue.noRoot':
     'There is no main menu screen (a screen whose kind is MAIN). The main menu is always required.',
@@ -1088,12 +1009,10 @@ export const en: Record<MessageKey, string> = {
     '{place}The main menu cannot be a destination. "Back" returns to the main menu.',
   'panels.issue.multipleParents':
     '{place}Another panel also goes to screen {to}. Only one panel may go to each screen.',
-  'panels.issue.unreachable':
-    '{place}It cannot be reached from the main menu, so this screen is not used.',
+  'panels.issue.unreachable': '{place}Unreachable, not used.',
   'panels.issue.duplicatePhraseId':
     '{place}The id {id} of the sentence is the same as another panel on this screen.',
-  'panels.issue.reservedBuiltin':
-    '{place}{name} is the role of a fixed cell (Back, Pause and resume, Screen guide), so this panel is not used.',
+  'panels.issue.reservedBuiltin': '{place}{name}: fixed cell, not used.',
   'panels.issue.caregiverMissing':
     'There is no entry to the caregiver menu (the "Open the caregiver menu" panel, builtin caregiver-menu) on a screen reachable from the main menu. Without it, nobody can open the caregiver menu, so put the entry on some screen.',
   'panels.issue.libraOnly':

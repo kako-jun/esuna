@@ -734,28 +734,17 @@ body {
   overflow-wrap: anywhere;
 }
 
-/* 「データ」タブ */
+/* 「設定の保存」タブ */
 .data-section {
   word-break: normal;
   word-break: auto-phrase;
 }
 
-.data-section h2,
-.panels-file-section h2 {
-  font-size: 1.125rem;
-}
-
-.data-file-input,
-.panels-file-input {
+.data-file-input {
   display: none;
 }
 
-.data-contents {
-  width: 100%;
-}
-
-.data-confirm,
-.panels-confirm {
+.data-confirm {
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -766,8 +755,7 @@ body {
 }
 
 /* 状態の文は、空のときも場所を取らない */
-.data-status:empty,
-.panels-status:empty {
+.data-status:empty {
   display: none;
 }
 
@@ -776,36 +764,26 @@ body {
   cursor: not-allowed;
 }
 
-/* 「データ」タブのパネルのファイル(#164 段 6)。設定の書き出し・取り込みの下に、間を空けて置く */
-.panels-file-section {
-  margin-top: 24px;
-  word-break: normal;
-  word-break: auto-phrase;
-}
-
-.panels-file-section h3 {
-  font-size: 1rem;
-}
-
-.panels-issues,
-.panels-shared,
-.panels-summary {
-  margin: 0;
-  padding-left: 1.4em;
-}
-
-/* 公開ページのリンク。介助者メニューのほかのリンクと同じく主な文字の色(--ff-text)にする(DESIGN.md §2) */
-.panels-shared a {
-  color: var(--ff-text);
-  text-underline-offset: 0.15em;
-  overflow-wrap: anywhere;
-}
-
 /* 「パネル」タブ(#164 段 6)。共通の編集画面(masumel/editor)の色を、esuna の色の役割に合わせる。
    色は紺と白だけで、注意やエラーも色でなく文で分ける(DESIGN.md §2) */
+/* パネルの部品は、タブの高さいっぱいにマス目を広げる */
+.caregiver-tabpanel > .panels-section {
+  flex: 1 0 auto;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.panels-section > p {
+  margin: 0;
+}
+
 .panels-section {
   word-break: normal;
   word-break: auto-phrase;
+  --mm-line: var(--ff-border-inner);
+  --mm-changed-bg: var(--ff-text);
+  --mm-changed-text: var(--ff-bg);
+  --mm-changed-line: var(--ff-cursor);
   --mm-text: var(--ff-text);
   --mm-muted: var(--ff-text-dim);
   --mm-border: var(--ff-border-inner);
@@ -827,23 +805,15 @@ body {
   --mm-urgent-bg: var(--ff-selected-bg);
 }
 
-.panels-section h2 {
-  font-size: 1.125rem;
-}
-
 .panels-section .mm-editor {
+  flex: 1 0 auto;
   width: 100%;
 }
 
-/* 「データ」タブの削除欄(#113)。項目名と削除ボタンを 1 行に並べる */
+/* 「削除」タブ(#113)。項目名と削除ボタンを 1 行に並べる */
 .data-deletion-section {
-  margin-top: 24px;
   word-break: normal;
   word-break: auto-phrase;
-}
-
-.data-deletion-section h2 {
-  font-size: 1.125rem;
 }
 
 .data-deletion-section h3 {
@@ -945,4 +915,15 @@ body {
 .weather-status--error {
   padding: 8px 12px;
   border: 3px solid var(--ff-border);
+}
+
+/* 横持ちの低い画面では、マス目と右の操作列が縦に切れないように詰める */
+@media (orientation: landscape) and (max-height: 430px) {
+  .panels-section .mm-editor[data-app='esuna'] {
+    --mm-gap: 4px;
+  }
+
+  .panels-section .mm-editor[data-app='esuna'] .mm-screen > .mm-grid {
+    grid-auto-rows: minmax(60px, 1fr);
+  }
 }

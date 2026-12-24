@@ -72,7 +72,7 @@ export default function ContinueReading(props: ContinueReadingProps) {
         guideLabel: t('continue.currentGuide'),
         action: () => { const p = progressList()[currentIndex()]; if (!p) { props.speech.speak(t('continue.none')); return; } props.speech.speak(t('continue.open', { title: p.title })); props.onSelectProgress(p); },
       },
-      // 6 番は空き。進捗の削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
+      // 6 番は空き。進捗の削除は #113 で介助者メニューの「削除」タブへ移した。詰めない
       { label: '', action: () => {} },
       sleepTimer.action(),
       pauseResume.action(),

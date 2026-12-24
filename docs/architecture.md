@@ -106,7 +106,6 @@ frontend/src/
 │   ├── AutoplaySection.tsx      # 介助者メニューの「おまかせ」タブ（おまかせ設定。#111 で本人の画面から移動）
 │   ├── CaregiverMenu.tsx        # 介助者メニュー（9マスではない画面）
 │   ├── PanelsSection.tsx        # 介助者メニューの「パネル」タブ（共通の編集画面 masumel/editor に esuna の決まりを渡す。#164 段 6）
-│   ├── PanelFileSection.tsx     # 「データ」タブのパネルのファイルの書き出し・取り込み（#164 段 6）
 │   ├── BBSPostReader.tsx        # 掲示板の投稿を聞く画面（種別 R。#164 段 7）
 │   ├── BBSBoardMenu.tsx         # 掲示板の板を選ぶ画面（種別 M。板が 2 つ以上のときだけ。#164 段 7）
 │   ├── BBSHubMenu.tsx           # 掲示板の画面（種別 M。2 聞く・3 書く。#164 段 8）
@@ -122,7 +121,7 @@ frontend/src/
     ├── i18n/                    # 多言語辞書と t()（#117。ja.ts がキーの正本、en.ts は同じキー集合）
     ├── voice/                   # ダウンロードした声（#82）: manifest・voice-store・player・builtin-voice・engine-client／engine-worker／engine（合成は専用 Worker、遅延 import）・credits
     ├── storage-root.ts          # LocalStorageルート管理
-    ├── data-backup.ts           # データの書き出し・取り込み（検証・適用。「データ」タブ）
+    ├── data-backup.ts           # 設定の保存・読み込み（検証・適用。「設定の保存」タブ）
     ├── storage.ts               # LocalStorage操作
     ├── store.ts                 # グローバル状態 (SolidJS createSignal)
     ├── novels.ts                # 小説データ
@@ -138,7 +137,7 @@ frontend/src/
     ├── grid-guide.ts            # グリッド案内
     ├── panel-tree.ts            # パネル定義（masumel/1）の検査・保存（esuna:panels）・画面の木・編集画面に渡す決まり・検査の結果の文（#164 段 6）
     ├── panel-standard.ts        # 同梱の標準ツリー（docs/masumel/*.yaml。ビルドのときに埋め込む）を読む
-    ├── panel-file.ts            # パネルのファイル（YAML）の読み込みと検査（「データ」タブの取り込み）
+    ├── panel-file.ts            # パネルのファイル（YAML）の読み込みと検査（「パネル」タブの読み込み）
     ├── menu-cells.ts            # メニュー画面の 9 マスを、パネル定義から組み立てる（見せ方・読み方・案内）
     ├── bbs.ts                   # 掲示板を聞く・書く（読み込みの結果の扱い・読む文・板を選ぶ画面のマス・文字盤で書く文の直し方・書いた結果の文・注意の覚え。#164 段 7・段 8）
     ├── grid-boundary.ts         # 9マスの区切り通過の判定
@@ -150,7 +149,7 @@ frontend/src/
     ├── idle-close.ts            # 無操作で自動的に閉じる時間の管理
     ├── useAutoNavigation.ts     # 自動ナビゲーションフック
     ├── weather.ts               # 天気予報取得（API キー無し・地域未設定は null）
-    └── weather-city.ts          # 天気の地域の入力規則（設定画面とデータ取り込みで共通）
+    └── weather-city.ts          # 天気の地域の入力規則（設定画面と設定の読み込みで共通）
 ```
 
 ### コンポーネント設計
@@ -289,9 +288,9 @@ POST /api/log
 すべてのデータは単一キー `"esuna"` に JSON オブジェクトとして格納される。
 管理は `storage-root.ts` が担当し、各モジュールは `getSubKey` / `setSubKey` / `removeSubKey` で読み書きする。
 
-介助者メニューの「データ」タブ（`lib/data-backup.ts`）は、このうち `settings` / `favorites` / `progress` / `timers` / `autoplaySettings` だけを JSON に書き出し・取り込む。`apiBaseUrl`（接続先）・`voiceMemos`（旧形式の一時キー）・IndexedDB の音声メモ・ダウンロードした声の資産は対象外。
+介助者メニューの「設定の保存」タブ（`lib/data-backup.ts`）は、このうち `settings` / `favorites` / `progress` / `timers` / `autoplaySettings` だけを JSON に保存・読み込みする。`apiBaseUrl`（接続先）・`voiceMemos`（旧形式の一時キー）・IndexedDB の音声メモ・ダウンロードした声の資産は対象外。
 
-本人のメニュー画面のパネル定義（#164 段 6）は、このキーとは別のキー `esuna:panels` に、言語ごとの木の全体を `{ "ja": {...}, "en": {...} }` の形で置く（`lib/panel-tree.ts`）。設定の JSON には入れず、「データ」タブの「パネルのファイル」で YAML（形式 `masumel/1`）として別に書き出し・取り込む（設定とパネル定義は共有の向きが違うので、ファイルを分ける。設計 §4.8）。
+本人のメニュー画面のパネル定義（#164 段 6）は、このキーとは別のキー `esuna:panels` に、言語ごとの木の全体を `{ "ja": {...}, "en": {...} }` の形で置く（`lib/panel-tree.ts`）。設定の JSON には入れず、「パネル」タブで YAML（形式 `masumel/1`）として別に保存・読み込みする（設定とパネル定義は共有の向きが違うので、ファイルを分ける。設計 §4.8）。
 
 **キー**: `esuna`
 ```json
@@ -324,7 +323,7 @@ POST /api/log
 
 **ほかのキー**（名前は `アプリ名:項目` にそろえる。旧名の読み替えはしない）:
 - localStorage `esuna:idb_migrated` — ボイスメモを IndexedDB へ移し終えた印（`'1'`）
-- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の書き出し・取り込みには含めない
+- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の保存ファイルには含めない
 - sessionStorage `esuna:selectedRSSFeed` — 記事画面が読む選択中の RSS フィード（`{ name, url }` の JSON）
 - sessionStorage `esuna:sw-update-time` — 更新の再読み込みのクールダウン時刻
 
@@ -391,12 +390,12 @@ class SpeechManager {
 メニュー画面（メインメニューと種別 M の画面）は、パネル定義（形式 `masumel/1`。形式の仕様・JSON Schema・検査・編集画面の部品は共通リポジトリ [kako-jun/masumel](https://github.com/kako-jun/masumel) にあり、`frontend/package.json` が git の依存として取り込む。仕様・JSON Schema・例は公開ページ https://kako-jun.github.io/masumel/ でも読める）から描く。
 
 - **標準ツリー**: `docs/masumel/esuna-standard.ja.yaml`・`esuna-standard.en.yaml` が、メニュー画面の並び・表示名・行き先・押して読む文の正本（ja と en は文言だけが違い、木の形は同じ）。一覧・本文・再生などアプリが中身を作る画面は、入口のマス（`builtin`）だけを書く。固定マス（メインメニュー以外は 1・8・9、メインメニューは 8・9）は書かない。メインメニューは戻る先が無いので、1 番を行き先（ニュース → `news-hub`）として書く（grid-layout.md の「位置を借りる特例は、メインの 1 以外に作らない」と同じ）。中身を変えたら `base` の版と `lib/panel-tree.ts` の `STANDARD_TREE_BASE` を上げる（masumel の仕様 12.2）。
-- **埋め込みと検査**: `frontend/scripts/masumel-yaml-plugin.mjs` が、ビルドのときに YAML をデータへ変えて埋め込む（YAML を読むライブラリ `yaml` は、データタブで利用者のファイルを取り込むときだけ読み込む）。ビルドの始めに標準ツリーをアプリと同じ検査に通し、エラーか警告があればビルドを止める。
-- **利用者のパネル定義**: 介助者メニューの「パネル」タブで直したもの、または「データ」タブで取り込んだもの。設定のキー `esuna` とは別のキー `esuna:panels` に、言語ごとに木の全体を置く。あればそれで描き、無い言語は標準ツリーで描く。起動のたびに検査し、エラーがある言語は標準ツリーで開く（保存した値は消さない）。
+- **埋め込みと検査**: `frontend/scripts/masumel-yaml-plugin.mjs` が、ビルドのときに YAML をデータへ変えて埋め込む（YAML を読むライブラリ `yaml` は、「パネル」タブで利用者のファイルを読み込むときだけ読み込む）。ビルドの始めに標準ツリーをアプリと同じ検査に通し、エラーか警告があればビルドを止める。
+- **利用者のパネル定義**: 介助者メニューの「パネル」タブで直したもの、または読み込んだもの。設定のキー `esuna` とは別のキー `esuna:panels` に、言語ごとに木の全体を置く。あればそれで描き、無い言語は標準ツリーで描く。起動のたびに検査し、エラーがある言語は標準ツリーで開く（保存した値は消さない）。
 - **描き方**（`lib/menu-cells.ts` と `App.tsx`）: パネル定義の画面の `pos` の番号のマスにパネルを置き、固定マスを差し込む。`screen` のパネルは下の画面へ進み、`builtin` のパネルは `App.tsx` の `builtinActions`（masumel の仕様 9.4 の名前 → 今までの動き）につなぎ、`phrase` のパネルは文を読み上げる。標準ツリーと同じパネル（表示名も標準のまま）は今までの表示（マスの幅に入らないときの折り返しの位置「|」と改行を含む表示名）で出し、表示名を変えたパネルと標準に無いパネルは、パネル定義の表示名をそのまま出す。読み上げ名と画面案内の名前は、どのパネルもパネル定義の表示名を使う（英語は語の間に空白がある形。段 6 の前は英語の折り返しの表示名を詰めて「Readthetime」と読んでいた）。今の値を含むマス（速度設定・音量・次の値の案内・速さの倍率）は、アプリが今の値を差し込む。画面へ移ったとき・戻ったときの案内と画面案内の名前は、標準ツリーと同じ画面なら今までの文、変えた画面は題名で言う。標準ツリーのままなら、本人に見える・聞こえるものは段 6 の前と同じで、`frontend/test/menu-cells.test.mjs` が段 6 の前の `App.tsx` を写した表と 1 画面ずつ比べる。
 - **戻る先**: メニュー画面の 1 番は、木の親の画面へ戻る。一覧・本文などアプリが作る画面の「戻る」は、入口の `builtin` を押した画面へ戻る（押した画面が分からない・もう無いときは、その `builtin` が最初に見つかる画面、それも無ければメインメニュー）。介助者メニューを閉じると、開いた画面へ戻る（確認の画面から開いたときは、確認の画面の親）。
-- **共有されたファイルの取り込み**（#164 段 9。masumel の仕様 11.2）: 「データ」タブ（`PanelFileSection.tsx`）は、検査を通ったファイルを置き換える前に、確認に「ファイルの中身」を並べる。中身の文は `panel-tree.ts` の `importSummaryLines` が、masumel の `summarizeMasumel`・`compareMasumel`・`baseRelation` の結果から作る（libra と同じ数え方）。比べる相手は、ファイルと同じ言語の今のパネル定義（`PanelsContext` の `treeOf`）。前の版の標準ツリーから作ったファイルは「標準に増えたパネル」で足せると言い、新しい版のアプリで作ったファイルは注意 `baseNewer` で伝える。ファイルの `base` は書いてあるとおりに保存し、設定には触らない。
-- **介助者メニューへの入口**: メインメニューからたどれる画面に、`builtin` の `caregiver-menu` のパネルが 1 つは要る（masumel の仕様 9.6。masumel の検査がエラーにする）。編集画面の保存・データタブの取り込み・起動時の保存値の読み込みのどれでも同じ検査を通るので、入口の無いパネル定義は使われない。
+- **パネルのファイルの読み込み**（masumel の仕様 11.2）: 「パネル」タブ（`PanelsSection.tsx`）は、`PanelEditor` の `file` にファイル名・検査（`panel-file.ts`）・置き換えを渡す。検査を通ったファイルは、置き換える前に読み込んだ後のマス目を変わるマスに色を付けて出す。比べる相手は、ファイルと同じ言語の今のパネル定義（`PanelsContext` の `treeOf`）。ファイルの `base` は書いてあるとおりに保存し、設定には触らない。
+- **介助者メニューへの入口**: メインメニューからたどれる画面に、`builtin` の `caregiver-menu` のパネルが 1 つは要る（masumel の仕様 9.6。masumel の検査がエラーにする）。編集画面の保存・パネルのファイルの読み込み・起動時の保存値の読み込みのどれでも同じ検査を通るので、入口の無いパネル定義は使われない。
 
 - **掲示板のパネル**（`bbs`。#164 段 7・段 8）: 押すと掲示板の画面（`BBSHubMenu.tsx`。2 聞く・3 書く。#164 段 8）を開く。パネルの `boards` に読む板（板の公開 id と名前。1〜6 つ）を書く。聞くは、板が 1 つなら投稿の画面（`BBSPostReader.tsx`）をすぐ開き、2 つ以上なら先に板を選ぶ画面（`BBSBoardMenu.tsx`。パネル定義には入れず、アプリが組み立てる）を通る。書くも同じく、板が 1 つなら文字盤（`BBSLetterBoard.tsx`）を、2 つ以上なら先に板を選ぶ画面を通る。標準ツリーでは SNS（どのサイト？）の 4 番で、標準の板「雑談」（公開 id `github-9731ab06`）を読む。読み込み（`readBbs`）と読み上げの整形（`speakableBbsText`）は libra と共通の masumel の部品を使い、esuna の `lib/bbs.ts` は読み込みの結果（読めた・板がまだ無い・読めなかった）を読む文に変える。どの結果も例外にせず、ほかの操作を止めない。画面を離れたら読み込みを止める。
 - **掲示板に書く**（#164 段 8）: 文字盤（`BBSLetterBoard.tsx`。種別 K。行の画面と字の画面は別の 9 マスとして描き直し、段を替えたら選んでいたマスを外す）で書いた文は App のシグナル `bbsDraft` が持つ（画面を行き来しても残る）。7「できた」で書き込む前の確認（`BBSWriteConfirm.tsx`）へ進み、App が書く文と、端末で初めてなら注意（`localStorage` のキー `esuna:bbsCaution`）を読む。5 で App の `postBbsDraft` が masumel の `postBbs`（`lib/bbs.ts` の `sendBoardPost`。`action=post` を GET で 1 回、8 秒で止める。投稿者の名前は付けない）を呼ぶ。書いている間はシグナル `bbsSending` で二度送りを止める。結果ですることは `lib/bbs.ts` の `postOutcome` が決め（読む文は `postResultMessage`）、書けたら文を消して投稿の画面へ移る。書いている間に本人が文字盤へ戻って文を直していたら（今の `bbsDraft` が送った文と違う）、書けても直した文は消さず、画面も移らず、何も読まない。文字の並びと濁点などへの変え方は masumel の `letterRowsFor`・`applyLetterVariant`（libra と共通）。

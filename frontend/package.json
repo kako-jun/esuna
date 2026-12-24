@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "hls.js": "^1.6.16",
-    "masumel": "github:kako-jun/masumel#054673823d533d9fb8d4ea23ee19d748d757693a",
+    "masumel": "github:kako-jun/masumel#0b3d940918e4d9bbbe59dcd95c2698fa873184c0",
     "onnxruntime-web": "1.22.0",
     "piper-plus": "0.9.1",
     "solid-js": "^1.9.0",

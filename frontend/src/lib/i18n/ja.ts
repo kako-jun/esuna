@@ -66,7 +66,8 @@ export const ja = {
   'caregiver.tabSetup': '使用準備',
   'caregiver.tabVoice': '音声',
   'caregiver.tabAutoplay': 'おまかせ',
-  'caregiver.tabData': 'データ',
+  'caregiver.tabData': '設定の保存',
+  'caregiver.tabDelete': '削除',
   'caregiver.tabCredits': 'クレジット',
   'caregiver.tabAbout': 'このアプリ',
   'caregiver.prevTabs': '前のタブを表示',
@@ -101,33 +102,22 @@ export const ja = {
   'backup.keyProgress': '続きから',
   'backup.keyTimers': 'タイマー',
   'backup.keyAutoplaySettings': 'おまかせの設定',
-  'backup.failNotJson':
-    'ファイルを読めませんでした。このアプリで書き出したファイルを選んでください。',
-  'backup.failNotEsuna': 'このアプリで書き出したファイルではありません。',
-  'backup.failVersion': 'このファイルの形式には対応していません。',
-  'backup.failInvalid': 'ファイルの中身が正しくありません。',
-  'backup.skippedNote': '{keys}は壊れているため、書き出していません。',
+  'backup.failNotJson': 'ファイルを読めませんでした',
+  'backup.failNotEsuna': 'このアプリのファイルではありません',
+  'backup.failVersion': '対応していない形式のファイルです',
+  'backup.failInvalid': 'ファイルの中身が正しくありません',
+  'backup.skippedNote': '（{keys}は壊れていて保存していません）',
   'backup.skippedJoiner': '・',
-  'backup.exported': '書き出しました。ファイル名は {name} です。{note}',
-  'backup.tooLarge': 'ファイルが大きすぎます。このアプリで書き出したファイルを選んでください。',
-  'backup.confirmImport':
-    '「{name}」を取り込みます。今のデータは、このファイルの内容に書き換わります。よろしいですか。',
-  'backup.saveFailed': '保存できませんでした。今のデータは変わっていません。',
-  'backup.imported': '取り込みました。画面を読み込み直します。',
-  'backup.cancelled': '取り込みをやめました。今のデータは変わっていません。',
-  'data.heading': 'データの書き出しと取り込み',
-  'data.intro':
-    '設定やお気に入りをひとつのファイルに書き出します。端末を替えるときや、ブラウザのデータを消す前に使います。',
-  'data.includedLabel': '含まれるもの',
-  'data.included': '声や見た目などの設定、お気に入り、続きから、タイマー、おまかせの設定',
-  'data.excludedLabel': '含まれないもの',
-  'data.excluded': '録音したメモ、ダウンロードした声のデータ',
-  'data.voiceNote':
-    'ダウンロードした声は、取り込んだあとに「音声」タブでもう一度ダウンロードしてください。',
-  'data.export': '書き出し',
-  'data.import': 'ファイルを選んで取り込み',
-  'data.confirmNo': 'いいえ、やめる',
-  'data.confirmYes': 'はい、取り込む',
+  'backup.exported': '保存: {name}{note}',
+  'backup.tooLarge': 'ファイルが大きすぎます',
+  'backup.confirmImport': '{name}',
+  'backup.saveFailed': '保存できませんでした',
+  'backup.imported': '読み込みました',
+  'backup.cancelled': '読み込みをやめました',
+  'data.export': '保存',
+  'data.import': '読み込む',
+  'data.confirmNo': 'やめる',
+  'data.confirmYes': '読み込む',
 
   // 画面案内(lib/grid-guide.ts)
   'guide.page': '{page}です。',
@@ -505,9 +495,6 @@ export const ja = {
   'setupOptions.themeSetLight': '表示を明るくしました。',
   'setupOptions.themeSetDark': '表示を暗くしました。',
   'setupOptions.autoNavigationSet': '自動で次へを{state}にしました。',
-  'deletion.heading': 'データの削除',
-  'deletion.intro':
-    'お気に入り・前回の続き・タイマーを、1 件ずつ選んで削除します。削除すると元に戻せません。「削除」を押したあと、確認でもう一度押してから削除します。',
   'deletion.favorites': 'お気に入り',
   'deletion.noFavorites': 'お気に入りはありません。',
   'deletion.progress': '前回の続き',
@@ -521,8 +508,8 @@ export const ja = {
   'deletion.deleteFailed': '「{label}」を削除できませんでした。',
   'deletion.cancelled': '削除をやめました。',
   'deletion.confirmLabel': '削除の確認',
-  'deletion.confirmNo': 'いいえ、やめる',
-  'deletion.confirmYes': 'はい、削除する',
+  'deletion.confirmNo': 'やめる',
+  'deletion.confirmYes': '削除する',
   'hatenaEntry.loaded0': '0件の記事を読み込みました',
   'hatenaEntry.loadFailed':
     'はてなブックマークの記事を取得できませんでした。外部サービスへの接続に失敗しました。1番で戻ってください。',
@@ -957,54 +944,17 @@ export const ja = {
   'panels.valueLabel': '{name}：\n{value}',
   'panels.valueSpoken': '{name}、いまは{value}です',
   'panels.fixedPause': '一時停止と再開',
-  'panels.caregiverEntryNote':
-    'このパネルは介助者メニューへの入口です。メインメニューからたどれる画面に、入口が1つは要ります。最後の1つを消したり、たどれない画面へ動かしたりすると、保存できません。',
   'panels.localeJa': '日本語',
   'panels.localeEn': '英語',
   'panels.languageJoiner': '・',
-  'panels.heading': '本人の画面のパネル',
-  'panels.intro':
-    '本人のメニューの画面（メインメニューと、そこから進む画面）に出すパネルの、名前・読み上げる文・並びを直します。直したパネルは、表示している言語（{language}）のパネルとして保存します。ほかの言語のパネルを直すときは、「使用準備」タブで表示する言語を変えてください。',
-  'panels.tabRejected':
-    '保存したパネルに誤りがあるので、標準のパネルを出しています。下の「全部の画面を標準に戻す」で保存を消すか、「データ」タブで正しいパネルのファイルを取り込んでください。',
-  'panels.rejectedNotice':
-    '保存した{languages}のパネルに誤りがあるので、標準のパネルを出しています。下の「パネルのファイルを選ぶ」で正しいパネルのファイルを取り込むか、表示する言語を{languages}にして、「パネル」タブの「全部の画面を標準に戻す」で標準に戻してください。',
-  'panels.editorLead':
-    '画面を選んで、パネルの名前・読み上げる文・並びを直します。直したら「保存」を押してください。保存するまで、本人の画面は変わりません。',
-  'panels.editorSaved': '保存しました。本人の画面に出ています。',
-  'panels.editorScreensLead':
-    '直したい画面を選んでください。字下げは、メインメニューからの階層です。',
-  'panels.editorUnreachable':
-    'どの画面からも進めない画面が {n} 個あります。本人の画面には出ません。',
-  'panels.editorUnreachableOne':
-    'どの画面からも進めない画面が {n} 個あります。本人の画面には出ません。',
+  'panels.rejectedNotice': '保存した{languages}のパネルに誤りがあります',
   'panels.editorTextField': '読み上げる文',
-  'panels.editorTextMissing': '読み上げる文を書いてください。',
-  'panels.editorPhraseHelp': '押すと、決まった文を読み上げます。',
   'panels.editorPhraseType': '読み上げる文',
-  'panels.fileHeading': 'パネルのファイル',
-  'panels.fileIntro':
-    '本人の画面のパネル（{language}）を、設定とは別のファイル（YAML）に書き出し、別の端末で取り込みます。端末を入れ替えるときは、上の設定のファイルと、このパネルのファイルの2つを書き出して、新しい端末で2つとも取り込んでください。できあがったパネルを家族やほかの利用者に渡すときも、このファイルを使います。パネルを直すときは、ファイルを書き換えず、「パネル」タブで直してください。',
-  'panels.export': 'パネルを書き出す',
-  'panels.import': 'パネルのファイルを選ぶ',
-  'panels.exported': '{name} を書き出しました。',
-  'panels.tooLarge': 'ファイルが大きすぎます（1MBまで）。パネルは変わっていません。',
-  'panels.readFailed': 'ファイルを読めませんでした。パネルは変わっていません。',
-  'panels.emptyFile': 'ファイルが空です。パネルは変わっていません。',
-  'panels.yamlError': 'パネルのファイルとして読めません（{line}行目）。パネルは変わっていません。',
-  'panels.yamlErrorNoLine': 'パネルのファイルとして読めません。パネルは変わっていません。',
-  'panels.invalid':
-    'このファイルには次の誤りがあるので、取り込みません。今のパネルは変わっていません。',
-  'panels.confirmImport':
-    '{name} の{language}のパネルで、今の{language}のパネルを置き換えます。よろしいですか。',
-  'panels.confirmDraftNote': '「パネル」タブで保存していない{language}のパネルの変更は捨てます。',
-  'panels.confirmNo': 'いいえ、やめる',
-  'panels.confirmYes': 'はい、置き換える',
-  'panels.imported': '{language}のパネルを取り込みました。',
-  'panels.otherLanguageNote': '表示する言語が{language}のときに、このパネルを使います。',
-  'panels.importedWarnings': '次の注意があります。',
-  'panels.saveFailed': '保存できませんでした。今のパネルは変わっていません。',
-  'panels.cancelled': '取り込みをやめました。パネルは変わっていません。',
+  'panels.tooLarge': 'ファイルが大きすぎます',
+  'panels.emptyFile': 'ファイルが空です',
+  'panels.yamlError': '{line} 行目を読めません',
+  'panels.yamlErrorNoLine': 'ファイルを読めませんでした',
+  'panels.confirmDraftNote': '確定していない変更は消えます',
   'panels.placeScreen': '画面『{title}』（{id}）',
   'panels.placeScreenId': '画面 {id}',
   'panels.placeScreenIndex': '{index} 番目の画面',
@@ -1032,33 +982,8 @@ export const ja = {
     'base の値 {value} は正しくありません。esuna のパネル定義では、esuna-standard/1 のように、esuna-standard/ と版の番号で書きます。',
   'panels.issue.locale':
     '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。',
-  'panels.issue.baseUnknown':
-    'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
-  'panels.issue.baseNewer':
-    'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
-  'panels.summary.screenName': '「{title}」',
-  'panels.summary.separator': '・',
-  'panels.summary.moreScreens': '{named} ほか {count} 個',
-  'panels.summary.title': 'ファイルの名前: {title}',
-  'panels.summary.author': '作った人: {author}',
-  'panels.summary.counts': '画面が {screens} 個、パネルが {panels} 個あります。',
-  'panels.summary.countsUnused':
-    '画面が {screens} 個、パネルが {panels} 個あります。ほかに、どこからも進めない画面が {unused} 個あり、使われません。',
-  'panels.summary.baseSame': '今のアプリの標準のパネル（{base}）をもとに作られたファイルです。',
-  'panels.summary.baseOlder':
-    '前の版の標準のパネル（{base}）をもとに作られたファイルです。取り込んだあと、「パネル」タブの「標準に増えたパネル」で、標準に新しく増えたパネルを選んで足せます。',
-  'panels.summary.same': '今の{language}のパネルと、画面もパネルも同じです。',
-  'panels.summary.added': '増える画面（{count} 個）: {names}',
-  'panels.summary.removed': 'なくなる画面（{count} 個）: {names}',
-  'panels.summary.changed': '中身が変わる画面（{count} 個）: {names}',
-  'panels.summaryHeading': 'ファイルの中身',
-  'panels.sharedHeading': '渡されたパネルのファイルを取り込むとき',
-  'panels.sharedImport':
-    '家族やほかの利用者から渡されたパネルのファイルも、「パネルのファイルを選ぶ」で取り込めます。取り込む前に、ファイルの名前と作った人、画面とパネルの数、今のパネルから変わる画面が出ます。確かめてから「はい、置き換える」を押してください。',
-  'panels.sharedSettings': '取り込んでも、設定（声・速さ・お気に入りなど）は変わりません。',
-  'panels.sharedPrivacy':
-    'パネルのファイルを人に渡すときは、知られたくない言葉が入っていないか確かめてください。',
-  'panels.sharedSpec': 'パネルのファイルの形（masumel/1）の説明は、公開ページ {url} にあります。',
+  'panels.issue.baseUnknown': '知らない版のファイルです（{value}）。',
+  'panels.issue.baseNewer': '新しい版のアプリのファイルです（{value}）。',
   'panels.issue.screensEmpty': '画面（screens）が1つもありません。',
   'panels.issue.idPattern':
     '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。',
@@ -1076,8 +1001,7 @@ export const ja = {
     '{place}マスの番号 {value} には置けません。この画面では {min} 番から {max} 番に置いてください。1番（メインメニュー以外）・8番・9番は固定のマスです。',
   'panels.issue.duplicatePos':
     '{place}{pos} 番のマスに、パネルが2つあります。1つのマスに置けるパネルは1つだけです。',
-  'panels.issue.icon':
-    '{place}esuna のパネルには絵（icon）を付けられません。絵を付けずに出します。',
+  'panels.issue.icon': '{place}絵は出しません。',
   'panels.issue.builtinName':
     '{place}builtin の名前 {value} は、ありません。{names} のどれかにしてください。',
   'panels.issue.noRoot':
@@ -1091,11 +1015,10 @@ export const ja = {
     '{place}メインメニューは行き先にできません。メインメニューへは「戻る」で戻ります。',
   'panels.issue.multipleParents':
     '{place}画面 {to} へ進むパネルが、ほかにもあります。1つの画面へ進むパネルは1つだけにしてください。',
-  'panels.issue.unreachable': '{place}メインメニューからたどり着けないので、この画面は使いません。',
+  'panels.issue.unreachable': '{place}たどれないので使いません。',
   'panels.issue.duplicatePhraseId':
     '{place}読み上げる文の id {id} が、同じ画面のほかのパネルと重なっています。',
-  'panels.issue.reservedBuiltin':
-    '{place}{name} は固定のマス（戻る・一時停止と再開・画面案内）の役割なので、このパネルは使いません。',
+  'panels.issue.reservedBuiltin': '{place}{name} は固定マスと重なるので使いません。',
   'panels.issue.caregiverMissing':
     '介助者メニューへの入口（「介助者メニューを開く」のパネル。builtin の caregiver-menu）が、メインメニューからたどれる画面にありません。入口が無いと介助者メニューに入れなくなるので、どこかの画面に入口を置いてください。',
   'panels.issue.libraOnly':

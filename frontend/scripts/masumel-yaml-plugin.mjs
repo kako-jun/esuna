@@ -1,6 +1,6 @@
 // 画面とパネルの標準ツリー(docs/masumel/esuna-standard.{ja,en}.yaml。形式 masumel/1)を、
 // ビルドのときにデータ(JSON)へ変えて埋め込む Vite のプラグイン(#164 段 6)。
-// アプリは起動のたびに YAML を読まずに済み、YAML を読むライブラリ(yaml)は、データタブで
+// アプリは起動のたびに YAML を読まずに済み、YAML を読むライブラリ(yaml)は、「パネル」タブで
 // 利用者のファイルを取り込むときだけ読み込む(lib/panel-file.ts)。
 // 対象は「.yaml」で終わる import だけ。`?raw` などの問い合わせ付きの import は触らない。
 //

@@ -112,7 +112,7 @@ export default function TimerManager(props: TimerManagerProps) {
   };
 
   // 一覧の並びは #113 で確定: 6 番「タイマーを作る」、7 番は空き(タイマー一覧は O の例外で
-  // おやすみタイマーを置かない)。削除は介助者メニューの「データ」タブへ移した
+  // おやすみタイマーを置かない)。削除は介助者メニューの「削除」タブへ移した
   const listActions = () => {
     const actionList: GridAction[] = [
       { label: t('common.back'), action: () => { props.speech.stop(); props.onBack(); } },
@@ -136,7 +136,7 @@ export default function TimerManager(props: TimerManagerProps) {
         },
       },
       { ...wrappedLabel(t('timer.createLabel')), action: () => { setMode('preset'); props.speech.speak(t('timer.presetModeOn')); setTimeout(speakPreset, 1000); } },
-      // 7 番は空き。タイマーの削除は #113 で介助者メニューの「データ」タブへ移した。詰めない
+      // 7 番は空き。タイマーの削除は #113 で介助者メニューの「削除」タブへ移した。詰めない
       { label: '', action: () => {} },
       timerPauseResumeAction(),
       createGuideAction('タイマー一覧', props.speech, () => actionList),

@@ -5,10 +5,11 @@
 // - 固定マスの名前(メインメニューは 8 一時停止と再開・9 画面案内、ほかの画面は 1 戻る・8・9)
 // - 足せるパネルの種類(読み上げる文・下の画面・アプリの機能・掲示板)と、選べるアプリの機能(仕様 9.4 の全部)と、
 //   掲示板のパネルで選べる板(標準ツリーの板。#164 段 7)
-// - 介助者メニューへの入口の説明と、esuna の言葉(「メインメニュー」「読み上げる文」)
+// - esuna の言葉(「読み上げる文」)
+// - パネルのファイル(表示している言語の masumel/1 の YAML)の名前・検査・置き換え
 // - 文字数の上限
 import { Show } from 'solid-js'
-import { PanelEditor, editorMessages, type DraftStore } from 'masumel/editor'
+import { PanelEditor, editorMessages, type DraftStore, type PanelFileRead } from 'masumel/editor'
 import 'masumel/editor.css'
 import type { MasumelDoc } from 'masumel'
 import {
@@ -18,11 +19,13 @@ import {
   checkPanels,
   describeIssue,
   editorBbsBoards,
-  editorPanelNotes,
   fixedPanelLabels,
   localeName,
+  panelsFileName,
+  rejectedPanelsNotice,
 } from '../lib/panel-tree'
-import { t, type Language } from '../lib/i18n'
+import { PANELS_MAX_BYTES, parsePanelsYaml } from '../lib/panel-file'
+import { isLanguage, t, type Language } from '../lib/i18n'
 
 /** 介助者メニューに渡す、パネル定義の置き場(App が持つ) */
 export interface PanelsContext {
@@ -47,27 +50,44 @@ export interface PanelsContext {
 }
 
 export default function PanelsSection(props: { panels: PanelsContext }) {
-  const messages = () => {
-    const base = editorMessages(props.panels.locale)
+  const messages = () => ({
+    textField: t('panels.editorTextField'),
+    types: { ...editorMessages(props.panels.locale).types, phrase: t('panels.editorPhraseType') },
+  })
+
+  /** 選ばれたファイルを読んで検査する。家族やほかの利用者から渡されたファイルも同じ道 */
+  const readFile = async (file: File): Promise<PanelFileRead> => {
+    const fail = (text: string): PanelFileRead => ({ ok: false, errors: [text] })
+    if (file.size > PANELS_MAX_BYTES) return fail(t('panels.tooLarge'))
+    const result = await parsePanelsYaml(await file.text())
+    if (!result.ok) {
+      if (result.reason === 'invalid')
+        return { ok: false, errors: result.check.errors.map(describeIssue) }
+      if (result.reason === 'empty') return fail(t('panels.emptyFile'))
+      return fail(
+        result.line !== undefined
+          ? t('panels.yamlError', { line: result.line })
+          : t('panels.yamlErrorNoLine'),
+      )
+    }
+    const loc = result.doc.locale
+    const other = isLanguage(loc) && loc !== props.panels.locale
+    const warnings = result.check.warnings.map(describeIssue)
+    if (other && props.panels.hasDraft(loc)) warnings.unshift(t('panels.confirmDraftNote'))
     return {
-      lead: t('panels.editorLead'),
-      savedNow: t('panels.editorSaved'),
-      screensLead: t('panels.editorScreensLead'),
-      unreachableNote: (n: number) =>
-        t(n === 1 ? 'panels.editorUnreachableOne' : 'panels.editorUnreachable', { n }),
-      textField: t('panels.editorTextField'),
-      textMissing: t('panels.editorTextMissing'),
-      types: { ...base.types, phrase: t('panels.editorPhraseType') },
-      typeHelp: { ...base.typeHelp, phrase: t('panels.editorPhraseHelp') },
+      ok: true,
+      doc: result.doc,
+      current: isLanguage(loc) ? props.panels.treeOf(loc) : props.panels.tree,
+      warnings,
+      ...(other ? { language: localeName(loc) } : {}),
     }
   }
+
   return (
     <div class="caregiver-item panels-section">
-      <h2>{t('panels.heading')}</h2>
-      <p>{t('panels.intro', { language: localeName(props.panels.locale) })}</p>
-      <Show when={props.panels.rejected.includes(props.panels.locale)}>
+      <Show when={props.panels.rejected.length > 0}>
         <p class="panels-rejected" role="status">
-          {t('panels.tabRejected')}
+          {rejectedPanelsNotice(props.panels.rejected)}
         </p>
       </Show>
       <PanelEditor
@@ -83,9 +103,13 @@ export default function PanelsSection(props: { panels: PanelsContext }) {
         builtins={builtinOptions(props.panels.standard)}
         bbsBoards={editorBbsBoards(props.panels.locale)}
         limits={EDITOR_LIMITS}
-        panelNotes={editorPanelNotes}
         draft={props.panels.draft}
         messages={messages()}
+        file={{
+          name: () => panelsFileName(props.panels.locale),
+          read: readFile,
+          apply: (doc) => props.panels.replace(doc.locale as Language, doc),
+        }}
       />
     </div>
   )
