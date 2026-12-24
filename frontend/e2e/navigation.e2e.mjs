@@ -461,7 +461,7 @@ async function checkDataTab(chromium) {
     // 言語の無い ui を取り込むと日本語になる(#117 の決定。端末の言語からの自動判定には戻さない)。
     // ja-JP の端末では自動判定も日本語になり、取り込みの既定が自動判定へ戻っても気づけないので、
     // この段だけ英語の端末(en-US)の別ページで確かめる。保存済みの言語を日本語にしておき、
-    // 日本語のデータタブから取り込む。取り込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
+    // 日本語の「設定の保存」タブから読み込む。読み込みは対象キーを丸ごと置き換えるので、残る言語はファイルの検査が足したもの
     const enPage = await page.context().browser().newPage({ locale: 'en-US', viewport: { width: 1024, height: 768 } })
     const failuresBeforeEn = failures.length
     let enFinished = false
@@ -1795,7 +1795,7 @@ async function checkCaregiverSetupOptions(chromium) {
 }
 
 /**
- * 「データ」タブの削除欄 (#113 T-07〜T-10・T-13)。お気に入り 2 件・前回の続き 1 件・タイマー 2 件を種まきする。
+ * 「削除」タブの削除欄 (#113 T-07〜T-10・T-13)。お気に入り 2 件・前回の続き 1 件・タイマー 2 件を種まきする。
  * 削除は対象を選んでから確認する 2 段階で、確認の初期フォーカスは「やめる」
  */
 async function checkCaregiverDataDeletion(chromium) {

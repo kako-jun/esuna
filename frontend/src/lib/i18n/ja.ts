@@ -983,7 +983,7 @@ export const ja = {
   'panels.issue.locale':
     '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。',
   'panels.issue.baseUnknown': '知らない版のファイルです（{value}）。',
-  'panels.issue.baseNewer': '新しい版のアプリのファイルです。',
+  'panels.issue.baseNewer': '新しい版のアプリのファイルです（{value}）。',
   'panels.issue.screensEmpty': '画面（screens）が1つもありません。',
   'panels.issue.idPattern':
     '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。',
@@ -1001,7 +1001,7 @@ export const ja = {
     '{place}マスの番号 {value} には置けません。この画面では {min} 番から {max} 番に置いてください。1番（メインメニュー以外）・8番・9番は固定のマスです。',
   'panels.issue.duplicatePos':
     '{place}{pos} 番のマスに、パネルが2つあります。1つのマスに置けるパネルは1つだけです。',
-  'panels.issue.icon': '{place}絵は付けられません。',
+  'panels.issue.icon': '{place}絵は出しません。',
   'panels.issue.builtinName':
     '{place}builtin の名前 {value} は、ありません。{names} のどれかにしてください。',
   'panels.issue.noRoot':

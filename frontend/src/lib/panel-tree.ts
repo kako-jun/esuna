@@ -346,7 +346,7 @@ export function describeIssue(issue: MasumelIssue): string {
     case 'baseUnknown':
       return t('panels.issue.baseUnknown', { value })
     case 'baseNewer':
-      return t('panels.issue.baseNewer', { value, known: String(d.known ?? '') })
+      return t('panels.issue.baseNewer', { value })
     case 'screensEmpty':
       return t('panels.issue.screensEmpty')
     case 'idPattern':

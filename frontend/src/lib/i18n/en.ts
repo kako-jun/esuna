@@ -978,7 +978,7 @@ export const en: Record<MessageKey, string> = {
   'panels.issue.locale':
     'The language (locale) is {value}. The languages of this app are {locales}.',
   'panels.issue.baseUnknown': 'Unknown version: {value}.',
-  'panels.issue.baseNewer': 'From a newer app version.',
+  'panels.issue.baseNewer': 'From a newer app version ({value}).',
   'panels.issue.screensEmpty': 'There are no screens (screens).',
   'panels.issue.idPattern':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
@@ -996,7 +996,7 @@ export const en: Record<MessageKey, string> = {
     '{place}A panel cannot be placed in cell {value}. On this screen, place it in cells {min} to {max}. Cell 1 (except on the main menu), cell 8 and cell 9 are fixed cells.',
   'panels.issue.duplicatePos':
     '{place}Cell {pos} has two panels. One cell can hold only one panel.',
-  'panels.issue.icon': '{place}No pictures here.',
+  'panels.issue.icon': '{place}The picture is not shown.',
   'panels.issue.builtinName': '{place}There is no builtin named {value}. Use one of {names}.',
   'panels.issue.noRoot':
     'There is no main menu screen (a screen whose kind is MAIN). The main menu is always required.',
