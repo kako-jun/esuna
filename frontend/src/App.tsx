@@ -1162,9 +1162,11 @@ export default function App() {
               rejected: rejectedPanels(),
               save: (doc) => savePanels(language(), doc),
               replace: (loc, doc) => {
-                // 取り込んだ言語の、保存していない変更は捨てる(取り込んだパネル定義の上に古い変更を重ねないため)
-                setPanelDraft(loc, null)
-                return savePanels(loc, doc)
+                const saved = savePanels(loc, doc)
+                // 読み込んだ言語の、確定していない変更は捨てる(読み込んだパネル定義の上に古い変更を重ねないため)。
+                // 保存できなかったときは残す
+                if (saved) setPanelDraft(loc, null)
+                return saved
               },
               draft: {
                 get: () => panelDrafts()[language()] ?? null,

@@ -127,7 +127,7 @@ async function checkCaregiverTabs(chromium) {
       failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
     }
 
-    // 矢印キーで 7 タブを循環する(右へ 8 回で元に戻る)
+    // 矢印キーで 8 タブを循環する(右へ 8 回で元に戻る)
     await page.getByRole('tab', { name: '使用準備' }).focus()
     const seen = []
     for (let i = 0; i < 8; i++) {
@@ -1946,11 +1946,15 @@ async function checkPanelsEditor(chromium) {
       await openScreen(LABELS.settings.caregiver)
       await openPanel(LABELS.settings.caregiverOpen)
       await editor.locator('.mm-remove').click()
+      // 1 回目の直後の押下は数えない
+      await page.waitForTimeout(500)
       await editor.locator('.mm-remove').click()
       if (!(await editor.locator('.mm-save').isDisabled())) failures.push('入口を消したのに確定できる')
       const text = (await editor.locator('.mm-status').textContent()) ?? ''
       if (!text.includes('介助者メニュー')) failures.push(`確定できない理由に入口のことが出ていない: ${text}`)
       await editor.locator('.mm-discard').click()
+      // 1 回目の直後の押下は数えない
+      await page.waitForTimeout(500)
       await editor.locator('.mm-discard').click()
     })
 

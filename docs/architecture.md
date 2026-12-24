@@ -149,7 +149,7 @@ frontend/src/
     ├── idle-close.ts            # 無操作で自動的に閉じる時間の管理
     ├── useAutoNavigation.ts     # 自動ナビゲーションフック
     ├── weather.ts               # 天気予報取得（API キー無し・地域未設定は null）
-    └── weather-city.ts          # 天気の地域の入力規則（設定画面とデータ取り込みで共通）
+    └── weather-city.ts          # 天気の地域の入力規則（設定画面と設定の読み込みで共通）
 ```
 
 ### コンポーネント設計
@@ -323,7 +323,7 @@ POST /api/log
 
 **ほかのキー**（名前は `アプリ名:項目` にそろえる。旧名の読み替えはしない）:
 - localStorage `esuna:idb_migrated` — ボイスメモを IndexedDB へ移し終えた印（`'1'`）
-- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の書き出し・取り込みには含めない
+- localStorage `esuna:bbsCaution` — 掲示板に書く前の注意（「病院名・病室・本名は書かないでください」）を、この端末で読み上げた印（`'1'`。#164 段 8）。あれば、書き込む前に確かめる画面で注意を読まない。設定の保存ファイルには含めない
 - sessionStorage `esuna:selectedRSSFeed` — 記事画面が読む選択中の RSS フィード（`{ name, url }` の JSON）
 - sessionStorage `esuna:sw-update-time` — 更新の再読み込みのクールダウン時刻
 
