@@ -22,16 +22,10 @@ export const unbreakable = (text: string, rootFontSizePx = 16): string =>
 
 export let voiceHeading = markedBreaks(t('voiceCopy.heading'))
 
-export const voiceDescription = (size: string, rootFontSizePx = 16): string =>
-  markedBreaks(t('voiceCopy.description', { size: unbreakable(size, rootFontSizePx) }))
-
 /** ボタンの見た目の文字。容量は「111.0 MB）」を 1 まとまりにし、「約」の後ろだけで折り返せる。アクセシブル名は別に aria-label で持つ(ここの区切りを混ぜない) */
 export const startButtonLabel = (size: string, rootFontSizePx = 16): string =>
   markedBreaks(t('voiceCopy.startLabel', { size: unbreakable(size, rootFontSizePx) }))
 export const startButtonName = (size: string): string => t('voiceCopy.startName', { size })
-
-export const sizeLine = (size: string, rootFontSizePx = 16): string =>
-  `${markedBreaks(t('voiceCopy.sizeLine'))} ${unbreakable(size, rootFontSizePx)}`
 
 export let stopButtonLabel = markedBreaks(t('voiceCopy.stopLabel'))
 export let stopButtonName = t('voiceCopy.stopName')

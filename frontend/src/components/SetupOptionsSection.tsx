@@ -73,8 +73,6 @@ export default function SetupOptionsSection() {
 
   return (
     <div class="caregiver-item setup-options-section">
-      <h2>{t('setupOptions.heading')}</h2>
-      <p>{t('setupOptions.intro')}</p>
       <div class="voice-actions">
         <button
           type="button"

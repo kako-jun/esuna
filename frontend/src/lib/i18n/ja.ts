@@ -70,15 +70,15 @@ export const ja = {
   'caregiver.tabDelete': '削除',
   'caregiver.tabCredits': 'クレジット',
   'caregiver.tabAbout': 'このアプリ',
+  'caregiver.creditsVoice': '声',
+  'caregiver.creditsProhibit': '禁止事項',
+  'caregiver.creditsLicense': 'ライセンス',
   'caregiver.prevTabs': '前のタブを表示',
   'caregiver.nextTabs': '次のタブを表示',
   'caregiver.tablistLabel': '介助者メニューの分類',
   'caregiver.linkGuide': '利用ガイド',
-  'caregiver.linkGuideDesc': '使い方を説明したページを開きます。',
   'caregiver.linkFeedback': 'ご意見・ご感想の掲示板',
-  'caregiver.linkFeedbackDesc': 'ご意見やご感想を書き込める掲示板を開きます。',
   'caregiver.linkAuthor': '作者サイト',
-  'caregiver.linkAuthorDesc': '作者の公式サイトを開きます。',
   'caregiver.usageCount': '利用回数',
   'caregiver.usageLoading': '取得中',
   'caregiver.usageFailed': '取得できませんでした',
@@ -93,8 +93,6 @@ export const ja = {
   'caregiver.titleBreak': '介助者|メニュー',
   'caregiver.idleCaption': 'ボタンやリンクを60秒押さなければ、|設定に戻ります。',
   'caregiver.idleCaptionLarge': 'ボタンやリンクを|60秒|押さなければ、|設定に|戻ります。',
-  'caregiver.languageDesc':
-    '画面と読み上げの言語です。ボタンを押すと切り替わり、その場で保存されます。',
 
   // バックアップ(lib/data-backup.ts)
   'backup.keySettings': '設定',
@@ -239,11 +237,8 @@ export const ja = {
 
   // 声のダウンロード(lib/voice/voice-copy.ts)。「|」は折り返し位置
   'voiceCopy.heading': 'ダウンロードして|使う声',
-  'voiceCopy.description':
-    'ブラウザの声の|かわりに、|声のデータ|（{size}）を|ダウンロードして、|端末の中で作る声|（つくよみちゃん）で|読み上げます。|通信量に|ご注意ください。',
   'voiceCopy.startLabel': '声を|ダウンロード|して使う|（{size}）',
   'voiceCopy.startName': '声をダウンロードして使う（{size}）',
-  'voiceCopy.sizeLine': 'ダウンロードする|データ:',
   'voiceCopy.stopLabel': 'ダウンロード|した声を|使わない',
   'voiceCopy.stopName': 'ダウンロードした声を使わない',
   'voiceCopy.retryLabel': 'もう一度|ダウンロード|する',
@@ -442,21 +437,15 @@ export const ja = {
   'status.failure': '取得できませんでした',
   'status.blocked': '現在使えません',
   'install.done': 'アプリは|インストール|済みです。',
-  'install.canInstall': 'この端末にアプリとして|インストールできます。',
   'install.waitingNote':
     '端末の|案内に|従ってください。|完了しない|場合は、|次の|手順で|インストール|できます。',
-  'install.manualNote': 'アプリとして|インストールする|手順です。',
-  'weatherSection.currentNone': '今は設定していません。設定するまで、天気は読み上げません。',
+  'weatherSection.currentNone': '未設定',
   'weatherSection.current': '今の地域は {city} です。',
   'weatherSection.saved': '保存しました。{current}',
   'weatherSection.heading': '天気の地域',
-  'weatherSection.clearNote': '空欄で保存すると、設定していない状態に戻ります。',
-  'weatherSection.intro':
-    'アプリを開いたときに、この地域の天気を読み上げます。地域を設定するまでは、天気は読み上げません。',
   'weatherSection.label': '地域（例: Tokyo,JP）',
   'weatherSection.save': '保存',
   'install.button': 'アプリをインストール',
-  'voiceSection.creditNote': 'クレジットと禁止事項の全文は「クレジット」タブにあります。',
   'voiceSection.statusLabel': '状態:',
   'voiceSection.storedLabel': '端末内のデータ',
   'voiceSection.storedChecking': '確認中',
@@ -465,16 +454,9 @@ export const ja = {
   'voiceSection.persistedYes': '消されにくい設定です',
   'voiceSection.persistedNo': '端末の空きが少ないと消えることがあります',
   'voiceSection.delete': '端末内のデータを削除',
-  'autoplaySection.heading': 'おまかせの設定',
-  'autoplaySection.intro':
-    '本人が「おまかせを始める」を押したときに流すサービスと、1件ごとの再生時間を設定します。設定は押した時点で保存されます。',
   'autoplaySection.servicesLegend': '流すサービス',
-  'autoplaySection.radioNote':
-    'ラジオは、radiko を含む再生できる局が流れます。radiko はエリア外では再生できず、その場合は次のコンテンツへ進みます。',
   'autoplaySection.durationLegend': '1件の再生時間',
   'autoplaySection.minutes': '{minutes}分',
-  'autoplaySection.durationNote':
-    '時間が来るか、コンテンツが終わるか、どちらか早い方で次へ進みます。',
   'autoplaySection.endLegend': 'プレイリストを使い切ったら',
   'autoplaySection.endless': 'エンドレス（新しい組を作って流し続ける）',
   'autoplaySection.once': '1周で終える',
@@ -483,9 +465,6 @@ export const ja = {
   'autoplaySection.durationSet': '1件の再生時間を{minutes}分にしました',
   'autoplaySection.endlessSet': 'エンドレスにしました',
   'autoplaySection.onceSet': '1周で終える設定にしました',
-  'setupOptions.heading': '振動・表示・自動で次へ',
-  'setupOptions.intro':
-    '本人の画面から移した設定です。ボタンを押すと切り替わり、その場で保存されます。',
   'setupOptions.vibration': '振動：{state}',
   'setupOptions.theme': '表示：{state}',
   'setupOptions.themeLight': '明るい',

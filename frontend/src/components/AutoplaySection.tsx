@@ -40,9 +40,6 @@ export default function AutoplaySection() {
 
   return (
     <div class="caregiver-item autoplay-section">
-      <h2>{t('autoplaySection.heading')}</h2>
-      <p>{t('autoplaySection.intro')}</p>
-
       <fieldset>
         <legend>{t('autoplaySection.servicesLegend')}</legend>
         <For each={CONTENT_TYPES}>
@@ -57,7 +54,6 @@ export default function AutoplaySection() {
             </label>
           )}
         </For>
-        <p class="app-desc">{t('autoplaySection.radioNote')}</p>
       </fieldset>
 
       <fieldset>
@@ -77,7 +73,6 @@ export default function AutoplaySection() {
             </label>
           )}
         </For>
-        <p class="app-desc">{t('autoplaySection.durationNote')}</p>
       </fieldset>
 
       <fieldset>

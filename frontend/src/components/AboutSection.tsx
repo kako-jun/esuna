@@ -1,4 +1,5 @@
-import { For } from 'solid-js'
+import { For, createSignal } from 'solid-js'
+import { t } from '../lib/i18n'
 import {
   APP_PROHIBITIONS,
   APP_PROHIBITIONS_TITLE,
@@ -13,14 +14,39 @@ import {
   TSUKUYOMI_PROHIBITIONS_LEAD,
 } from '../lib/voice/credits'
 
+type Part = 'voice' | 'prohibit' | 'license'
+
+const PARTS = [
+  { id: 'voice', labelKey: 'caregiver.creditsVoice' },
+  { id: 'prohibit', labelKey: 'caregiver.creditsProhibit' },
+  { id: 'license', labelKey: 'caregiver.creditsLicense' },
+] as const
+
 /**
  * 「クレジット」タブ。つくよみちゃんのクレジット(テンプレート 1)・禁止事項・第三者ライセンス。
  * 文字は小さく・薄くしない(規約で、読みづらい表示は禁止されている)。
  */
 export default function AboutSection() {
+  const [part, setPart] = createSignal<Part>('voice')
   return (
     <div class="caregiver-item caregiver-credits">
-      <section aria-labelledby="credits-voice-title">
+      {/* 長いので、声・禁止事項・ライセンスを切り替えて出す(中身は全部 DOM に置き、hidden で隠す) */}
+      <div class="voice-actions credits-parts" role="group" aria-label={t('caregiver.tabCredits')}>
+        <For each={PARTS}>
+          {(item) => (
+            <button
+              type="button"
+              class={`caregiver-button credits-part-${item.id}`}
+              aria-pressed={part() === item.id}
+              onClick={() => setPart(item.id)}
+            >
+              {t(item.labelKey)}
+            </button>
+          )}
+        </For>
+      </div>
+
+      <section aria-labelledby="credits-voice-title" hidden={part() !== 'voice'}>
         <h2 id="credits-voice-title">ダウンロードした声のクレジット</h2>
         <p>{TSUKUYOMI_CREDIT_LEAD}</p>
         <p>
@@ -44,20 +70,28 @@ export default function AboutSection() {
         </p>
       </section>
 
-      <section aria-labelledby="credits-prohibit-title">
-        <h2 id="credits-prohibit-title">禁止事項</h2>
-        <p>{TSUKUYOMI_PROHIBITIONS_LEAD}</p>
-        <ul class="credit-list">
-          <For each={TSUKUYOMI_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
-        </ul>
-        <h3>{APP_PROHIBITIONS_TITLE}</h3>
-        <p>{APP_PROHIBITIONS_LEAD}</p>
-        <ul class="credit-list">
-          <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
-        </ul>
+      <section
+        class="credits-prohibit"
+        aria-labelledby="credits-prohibit-title"
+        hidden={part() !== 'prohibit'}
+      >
+        <div>
+          <h2 id="credits-prohibit-title">禁止事項</h2>
+          <p>{TSUKUYOMI_PROHIBITIONS_LEAD}</p>
+          <ul class="credit-list">
+            <For each={TSUKUYOMI_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
+          </ul>
+        </div>
+        <div>
+          <h3>{APP_PROHIBITIONS_TITLE}</h3>
+          <p>{APP_PROHIBITIONS_LEAD}</p>
+          <ul class="credit-list">
+            <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
+          </ul>
+        </div>
       </section>
 
-      <section aria-labelledby="credits-third-title">
+      <section aria-labelledby="credits-third-title" hidden={part() !== 'license'}>
         <h2 id="credits-third-title">第三者ライセンス</h2>
         <p>ダウンロードした声は、次のソフトウェアを使っています。</p>
         <For each={THIRD_PARTY_LICENSES}>

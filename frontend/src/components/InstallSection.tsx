@@ -30,25 +30,16 @@ export default function InstallSection() {
           <p>{markedBreaks(t('install.done'))}</p>
         </Match>
         <Match when={state() === 'prompt'}>
-          <p class="caregiver-fit" style={{ '--fit-chars': '22.2' }}>
-            {/* 1 行に入らない幅では、長さがそろうこの位置だけで 2 行にする */}
-            {markedBreaks(t('install.canInstall'))}
-          </p>
           <button type="button" class="caregiver-button" onClick={() => void promptInstall()}>
             {t('install.button')}
           </button>
         </Match>
       </Switch>
       <Show when={showsInstallSteps(state())}>
-        {/* 手順の前の短い案内は 1 行に収める。確認画面を出している間の長い案内は折り返す */}
-        <p
-          classList={{ 'caregiver-fit': state() !== 'waiting' }}
-          style={{ '--fit-chars': '19.2' }}
-        >
-          {markedBreaks(
-            state() === 'waiting' ? t('install.waitingNote') : t('install.manualNote'),
-          )}
-        </p>
+        {/* 確認画面を出している間だけ、手順の前に案内を出す */}
+        <Show when={state() === 'waiting'}>
+          <p>{markedBreaks(t('install.waitingNote'))}</p>
+        </Show>
         <ol class="install-steps">
           <For each={INSTALL_STEPS[getInstallGuide(window.navigator)]}>
             {(step) => <li>{markedBreaks(step)}</li>}

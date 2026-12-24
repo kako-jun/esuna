@@ -70,15 +70,15 @@ export const en: Record<MessageKey, string> = {
   'caregiver.tabDelete': 'Delete',
   'caregiver.tabCredits': 'Credits',
   'caregiver.tabAbout': 'About',
+  'caregiver.creditsVoice': 'Voice',
+  'caregiver.creditsProhibit': 'Prohibited',
+  'caregiver.creditsLicense': 'Licenses',
   'caregiver.prevTabs': 'Show previous tabs',
   'caregiver.nextTabs': 'Show next tabs',
   'caregiver.tablistLabel': 'Caregiver menu categories',
   'caregiver.linkGuide': 'User guide',
-  'caregiver.linkGuideDesc': 'Opens a page explaining how to use the app.',
   'caregiver.linkFeedback': 'Feedback board',
-  'caregiver.linkFeedbackDesc': 'Opens a board where you can post opinions and feedback.',
   'caregiver.linkAuthor': 'Author site',
-  'caregiver.linkAuthorDesc': "Opens the author's official site.",
   'caregiver.usageCount': 'Times used',
   'caregiver.usageLoading': 'Loading',
   'caregiver.usageFailed': 'Could not load',
@@ -95,8 +95,6 @@ export const en: Record<MessageKey, string> = {
     'If no button or link is pressed for 60 seconds,|this returns to Settings.',
   'caregiver.idleCaptionLarge':
     'If no button or link|is pressed for 60 seconds,|this returns to Settings.',
-  'caregiver.languageDesc':
-    'Language for the screen and speech. Pressing a button switches it and saves it right away.',
 
   'backup.keySettings': 'Settings',
   'backup.keyFavorites': 'Favorites',
@@ -229,11 +227,8 @@ export const en: Record<MessageKey, string> = {
     'Enter the area as text. To separate the country, join it with a comma, like Tokyo,JP.',
 
   'voiceCopy.heading': 'Downloaded|voice',
-  'voiceCopy.description':
-    'Instead of the|browser voice,|this downloads|voice data|({size}) and reads aloud with a voice made on the device|(Tsukuyomi-chan).|Please mind|your data usage.',
   'voiceCopy.startLabel': 'Download|and use|the voice|({size})',
   'voiceCopy.startName': 'Download and use the voice ({size})',
-  'voiceCopy.sizeLine': 'Data to|download:',
   'voiceCopy.stopLabel': 'Stop using|the downloaded|voice',
   'voiceCopy.stopName': 'Stop using the downloaded voice',
   'voiceCopy.retryLabel': 'Download|again',
@@ -433,22 +428,15 @@ export const en: Record<MessageKey, string> = {
   'status.failure': 'Could not load',
   'status.blocked': 'Not available now',
   'install.done': 'The app is|already|installed.',
-  'install.canInstall': 'You can|install this|as an app|on this device.',
   'install.waitingNote':
     'Follow|the device|instructions.|If it does not|finish,|you can install|with the|following steps.',
-  'install.manualNote': 'Steps to|install this|as an app.',
-  'weatherSection.currentNone':
-    'Not set right now. Until you set it, the weather will not be read aloud.',
+  'weatherSection.currentNone': 'Not set',
   'weatherSection.current': 'The current area is {city}.',
   'weatherSection.saved': 'Saved. {current}',
   'weatherSection.heading': 'Weather area',
-  'weatherSection.clearNote': 'Save it empty to return to the unset state.',
-  'weatherSection.intro':
-    'When you open the app, the weather for this area is read aloud. Until you set an area, the weather will not be read aloud.',
   'weatherSection.label': 'Area (example: Tokyo,JP)',
   'weatherSection.save': 'Save',
   'install.button': 'Install the app',
-  'voiceSection.creditNote': 'The full credits and prohibitions are in the Credits tab.',
   'voiceSection.statusLabel': 'Status:',
   'voiceSection.storedLabel': 'Data on this device',
   'voiceSection.storedChecking': 'Checking',
@@ -457,16 +445,9 @@ export const en: Record<MessageKey, string> = {
   'voiceSection.persistedYes': 'Set to be hard to delete',
   'voiceSection.persistedNo': 'It may be deleted when the device runs low on space',
   'voiceSection.delete': 'Delete the data on this device',
-  'autoplaySection.heading': 'Autoplay settings',
-  'autoplaySection.intro':
-    'Set the services played when the user presses "Start autoplay", and how long each item plays. Settings are saved as soon as you change them.',
   'autoplaySection.servicesLegend': 'Services to play',
-  'autoplaySection.radioNote':
-    'For radio, playable stations including radiko are played. radiko cannot play outside its area; in that case it moves to the next content.',
   'autoplaySection.durationLegend': 'Play time per item',
   'autoplaySection.minutes': '{minutes} min',
-  'autoplaySection.durationNote':
-    'It moves on when the time comes or the content ends, whichever is sooner.',
   'autoplaySection.endLegend': 'When the playlist runs out',
   'autoplaySection.endless': 'Endless (make a new set and keep playing)',
   'autoplaySection.once': 'Finish after one round',
@@ -475,9 +456,6 @@ export const en: Record<MessageKey, string> = {
   'autoplaySection.durationSet': 'Play time per item set to {minutes} minutes',
   'autoplaySection.endlessSet': 'Set to endless',
   'autoplaySection.onceSet': 'Set to finish after one round',
-  'setupOptions.heading': 'Vibration, display, and moving on automatically',
-  'setupOptions.intro':
-    "Settings moved from the user's screen. Pressing a button switches it and saves it right away.",
   'setupOptions.vibration': 'Vibration: {state}',
   'setupOptions.theme': 'Display: {state}',
   'setupOptions.themeLight': 'Light',
