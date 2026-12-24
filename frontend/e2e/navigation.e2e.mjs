@@ -2001,6 +2001,112 @@ async function checkPanelsEditor(chromium) {
       await pressLabel(page, LABELS.back)
       await waitForCell(page, LABELS.main.news)
     })
+
+    // ここから、言語の違うファイルと保存の失敗。前の段で標準に戻っているので、保存値は空から始まる
+    const stored = () => page.evaluate(() => localStorage.getItem('esuna:panels'))
+    const tab = (name) => page.getByRole('tab', { name, exact: true }).click()
+    const switchLanguage = async (from, to, panelsTab) => {
+      await tab(from)
+      await page.locator(`.language-${to}`).click()
+      await tab(panelsTab)
+      await page.waitForSelector('.mm-editor')
+    }
+    const failSave = () =>
+      page.evaluate(() => {
+        window.__setItem = Storage.prototype.setItem
+        Storage.prototype.setItem = () => {
+          throw new Error('quota')
+        }
+      })
+    const restoreSave = () => page.evaluate(() => (Storage.prototype.setItem = window.__setItem))
+    const title = editor.locator('.mm-screen-title')
+    const alertText = async () => (await editor.locator('[role="alert"]').allTextContents()).join(' ')
+    /** 横にはみ出さないか(ページ全体と、マス目の各マス) */
+    const checkWidth = async (name) => {
+      for (const width of [390, 320]) {
+        await page.setViewportSize({ width, height: 844 })
+        const over = await page.evaluate(() => {
+          const limit = document.documentElement.clientWidth
+          const found = [...document.querySelectorAll('.mm-editor, .mm-grid, .mm-cell, .mm-actions button')]
+            .filter((el) => {
+              const box = el.getBoundingClientRect()
+              return box.width > 0 && (box.left < -0.5 || box.right > limit + 0.5)
+            })
+            .map((el) => `${el.className} ${el.getBoundingClientRect().right}`)
+          const scroller = document.querySelector('.mm-editor')
+          if (scroller.scrollWidth > scroller.clientWidth + 1) found.push(`mm-editor scrollWidth ${scroller.scrollWidth}`)
+          if (document.documentElement.scrollWidth > limit + 1) found.push(`page scrollWidth ${document.documentElement.scrollWidth}`)
+          return found
+        })
+        if (over.length > 0) failures.push(`${width}px の${name}が横にはみ出す: ${over.slice(0, 3).join(' / ')}`)
+      }
+      await page.setViewportSize({ width: 1024, height: 768 })
+    }
+    let enFile
+
+    await step('確定が保存できなければ下書きが残る', async () => {
+      await openPanelsTab()
+      const [download] = await Promise.all([page.waitForEvent('download'), editor.locator('.mm-file-save').click()])
+      const fs = await import('node:fs')
+      const yaml = fs.readFileSync(await download.path(), 'utf-8')
+      // 日本語の保存値を作っておく
+      await title.fill('うちのメニュー')
+      await editor.locator('.mm-save').click()
+      enFile = yaml.replace('locale: ja', 'locale: en')
+      const before = await stored()
+      await title.fill('書きかけ')
+      await failSave()
+      await editor.locator('.mm-save').click()
+      await restoreSave()
+      if (!(await alertText()).includes('保存できませんでした')) failures.push('確定の保存の失敗を知らせない')
+      if ((await title.inputValue()) !== '書きかけ' || (await editor.locator('.mm-save').count()) !== 1) failures.push('確定の保存の失敗で下書きが消えた')
+      if ((await stored()) !== before) failures.push('確定の保存の失敗で保存値が変わった')
+      await editor.locator('.mm-discard').click()
+      await page.waitForTimeout(500)
+      await editor.locator('.mm-discard').click()
+      await checkWidth('マス目')
+    })
+
+    const loadEnFile = async () => {
+      await editor.locator('.mm-file-input').setInputFiles({ name: 'en.yaml', mimeType: 'application/yaml', buffer: Buffer.from(enFile) })
+      await page.waitForSelector('.mm-preview')
+    }
+
+    await step('別の言語のファイル: 下書きの警告・やめる・保存の失敗', async () => {
+      await switchLanguage('使用準備', 'en', 'Panels')
+      await title.fill('Draft title')
+      await switchLanguage('Setup', 'ja', 'パネル')
+      const before = await stored()
+      await loadEnFile()
+      const text = await editor.locator('.mm-preview').textContent()
+      if (!text.includes('確定していない変更は消えます')) failures.push('別の言語に下書きがあるのに警告が無い')
+      await checkWidth('確認の画面')
+      await editor.locator('.mm-preview .mm-cancel').click()
+      if ((await stored()) !== before) failures.push('「やめる」で保存値が変わった')
+
+      await loadEnFile()
+      await failSave()
+      await editor.locator('.mm-yes').click()
+      await restoreSave()
+      if (!(await alertText()).includes('保存できませんでした')) failures.push('読み込みの保存の失敗を知らせない')
+      if ((await stored()) !== before) failures.push('読み込みの保存の失敗で保存値が変わった')
+      await switchLanguage('使用準備', 'en', 'Panels')
+      if ((await title.inputValue()) !== 'Draft title') failures.push('読み込みの保存の失敗で下書きが消えた')
+      await switchLanguage('Setup', 'ja', 'パネル')
+    })
+
+    await step('別の言語のファイル: 読み込むとその言語の下書きが消え、表示中の言語は変わらない', async () => {
+      const before = JSON.parse(await stored())
+      await loadEnFile()
+      await editor.locator('.mm-yes').click()
+      const after = JSON.parse(await stored())
+      if (JSON.stringify(after.ja) !== JSON.stringify(before.ja)) failures.push('別の言語の読み込みで表示中の言語の保存値が変わった')
+      if (after.en?.locale !== 'en') failures.push('読み込んだ言語に保存されていない')
+      if ((await title.inputValue()) !== 'うちのメニュー') failures.push('表示中の画面が変わった')
+      await switchLanguage('使用準備', 'en', 'Panels')
+      if ((await title.inputValue()) === 'Draft title' || (await editor.locator('.mm-save').count()) !== 0) failures.push('読み込んだ後も、その言語の下書きが残っている')
+      await switchLanguage('Setup', 'ja', 'パネル')
+    })
   })
 }
 
