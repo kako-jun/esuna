@@ -4,11 +4,11 @@
 //
 // - boot-and-navigate: 起動で9マスが出る → お気に入りと道具 → 音声メモ画面 → 戻る → 戻る でメインへ戻る
 // - settings-and-help: メインから設定・ヘルプへ入って戻れる / 設定・ヘルプからヘルプへ入って戻れる
-// - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは7つ(使用準備/音声/おまかせ/パネル/データ/クレジット/このアプリ)・矢印キーで循環・
+// - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは8つ(使用準備/音声/おまかせ/パネル/設定の保存/削除/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク+インデントした説明文
 // - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ見た目(色・文字サイズ・太さ・行の高さ)と見出し→本文の距離(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
-// - data-tab: 「データ」タブの書き出し→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
+// - data-tab: 「設定の保存」タブの保存→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
 // - weather-speech: ダミーキーの別 dist＋天気 API のモックで、取得できたときだけ天気が読まれ、応答なし・時間切れ・不正 JSON・未設定では挨拶と時刻だけが読まれる
 // - voice-tab-copy: 音声タブの文言(見出し・ボタンに容量・「内蔵」が出ない・クレジットタブの見出し)。ボタンは押さない(111MB を取らない)
@@ -23,9 +23,9 @@
 //   auto + OS light では表示ボタンを押すと保存値が明示の dark になり data-theme・theme-color・ラベルが追随し、もう一度で light に戻る
 // - panels-editor: 「パネル」タブ(#164 段 6)。編集画面でメインメニューの「ニュース」の名前を変えて保存すると、
 //   本人の画面に出て読み上げにも使われ、保存は esuna:panels に入る/介助者メニューへの入口を消すと保存できない/
-//   「データ」タブでパネルのファイルを書き出し、誤りのあるファイルは取り込まず、正しいファイルは「はい」で置き換わる/
+//   同じ「パネル」タブでパネルのファイルを保存し、誤りのあるファイルは取り込まず、正しいファイルは「はい」で置き換わる/
 //   「全部の画面を標準に戻す」で元に戻る/介助者メニューを閉じると設定・ヘルプへ戻る
-// - caregiver-data-deletion: 「データ」タブの削除欄(#113)。押しただけでは消えず確認が出て初期フォーカスは「いいえ、やめる」/
+// - caregiver-data-deletion: 「削除」タブ(#113)。押しただけでは消えず確認が出て初期フォーカスは「やめる」/
 //   やめると残る/確定で対象 1 件だけ消える/最後の 1 件で「〜はありません」/「はい、削除する」の二重押しでも 1 件だけ
 // - bbs-write: 掲示板に書く(#164 段 8)。掲示板の画面の 3「書く」から文字盤(行 → 字)で書き、書き込む前の確認で
 //   注意(初めての 1 回だけ)と書く文を読み、5 で書く。連投の制限(429)では確認の画面に残る。書く要求は GET の
@@ -119,7 +119,7 @@ async function checkCaregiverTabs(chromium) {
     await page.waitForSelector('[role="tablist"]')
 
     const labels = await page.locator('[role="tab"]').allTextContents()
-    const expected = ['使用準備', '音声', 'おまかせ', 'パネル', 'データ', 'クレジット', 'このアプリ']
+    const expected = ['使用準備', '音声', 'おまかせ', 'パネル', '設定の保存', '削除', 'クレジット', 'このアプリ']
     if (JSON.stringify(labels) !== JSON.stringify(expected)) {
       failures.push(`タブの並びが違う: ${JSON.stringify(labels)}`)
     }
@@ -127,14 +127,14 @@ async function checkCaregiverTabs(chromium) {
       failures.push('「ライセンス」タブがある(第三者ライセンスはクレジットタブ内)')
     }
 
-    // 矢印キーで 7 タブを循環する(右へ 7 回で元に戻る)
+    // 矢印キーで 7 タブを循環する(右へ 8 回で元に戻る)
     await page.getByRole('tab', { name: '使用準備' }).focus()
     const seen = []
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 8; i++) {
       await page.keyboard.press('ArrowRight')
       seen.push(await page.evaluate(() => document.activeElement?.textContent?.trim()))
     }
-    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'おまかせ', 'パネル', 'データ', 'クレジット', 'このアプリ', '使用準備'])) {
+    if (JSON.stringify(seen) !== JSON.stringify(['音声', 'おまかせ', 'パネル', '設定の保存', '削除', 'クレジット', 'このアプリ', '使用準備'])) {
       failures.push(`右矢印の循環が違う: ${JSON.stringify(seen)}`)
     }
     await page.keyboard.press('ArrowLeft')
@@ -393,11 +393,11 @@ async function checkDataTab(chromium) {
     await page.reload()
     await page.waitForSelector('[role="gridcell"]')
     await openCaregiverMenu(page)
-    await page.getByRole('tab', { name: 'データ' }).click()
+    await page.getByRole('tab', { name: '設定の保存' }).click()
 
-    const panel = (await page.locator('#caregiver-tabpanel').textContent()) ?? ''
-    for (const needle of ['含まれるもの', '含まれないもの', '録音したメモ']) {
-      if (!panel.includes(needle)) failures.push(`データタブに「${needle}」の案内が出ていない`)
+    const buttons = await page.locator('#caregiver-tabpanel button').allTextContents()
+    if (JSON.stringify(buttons.map((b) => b.trim())) !== JSON.stringify(['保存', '読み込む'])) {
+      failures.push(`設定の保存タブのボタンが違う: ${JSON.stringify(buttons)}`)
     }
 
     // 書き出し: ファイル名・中身
@@ -445,7 +445,7 @@ async function checkDataTab(chromium) {
     const focusedClass = await page.evaluate(() => document.activeElement?.className ?? '')
     if (!focusedClass.includes('data-confirm-no')) failures.push(`確認の初期フォーカスが「いいえ」でない: ${focusedClass}`)
     const live = await page.locator('.data-status').evaluate((el) => ({ role: el.getAttribute('role'), text: el.textContent }))
-    if (live.role !== 'status' || !live.text.includes('よろしいですか')) failures.push(`確認の質問が status に出ていない: ${JSON.stringify(live)}`)
+    if (live.role !== 'status' || !live.text.includes('.json') && !live.text.includes(path.split('/').pop())) failures.push(`確認の質問が status に出ていない: ${JSON.stringify(live)}`)
     await page.locator('.data-confirm-no').click()
     if ((await page.evaluate(() => JSON.parse(localStorage.getItem('esuna')).favorites)) !== undefined) failures.push('「いいえ」でデータが書き換わった')
     await page.locator('.data-file-input').setInputFiles(path)
@@ -474,7 +474,7 @@ async function checkDataTab(chromium) {
       await enPage.reload()
       await enPage.waitForSelector('[role="gridcell"]')
       await openCaregiverMenu(enPage)
-      await enPage.getByRole('tab', { name: 'データ' }).click()
+      await enPage.getByRole('tab', { name: '設定の保存' }).click()
       const noLanguage = JSON.stringify({ app: 'esuna', version: 1, data: { settings: { ui: { theme: 'light' } } } })
       await enPage.locator('.data-file-input').setInputFiles({ name: 'no-language.json', mimeType: 'application/json', buffer: Buffer.from(noLanguage) })
       await enPage.waitForSelector('.data-confirm')
@@ -1075,7 +1075,7 @@ async function checkFavoritesAndProgress(chromium) {
     // (d) 書き出し → 全消去 → 取り込みで、お気に入りと続きからが戻る
     await goHome()
     await openCaregiverMenu(page)
-    await page.getByRole('tab', { name: 'データ' }).click()
+    await page.getByRole('tab', { name: '設定の保存' }).click()
     const before = await store()
     const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.data-export').click()])
     const file = await download.path()
@@ -1796,7 +1796,7 @@ async function checkCaregiverSetupOptions(chromium) {
 
 /**
  * 「データ」タブの削除欄 (#113 T-07〜T-10・T-13)。お気に入り 2 件・前回の続き 1 件・タイマー 2 件を種まきする。
- * 削除は対象を選んでから確認する 2 段階で、確認の初期フォーカスは「いいえ、やめる」
+ * 削除は対象を選んでから確認する 2 段階で、確認の初期フォーカスは「やめる」
  */
 async function checkCaregiverDataDeletion(chromium) {
   return withPage(chromium, async (page, failures) => {
@@ -1817,7 +1817,7 @@ async function checkCaregiverDataDeletion(chromium) {
     await page.reload()
     await page.waitForSelector('[role="gridcell"]')
     await openCaregiverMenu(page)
-    await page.getByRole('tab', { name: 'データ' }).click()
+    await page.getByRole('tab', { name: '削除' }).click()
     await page.waitForSelector('.data-deletion-section')
 
     const stored = () => page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}'))
@@ -1832,16 +1832,16 @@ async function checkCaregiverDataDeletion(chromium) {
       await page.waitForTimeout(200)
     }
 
-    // T-07: 「削除」を押しただけでは消えず、確認が出て、フォーカスは「いいえ、やめる」
+    // T-07: 「削除」を押しただけでは消えず、確認が出て、フォーカスは「やめる」
     await deleteButtonFor('お気に入り甲').click()
     await page.waitForSelector('.data-deletion-section .data-confirm')
     if ((await stored()).favorites?.length !== 2) failures.push('T-07: 「削除」を押しただけでお気に入りが消えた')
     if (!(await status()).includes('「お気に入り甲」を削除します。よろしいですか')) failures.push(`T-07: 確認の文が状態表示に出ていない: ${await status()}`)
     await page
-      .waitForFunction(() => document.activeElement?.textContent?.includes('いいえ、やめる'), null, { timeout: 3000 })
+      .waitForFunction(() => document.activeElement?.textContent?.includes('やめる'), null, { timeout: 3000 })
       .catch(() => {})
     const focused = await page.evaluate(() => document.activeElement?.textContent?.trim() ?? '')
-    if (!focused.includes('いいえ、やめる')) failures.push(`T-07: 確認の初期フォーカスが「いいえ、やめる」でない: ${focused}`)
+    if (!focused.includes('やめる')) failures.push(`T-07: 確認の初期フォーカスが「やめる」でない: ${focused}`)
 
     // T-08: やめると対象は残り、「削除をやめました」が出る
     await page.locator('.data-deletion-section .data-delete-cancel').click()
@@ -1887,7 +1887,7 @@ async function checkCaregiverDataDeletion(chromium) {
   })
 }
 
-/** 「パネル」タブの編集画面と、「データ」タブのパネルのファイル (#164 段 6) */
+/** 「パネル」タブのマス目の編集と、パネルのファイルの保存・読み込み (#164) */
 async function checkPanelsEditor(chromium) {
   return withPage(chromium, async (page, failures) => {
     const step = async (name, fn) => {
@@ -1898,32 +1898,29 @@ async function checkPanelsEditor(chromium) {
       }
     }
     const editor = page.locator('.mm-editor')
-    const openEditorScreen = async (path) => {
-      await editor.locator('.mm-screen-button').filter({ hasText: path }).first().click()
-    }
-    const openEditorPanel = async (label) => {
-      await editor.locator('.mm-panel-button').filter({ has: page.locator('.mm-row-label', { hasText: label }) }).first().click()
+    const cell = (label) =>
+      editor.locator('.mm-cell').filter({ has: page.locator('.mm-name', { hasText: label }) }).first()
+    const openScreen = async (label) => cell(label).locator('.mm-open-screen').click()
+    const openPanel = async (label) => cell(label).locator('.mm-panel-button').click()
+    const openPanelsTab = async () => {
+      await openCaregiverMenu(page)
+      await page.getByRole('tab', { name: 'パネル' }).click()
+      await page.waitForSelector('.mm-editor')
     }
     const closeCaregiver = async () => {
       await page.locator('.caregiver-header .caregiver-button').click()
       await page.waitForSelector('[role="gridcell"]')
     }
 
-    await step('名前を変えて保存すると本人の画面に出る', async () => {
-      await openCaregiverMenu(page)
-      await page.getByRole('tab', { name: 'パネル' }).click()
-      await page.waitForSelector('.mm-editor')
-      const panelText = (await page.locator('#caregiver-tabpanel').textContent()) ?? ''
-      if (!panelText.includes('本人の画面のパネル')) failures.push('パネルタブの見出しが無い')
-      if (!panelText.includes('メインメニューからの階層')) failures.push('画面の一覧の説明が esuna の言葉(メインメニュー)でない')
-      await openEditorScreen('メインメニュー')
-      // 9 マスの番号の順に、固定マス(8・9)も出る
-      const rows = await editor.locator('.mm-panel-row .mm-position').allTextContents()
-      if (rows.length !== 9) failures.push(`メインメニューの行が 9 でない: ${rows.length}`)
-      await openEditorPanel('ニュース')
+    await step('名前を変えて確定すると本人の画面に出る', async () => {
+      await openPanelsTab()
+      // 本人の画面と同じ 9 マス
+      const cells = await editor.locator('.mm-cell').count()
+      if (cells !== 9) failures.push(`メインメニューのマスが 9 でない: ${cells}`)
+      await openPanel('ニュース')
       await editor.locator('.mm-label').fill('新聞')
+      await editor.locator('.mm-done').click()
       await editor.locator('.mm-save').click()
-      await page.waitForFunction(() => document.querySelector('.mm-editor')?.textContent?.includes('保存しました'))
       const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna:panels') ?? 'null'))
       if (stored?.ja?.screens?.[0]?.panels?.[0]?.label !== '新聞') failures.push(`esuna:panels に保存されていない: ${JSON.stringify(stored?.ja?.screens?.[0]?.panels?.[0])}`)
       if ('panels' in (await page.evaluate(() => JSON.parse(localStorage.getItem('esuna') ?? '{}')))) failures.push('設定のキーにパネルが入った')
@@ -1943,71 +1940,58 @@ async function checkPanelsEditor(chromium) {
       await waitForCell(page, '新聞')
     })
 
-    await step('介助者メニューへの入口を消すと保存できない', async () => {
-      await openCaregiverMenu(page)
-      await page.getByRole('tab', { name: 'パネル' }).click()
-      await page.waitForSelector('.mm-editor')
-      await openEditorScreen('介助者メニュー')
-      await openEditorPanel('介助者メニューを開く')
-      const notes = (await editor.textContent()) ?? ''
-      if (!notes.includes('介助者メニューへの入口')) failures.push('入口のパネルに説明が出ていない')
-      await editor.locator('.mm-remove .mm-danger').click()
-      await editor.locator('.mm-remove .mm-danger').click()
-      await editor.locator('.mm-save').click()
-      const text = (await editor.textContent()) ?? ''
-      if (!text.includes('保存しませんでした')) failures.push('入口を消したのに保存を止めない')
-      if (!text.includes('介助者メニューへの入口')) failures.push('保存できない理由に入口のことが出ていない')
-      const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('esuna:panels')))
-      const confirm = stored.ja.screens.find((s) => s.id === 'caregiver-confirm')
-      if (!confirm.panels.some((p) => p.type === 'builtin' && p.name === 'caregiver-menu')) failures.push('入口が消えた形で保存された')
-      // 変更を捨てる
-      await editor.locator('.mm-discard .mm-danger').click()
-      await editor.locator('.mm-discard .mm-danger').click()
+    await step('介助者メニューへの入口を消すと確定できない', async () => {
+      await openPanelsTab()
+      await openScreen(LABELS.main.settings)
+      await openScreen(LABELS.settings.caregiver)
+      await openPanel(LABELS.settings.caregiverOpen)
+      await editor.locator('.mm-remove').click()
+      await editor.locator('.mm-remove').click()
+      if (!(await editor.locator('.mm-save').isDisabled())) failures.push('入口を消したのに確定できる')
+      const text = (await editor.locator('.mm-status').textContent()) ?? ''
+      if (!text.includes('介助者メニュー')) failures.push(`確定できない理由に入口のことが出ていない: ${text}`)
+      await editor.locator('.mm-discard').click()
+      await editor.locator('.mm-discard').click()
     })
 
-    await step('データタブでパネルのファイルを書き出し・取り込む', async () => {
-      await page.getByRole('tab', { name: 'データ' }).click()
-      const [download] = await Promise.all([page.waitForEvent('download'), page.locator('.panels-export').click()])
+    await step('パネルタブでパネルのファイルを保存・読み込む', async () => {
+      await openPanelsTab().catch(() => {})
+      const [download] = await Promise.all([page.waitForEvent('download'), editor.locator('.mm-file-save').click()])
       if (!/^esuna-panels-ja-\d{4}-\d{2}-\d{2}\.yaml$/.test(download.suggestedFilename())) failures.push(`パネルのファイル名が違う: ${download.suggestedFilename()}`)
       const fs = await import('node:fs')
       const yaml = fs.readFileSync(await download.path(), 'utf-8')
-      if (!yaml.startsWith('format: masumel/1\napp: esuna\n')) failures.push('書き出したファイルが masumel/1 の形でない')
-      if (!yaml.includes('label: 新聞')) failures.push('書き出したファイルに変えた名前が無い')
+      if (!yaml.startsWith('format: masumel/1\napp: esuna\n')) failures.push('保存したファイルが masumel/1 の形でない')
+      if (!yaml.includes('label: 新聞')) failures.push('保存したファイルに変えた名前が無い')
       if (yaml.includes('"speech"') || yaml.includes('volume:')) failures.push('パネルのファイルに設定が入った')
 
-      // 誤りのあるファイルは取り込まず、理由を出す。今のパネルは変わらない
+      // 誤りのあるファイルは読み込まず、理由を出す。今のパネルは変わらない
       const before = await page.evaluate(() => localStorage.getItem('esuna:panels'))
       const broken = yaml.replace('to: news-hub', 'to: nowhere')
-      await page.locator('.panels-file-input').setInputFiles({ name: 'broken.yaml', mimeType: 'application/yaml', buffer: Buffer.from(broken) })
-      await page.waitForFunction(() => document.querySelector('.panels-status')?.textContent?.includes('取り込みません'))
-      const issues = (await page.locator('.panels-issues').textContent()) ?? ''
-      if (!issues.includes('nowhere')) failures.push(`理由に行き先の画面が出ていない: ${issues}`)
-      if ((await page.locator('.panels-confirm').count()) > 0) failures.push('誤りのあるファイルで確認が出た')
+      await editor.locator('.mm-file-input').setInputFiles({ name: 'broken.yaml', mimeType: 'application/yaml', buffer: Buffer.from(broken) })
+      await page.waitForFunction(() => document.querySelector('.mm-status')?.textContent?.includes('nowhere'))
+      if ((await editor.locator('.mm-preview').count()) > 0) failures.push('誤りのあるファイルで確認が出た')
       if ((await page.evaluate(() => localStorage.getItem('esuna:panels'))) !== before) failures.push('誤りのあるファイルでパネルが変わった')
 
-      // 正しいファイルは、「はい」で置き換わる(初期フォーカスは「いいえ」)
+      // 正しいファイルは、読み込んだ後のマス目を見てから置き換える(初期フォーカスは「やめる」)
       const next = yaml.replace('label: 新聞', 'label: 朝刊')
-      await page.locator('.panels-file-input').setInputFiles({ name: 'next.yaml', mimeType: 'application/yaml', buffer: Buffer.from(next) })
-      await page.waitForSelector('.panels-confirm')
-      // 確認に、ファイルのあらましと、今のパネルから変わる画面が出る(#164 段 9。masumel の仕様 11.2)
-      const summary = await page.locator('.panels-summary li').allTextContents()
-      if (!summary.some((line) => /^画面が \d+ 個、パネルが \d+ 個あります。$/.test(line))) failures.push(`確認に画面とパネルの数が無い: ${summary}`)
-      if (!summary.some((line) => line.startsWith('中身が変わる画面（1 個）: '))) failures.push(`確認に変わる画面が無い: ${summary}`)
-      const focused = await page.evaluate(() => document.activeElement?.className ?? '')
-      if (!focused.includes('panels-confirm-no')) failures.push(`確認の初期フォーカスが「いいえ」でない: ${focused}`)
-      await page.locator('.panels-confirm-yes').click()
-      await page.waitForFunction(() => document.querySelector('.panels-status')?.textContent?.includes('取り込みました'))
+      await editor.locator('.mm-file-input').setInputFiles({ name: 'next.yaml', mimeType: 'application/yaml', buffer: Buffer.from(next) })
+      await page.waitForSelector('.mm-preview')
+      const changed = await editor.locator('.mm-cell.mm-changed .mm-name').allTextContents()
+      if (!changed.includes('朝刊')) failures.push(`変わるマスに色が無い: ${changed}`)
+      await page
+        .waitForFunction(() => document.activeElement?.classList.contains('mm-cancel'), null, { timeout: 3000 })
+        .catch(() => failures.push('確認の初期フォーカスが「やめる」でない'))
+      await editor.locator('.mm-yes').click()
       await closeCaregiver()
       await pressLabel(page, LABELS.back)
       await waitForCell(page, '朝刊')
     })
 
     await step('全部の画面を標準に戻す', async () => {
-      await openCaregiverMenu(page)
-      await page.getByRole('tab', { name: 'パネル' }).click()
-      await page.waitForSelector('.mm-editor')
-      await editor.locator('.mm-reset-all .mm-danger').click()
-      await editor.locator('.mm-reset-all .mm-danger').click()
+      await openPanelsTab()
+      await editor.locator('.mm-reset').click()
+      await editor.locator('.mm-reset-all').click()
+      await editor.locator('.mm-yes').click()
       if ((await page.evaluate(() => localStorage.getItem('esuna:panels'))) !== null) failures.push('標準に戻しても保存が残っている')
       await closeCaregiver()
       await pressLabel(page, LABELS.back)

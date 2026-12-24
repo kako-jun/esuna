@@ -164,7 +164,7 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
   });
 
   test('GW-4d [#113 で確定]: タイマー一覧の 6 番は「タイマーを作る」、7 番は空き、削除のマスは無い', () => {
-    // 削除は #113 で介助者メニューの「データ」タブへ移した。作るは 6 番へ移り、7 番は空き
+    // 削除は #113 で介助者メニューの「削除」タブへ移した。作るは 6 番へ移り、7 番は空き
     // (段階 2b ではおやすみタイマーを置かない)。listActions の並びで固定する。
     const src = byName('components/TimerManager.tsx').source;
     const listStart = src.indexOf('const listActions');
@@ -201,7 +201,7 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
   test('GW-4g [#113]: 介助者メニューに移した設定と削除が配線されている', () => {
     const menu = byName('components/CaregiverMenu.tsx').source;
     assert.ok(menu.includes('SetupOptionsSection'), '使用準備タブに移した設定の欄が無い');
-    assert.ok(menu.includes('DataDeletionSection'), 'データタブに削除の欄が無い');
+    assert.ok(menu.includes('DataDeletionSection'), '削除タブに削除の欄が無い');
     const setup = byName('components/SetupOptionsSection.tsx').source;
     for (const key of ['vibration', 'theme', 'autoNavigation']) {
       assert.ok(setup.includes(key), `SetupOptionsSection: ${key} を保存していない`);
@@ -209,7 +209,7 @@ describe('おやすみタイマーの配線 (静的検査・#104 段階 2b)', ()
     const del = byName('components/DataDeletionSection.tsx').source;
     assert.ok(del.includes('removeFavorite') && del.includes('removeProgress') && del.includes('deleteTimer'),
       'DataDeletionSection: お気に入り・続き・タイマーの削除がそろっていない');
-    assert.ok(del.includes('はい、削除する') && del.includes('いいえ、やめる'), 'DataDeletionSection: 削除の確認が無い');
+    assert.ok(del.includes('削除する') && del.includes('やめる'), 'DataDeletionSection: 削除の確認が無い');
   });
 
   test('GW-4e: 15 画面すべてで sleepTimer.action() は 7 番 (index 6)、pauseResume.action() は 8 番 (index 7)', () => {

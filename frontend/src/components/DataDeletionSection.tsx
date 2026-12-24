@@ -15,9 +15,9 @@ type Deletable =
   | { kind: 'timer'; id: string; label: string }
 
 /**
- * 「データ」タブの削除欄(#113)。お気に入り・前回の続き・タイマーの削除は本人の画面から
+ * 「削除」タブ(#113)。お気に入り・前回の続き・タイマーの削除は本人の画面から
  * ここへ移した。押しただけでは消えず、対象を 1 件選んでから「はい、削除する」で確かめる
- * (取り込みの確認と同じ形。確認が出たら「いいえ」にフォーカスを置く)。
+ * (読み込みの確認と同じ形。確認が出たら「やめる」にフォーカスを置く)。
  * お気に入り一覧の「お気に入りから外す」と音声メモの削除は、本人の画面に残る(対象外)。
  */
 export default function DataDeletionSection() {
@@ -28,7 +28,7 @@ export default function DataDeletionSection() {
   const [status, setStatus] = createSignal('')
   let noButton: HTMLButtonElement | undefined
 
-  // 確認が出たら、誤って決定しないよう「いいえ」にフォーカスを置く(取り込みの確認と同じ)
+  // 確認が出たら、誤って決定しないよう「やめる」にフォーカスを置く(読み込みの確認と同じ)
   createEffect(() => {
     if (pending()) queueMicrotask(() => noButton?.focus())
   })
@@ -87,9 +87,6 @@ export default function DataDeletionSection() {
 
   return (
     <div class="caregiver-item data-deletion-section">
-      <h2>{t('deletion.heading')}</h2>
-      <p>{t('deletion.intro')}</p>
-
       <h3>{t('deletion.favorites')}</h3>
       <Show when={favorites().length > 0} fallback={<p class="app-desc">{t('deletion.noFavorites')}</p>}>
         <ul class="data-delete-list" role="list">

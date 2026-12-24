@@ -6,7 +6,6 @@ import { For, Show, createEffect, createSignal, onCleanup, onMount } from 'solid
 import AutoplaySection from './AutoplaySection'
 import DataSection from './DataSection'
 import DataDeletionSection from './DataDeletionSection'
-import PanelFileSection from './PanelFileSection'
 import PanelsSection, { type PanelsContext } from './PanelsSection'
 import IdleRing from './IdleRing'
 import InstallSection from './InstallSection'
@@ -28,7 +27,7 @@ import { caregiverTitle, idleCaption } from '../lib/caregiver-copy'
 import { currentBcp47, t } from '../lib/i18n'
 import type { MessageKey } from '../lib/i18n'
 
-type TabId = 'setup' | 'voice' | 'autoplay' | 'panels' | 'data' | 'credits' | 'about'
+type TabId = 'setup' | 'voice' | 'autoplay' | 'panels' | 'data' | 'delete' | 'credits' | 'about'
 
 const TABS: { id: TabId; labelKey: MessageKey }[] = [
   { id: 'setup', labelKey: 'caregiver.tabSetup' },
@@ -36,6 +35,7 @@ const TABS: { id: TabId; labelKey: MessageKey }[] = [
   { id: 'autoplay', labelKey: 'caregiver.tabAutoplay' },
   { id: 'panels', labelKey: 'caregiver.tabPanels' },
   { id: 'data', labelKey: 'caregiver.tabData' },
+  { id: 'delete', labelKey: 'caregiver.tabDelete' },
   { id: 'credits', labelKey: 'caregiver.tabCredits' },
   { id: 'about', labelKey: 'caregiver.tabAbout' },
 ]
@@ -49,7 +49,7 @@ const LINKS: { href: string; labelKey: MessageKey; descKey: MessageKey }[] = [
 interface CaregiverMenuProps {
   /** idle は無操作で自動的に閉じる場合 */
   onClose: (reason: 'user' | 'idle') => void
-  /** 本人の画面のパネル定義(「パネル」タブの編集画面と、「データ」タブのパネルのファイル。#164 段 6) */
+  /** 本人の画面のパネル定義(「パネル」タブの編集画面とパネルのファイル。#164 段 6) */
   panels: PanelsContext
 }
 
@@ -294,7 +294,8 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         </Show>
         <Show when={tab() === 'data'}>
           <DataSection />
-          <PanelFileSection panels={props.panels} />
+        </Show>
+        <Show when={tab() === 'delete'}>
           <DataDeletionSection />
         </Show>
         <Show when={tab() === 'credits'}>

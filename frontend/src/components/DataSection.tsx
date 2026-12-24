@@ -15,8 +15,9 @@ import { t } from '../lib/i18n'
 const RELOAD_DELAY_MS = 1500
 
 /**
- * 「データ」タブ。設定・お気に入りなどを 1 つのファイルに書き出し、別の端末やデータ消去後に取り込む。
- * 取り込みは今のデータを上書きするので、ファイルを選んだあと「はい／いいえ」で確かめてから適用する。
+ * 「設定の保存」タブ。設定・お気に入りなどを 1 つのファイルに保存し、別の端末やデータ消去後に読み込む。
+ * パネルのファイルは「パネル」タブで扱う。説明文は置かない。
+ * 読み込みは今のデータを上書きするので、ファイルを選んだあと「はい／いいえ」で確かめてから適用する。
  */
 export default function DataSection() {
   const [status, setStatus] = createSignal('')
@@ -108,20 +109,6 @@ export default function DataSection() {
 
   return (
     <div class="caregiver-item data-section">
-      <h2>{t('data.heading')}</h2>
-      <p>{t('data.intro')}</p>
-      <dl class="app-facts data-contents">
-        <div>
-          <dt>{t('data.includedLabel')}</dt>
-          <dd>{t('data.included')}</dd>
-        </div>
-        <div>
-          <dt>{t('data.excludedLabel')}</dt>
-          <dd>{t('data.excluded')}</dd>
-        </div>
-      </dl>
-      <p class="app-desc">{t('data.voiceNote')}</p>
-
       <div class="voice-actions">
         <button type="button" class="caregiver-button data-export" onClick={doExport} disabled={done()}>
           {t('data.export')}
