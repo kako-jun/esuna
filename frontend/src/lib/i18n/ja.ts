@@ -982,10 +982,8 @@ export const ja = {
     'base の値 {value} は正しくありません。esuna のパネル定義では、esuna-standard/1 のように、esuna-standard/ と版の番号で書きます。',
   'panels.issue.locale':
     '言語（locale）が {value} です。このアプリが持っている言語は {locales} です。',
-  'panels.issue.baseUnknown':
-    'base の標準ツリー {value} を、このアプリは知りません。標準ツリーに増えたパネルを示せません。',
-  'panels.issue.baseNewer':
-    'このファイルは、新しい版のアプリの標準のパネル {value} をもとに作られています。このアプリが知っているのは {known} までなので、標準に増えたパネルを示せません。アプリを新しくしてから取り込むと、正しく比べられます。',
+  'panels.issue.baseUnknown': '知らない版のファイルです（{value}）。',
+  'panels.issue.baseNewer': '新しい版のアプリのファイルです。',
   'panels.issue.screensEmpty': '画面（screens）が1つもありません。',
   'panels.issue.idPattern':
     '{place}{key} の値 {value} は使えません。英数字で始め、英数字・-・_・. だけで書いてください。',
@@ -1003,8 +1001,7 @@ export const ja = {
     '{place}マスの番号 {value} には置けません。この画面では {min} 番から {max} 番に置いてください。1番（メインメニュー以外）・8番・9番は固定のマスです。',
   'panels.issue.duplicatePos':
     '{place}{pos} 番のマスに、パネルが2つあります。1つのマスに置けるパネルは1つだけです。',
-  'panels.issue.icon':
-    '{place}esuna のパネルには絵（icon）を付けられません。絵を付けずに出します。',
+  'panels.issue.icon': '{place}絵は付けられません。',
   'panels.issue.builtinName':
     '{place}builtin の名前 {value} は、ありません。{names} のどれかにしてください。',
   'panels.issue.noRoot':
@@ -1018,11 +1015,10 @@ export const ja = {
     '{place}メインメニューは行き先にできません。メインメニューへは「戻る」で戻ります。',
   'panels.issue.multipleParents':
     '{place}画面 {to} へ進むパネルが、ほかにもあります。1つの画面へ進むパネルは1つだけにしてください。',
-  'panels.issue.unreachable': '{place}メインメニューからたどり着けないので、この画面は使いません。',
+  'panels.issue.unreachable': '{place}たどれないので使いません。',
   'panels.issue.duplicatePhraseId':
     '{place}読み上げる文の id {id} が、同じ画面のほかのパネルと重なっています。',
-  'panels.issue.reservedBuiltin':
-    '{place}{name} は固定のマス（戻る・一時停止と再開・画面案内）の役割なので、このパネルは使いません。',
+  'panels.issue.reservedBuiltin': '{place}{name} は固定マスと重なるので使いません。',
   'panels.issue.caregiverMissing':
     '介助者メニューへの入口（「介助者メニューを開く」のパネル。builtin の caregiver-menu）が、メインメニューからたどれる画面にありません。入口が無いと介助者メニューに入れなくなるので、どこかの画面に入口を置いてください。',
   'panels.issue.libraOnly':

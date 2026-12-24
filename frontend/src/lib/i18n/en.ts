@@ -977,10 +977,8 @@ export const en: Record<MessageKey, string> = {
     'The value {value} of base is not correct. An esuna panel definition writes esuna-standard/ and a version number, like esuna-standard/1.',
   'panels.issue.locale':
     'The language (locale) is {value}. The languages of this app are {locales}.',
-  'panels.issue.baseUnknown':
-    'This app does not know the standard tree {value} in base. It cannot show the panels added to the standard tree.',
-  'panels.issue.baseNewer':
-    'This file was made from the standard panels {value} of a newer version of the app. This app knows only up to {known}, so it cannot show the panels added to the standard. Import the file after updating the app to compare it correctly.',
+  'panels.issue.baseUnknown': 'Unknown version: {value}.',
+  'panels.issue.baseNewer': 'From a newer app version.',
   'panels.issue.screensEmpty': 'There are no screens (screens).',
   'panels.issue.idPattern':
     '{place}The value {value} of {key} cannot be used. Start with a letter or digit, and use only letters, digits, -, _ and .',
@@ -998,8 +996,7 @@ export const en: Record<MessageKey, string> = {
     '{place}A panel cannot be placed in cell {value}. On this screen, place it in cells {min} to {max}. Cell 1 (except on the main menu), cell 8 and cell 9 are fixed cells.',
   'panels.issue.duplicatePos':
     '{place}Cell {pos} has two panels. One cell can hold only one panel.',
-  'panels.issue.icon':
-    '{place}esuna panels cannot have a picture (icon). It is shown without the picture.',
+  'panels.issue.icon': '{place}No pictures here.',
   'panels.issue.builtinName': '{place}There is no builtin named {value}. Use one of {names}.',
   'panels.issue.noRoot':
     'There is no main menu screen (a screen whose kind is MAIN). The main menu is always required.',
@@ -1012,12 +1009,10 @@ export const en: Record<MessageKey, string> = {
     '{place}The main menu cannot be a destination. "Back" returns to the main menu.',
   'panels.issue.multipleParents':
     '{place}Another panel also goes to screen {to}. Only one panel may go to each screen.',
-  'panels.issue.unreachable':
-    '{place}It cannot be reached from the main menu, so this screen is not used.',
+  'panels.issue.unreachable': '{place}Unreachable, not used.',
   'panels.issue.duplicatePhraseId':
     '{place}The id {id} of the sentence is the same as another panel on this screen.',
-  'panels.issue.reservedBuiltin':
-    '{place}{name} is the role of a fixed cell (Back, Pause and resume, Screen guide), so this panel is not used.',
+  'panels.issue.reservedBuiltin': '{place}{name}: fixed cell, not used.',
   'panels.issue.caregiverMissing':
     'There is no entry to the caregiver menu (the "Open the caregiver menu" panel, builtin caregiver-menu) on a screen reachable from the main menu. Without it, nobody can open the caregiver menu, so put the entry on some screen.',
   'panels.issue.libraOnly':
