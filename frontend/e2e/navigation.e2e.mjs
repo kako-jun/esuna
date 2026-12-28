@@ -6,8 +6,11 @@
 // - settings-and-help: メインから設定・ヘルプへ入って戻れる / 設定・ヘルプからヘルプへ入って戻れる
 // - caregiver-tabs: 設定・ヘルプ→介助者メニュー→確認画面→開く。タブは8つ(使用準備/音声/おまかせ/パネル/設定の保存/削除/クレジット/このアプリ)・矢印キーで循環・
 //   クレジットに第三者ライセンスと禁止事項・「このアプリ」は見出しリンク(説明文なし)
-// - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が、リンク項目の説明文と同じ見た目(色・文字サイズ・太さ・行の高さ)と見出し→本文の距離(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
+// - about-facts-color: 「このアプリ」タブの利用回数・バージョンの値が控えめな色で、2 つの見た目と見出し→値の距離がそろう(computed style と bounding box。ライト・ダーク・auto・320px/特大)。見出しとは別色
 // - caregiver-tab-arrows: タブ列が収まらない幅(320px・文字拡大 32px)でだけ左右の矢印が出て、押すと全タブに届く。広い幅では出ない
+// - caregiver-landscape: 横向きの低い画面(560x390・667x375、文字 24px・32px)でタブ列が幅を保ち、選んだタブが全部見えて、
+//   使用準備と音声は 2 列・タブは 44px 以上・おまかせのチェック欄は 44px 以上。844x390(16px)は全タブが 1.5 画面以下
+// - caregiver-language: 使用準備タブを開いたまま言語を切り替えるとインストール手順も切り替わる。英語の文言で語の間の空白が抜けない
 // - data-tab: 「設定の保存」タブの保存→データ消去→取り込みで元に戻る / 壊れた・別アプリのファイルは拒否して今のデータが不変
 // - weather-region: 「使用準備」タブの天気の地域。既定は未設定・不正は保存されない・保存して再読み込みしても残る・空欄で未設定に戻る
 // - weather-speech: ダミーキーの別 dist＋天気 API のモックで、取得できたときだけ天気が読まれ、応答なし・時間切れ・不正 JSON・未設定では挨拶と時刻だけが読まれる
@@ -147,13 +150,13 @@ async function checkCaregiverTabs(chromium) {
     for (const needle of ['禁止事項', 'ONNX Runtime Web', 'BSD-3-Clause']) {
       if (!credits.includes(needle)) failures.push(`クレジットタブに「${needle}」が無い`)
     }
-    // 声・禁止事項・ライセンスは 1 つずつ出す(#164。見えているかは computed style で確かめる)
-    for (const [index, name] of ['声', '禁止事項', 'ライセンス'].entries()) {
+    // 声・禁止事項・Esuna の禁止事項・ライセンスは 1 つずつ出す(#164。見えているかは computed style で確かめる)
+    for (const [index, name] of ['声', '禁止事項', 'Esuna の禁止事項', 'ライセンス'].entries()) {
       await page.getByRole('button', { name, exact: true }).click()
       const shown = await page
         .locator('.caregiver-credits > section')
         .evaluateAll((els) => els.map((el) => getComputedStyle(el).display !== 'none'))
-      if (JSON.stringify(shown) !== JSON.stringify([0, 1, 2].map((i) => i === index))) {
+      if (JSON.stringify(shown) !== JSON.stringify([0, 1, 2, 3].map((i) => i === index))) {
         failures.push(`クレジットの「${name}」で出るまとまりが違う: ${JSON.stringify(shown)}`)
       }
     }
@@ -279,6 +282,107 @@ async function checkAboutFactsColor(chromium) {
 async function openCaregiverMenu(page) {
   await openCaregiverMenuConfirmed(page)
   await page.waitForSelector('[role="tablist"]')
+}
+
+async function checkCaregiverLandscape(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await openCaregiverMenu(page)
+    const resize = async (width, height, fontSize) => {
+      await page.setViewportSize({ width, height })
+      await page.evaluate((size) => {
+        document.documentElement.style.fontSize = size
+        window.dispatchEvent(new Event('resize'))
+      }, fontSize)
+      await page.waitForTimeout(150)
+    }
+    const select = async (id) => {
+      // 矢印の外にあるタブも選べるよう、DOM の click を使う
+      await page.evaluate((id) => document.getElementById(`caregiver-tab-${id}`).click(), id)
+      await page.waitForTimeout(100)
+    }
+
+    for (const [width, height] of [[560, 390], [667, 375]]) {
+      for (const fontSize of ['24px', '32px']) {
+        const tag = `${width}x${height} ${fontSize}`
+        await resize(width, height, fontSize)
+        for (const id of ['setup', 'voice']) {
+          await select(id)
+          const m = await page.evaluate(() => {
+            const rect = (el) => el.getBoundingClientRect()
+            const list = document.querySelector('.caregiver-tablist')
+            return {
+              list: rect(list),
+              selected: rect(list.querySelector('[aria-selected="true"]')),
+              close: rect(document.querySelector('.caregiver-header > button')),
+              tabHeights: [...list.children].map((t) => rect(t).height),
+              cols: [...document.querySelectorAll('.tab-col')].map(rect),
+            }
+          })
+          if (m.list.width < width * 0.55) failures.push(`${tag} ${id}: タブ列が狭い(${m.list.width}px)`)
+          if (m.selected.left < m.list.left - 1 || m.selected.right > m.list.right + 1) failures.push(`${tag} ${id}: 選んだタブが欠けている`)
+          if (m.close.right > width + 0.5) failures.push(`${tag} ${id}: 閉じるが画面の外(${m.close.right}px)`)
+          if (m.tabHeights.some((h) => h < 44)) failures.push(`${tag} ${id}: タブの高さが 44px 未満: ${m.tabHeights}`)
+          const [a, b] = m.cols
+          if (m.cols.length !== 2 || !(b.left >= a.right) || Math.abs(a.top - b.top) > 1) {
+            failures.push(`${tag} ${id}: 2 列になっていない: ${JSON.stringify(m.cols)}`)
+          }
+        }
+        await select('autoplay')
+        const small = await page.locator('.autoplay-section label').evaluateAll((els) =>
+          els.map((el) => el.getBoundingClientRect()).filter((r) => r.width < 44 || r.height < 44).length,
+        )
+        if (small > 0) failures.push(`${tag}: おまかせの 44px 未満の欄が ${small} 個`)
+      }
+    }
+
+    await resize(844, 390, '16px')
+    const screens = async (name) => {
+      const ratio = await page.locator('.caregiver-tabpanel').evaluate((el) => el.scrollHeight / el.clientHeight)
+      if (ratio > 1.5) failures.push(`844x390 ${name}: ${ratio.toFixed(2)} 画面ある`)
+    }
+    for (const id of ['setup', 'voice', 'autoplay', 'data', 'delete', 'about']) {
+      await select(id)
+      await screens(id)
+    }
+    await select('credits')
+    for (const part of ['voice', 'prohibit', 'app', 'license']) {
+      await page.click(`.credits-part-${part}`)
+      await screens(`credits ${part}`)
+    }
+
+    // クレジットの切り替えは、下までスクロールしても残る(横向きは左の列・縦向きは上)
+    for (const [width, height] of [[844, 390], [390, 844], [320, 568]]) {
+      await resize(width, height, '16px')
+      await page.click('.credits-part-prohibit')
+      const hidden = await page.evaluate(() => {
+        const panel = document.querySelector('.caregiver-tabpanel')
+        panel.scrollTop = panel.scrollHeight
+        const box = panel.getBoundingClientRect()
+        const parts = document.querySelector('.credits-parts').getBoundingClientRect()
+        return parts.top < box.top - 1 || parts.bottom > box.bottom + 1
+      })
+      if (hidden) failures.push(`${width}x${height}: クレジットの切り替えがスクロールで流れる`)
+    }
+  })
+}
+
+async function checkCaregiverLanguage(chromium) {
+  return withPage(chromium, async (page, failures) => {
+    await openCaregiverMenu(page)
+    const steps = () => page.locator('.install-steps').innerText()
+    const before = await steps()
+    await page.click('.language-en')
+    const after = await steps()
+    if (before === after || /[ぁ-んァ-ン]/.test(after)) failures.push(`インストール手順が切り替わらない: ${after}`)
+    const heading = await page.locator('.install-section h2').textContent()
+    if (heading !== 'Install the app') failures.push(`手順の見出しが違う: ${heading}`)
+
+    await page.getByRole('tab', { name: 'Voice' }).click()
+    const text = (await page.locator('.voice-section').textContent()).replaceAll('\u00a0', ' ')
+    for (const needle of ['Downloaded voice', 'View credits', 'Download and use the voice']) {
+      if (!text.includes(needle)) failures.push(`英語の文言の空白が違う: 「${needle}」が無い`)
+    }
+  })
 }
 
 /** タブ列の状態: 矢印の表示(computed style)・各タブが列の表示範囲に入っているか */
@@ -2096,6 +2200,8 @@ await runChecks(
     { name: 'caregiver-tabs', run: checkCaregiverTabs },
     { name: 'about-facts-color', run: checkAboutFactsColor },
     { name: 'caregiver-tab-arrows', run: checkCaregiverTabArrows },
+    { name: 'caregiver-landscape', run: checkCaregiverLandscape },
+    { name: 'caregiver-language', run: checkCaregiverLanguage },
     { name: 'data-tab', run: checkDataTab },
     { name: 'weather-region', run: checkWeatherRegion },
     { name: 'weather-speech', run: checkWeatherSpeech },

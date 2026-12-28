@@ -516,6 +516,7 @@ body {
   margin: 0 -4px;
   padding: 4px;
   overflow-y: auto;
+  container: caregiver-panel / size;
 }
 
 .caregiver .caregiver-tabpanel:focus-visible {
@@ -526,13 +527,6 @@ body {
   flex: none;
   width: 100%;
   max-width: 960px;
-}
-
-/* 短い案内は、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の文字数に
-   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す。
-   下限は rem にも合わせ、ブラウザの文字サイズを大きくすると下限と上限も大きくなる */
-.caregiver-fit {
-  font-size: clamp(max(14px, 0.875rem), calc((100vw - 32px) / var(--fit-chars)), max(14px, 1rem));
 }
 
 .caregiver-item {
@@ -554,8 +548,7 @@ body {
   list-style: none;
 }
 
-/* 利用回数・バージョンは説明文なしの「見出し+値」。リンク項目の説明文と見間違えないよう、
-   リンク項目のまとまりとの間に、項目どうしの間(gap)へ足して余白を取る(寸法は em) */
+/* 利用回数・バージョン(見出し+値)は、リンク項目のまとまりとの間に余白を足す(寸法は em) */
 .app-about-facts {
   margin-top: 1.5em;
 }
@@ -576,8 +569,7 @@ body {
   background: var(--ff-selected-bg);
 }
 
-/* 見出しの箱はリンク見出し(.app-links a)とそろえる(48px・縦中央)。
-   そろえないと見出し→値の距離が見出し→説明文より詰まって見える(#128) */
+/* 見出しの箱はリンク(.app-links a)とそろえる(48px・縦中央。#128) */
 .app-about-facts dt {
   display: flex;
   align-items: center;
@@ -590,9 +582,7 @@ body {
   margin-inline-start: 1.5rem;
 }
 
-/* 見出しより一段インデントした本文。説明文も、利用回数・バージョンの値も
-   「見出し+本文」なので、色・文字サイズを同じにする(12px 未満にしない)。
-   #121 では色だけを共通化したため、値だけ文字サイズが大きいまま残った(#128) */
+/* 「削除」タブの空の表示と、利用回数・バージョンの値は控えめな色にする(12px 未満にしない) */
 .app-desc,
 .app-usage-count,
 .app-version {
@@ -647,6 +637,7 @@ body {
 }
 
 /* ダウンロードした声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
+.install-section h2,
 .voice-section h2,
 .caregiver-credits h2,
 .caregiver-credits h3 {
@@ -958,6 +949,7 @@ body {
 /* クレジット: 切り替えの選択中は、タブと同じく太い下線と太字でも分かるようにする */
 .credits-parts {
   width: 100%;
+  background: var(--ff-bg);
 }
 
 .credits-parts .caregiver-button {
@@ -971,6 +963,20 @@ body {
 
 .caregiver-credits section[hidden] {
   display: none;
+}
+
+/* 切り替えはスクロールしても残す。中身の高さに余裕があるときだけ(文字が大きいと切り替えが場所を占めるため) */
+@container caregiver-panel (min-height: 20em) {
+  .credits-parts {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    padding-block: 4px;
+  }
+
+  .caregiver-credits :is(a, summary) {
+    scroll-margin-top: 4.5rem;
+  }
 }
 
 /* 文中のリンクも、押せる範囲を 44px 以上にする */
@@ -994,20 +1000,78 @@ body {
   gap: 8px 32px;
 }
 
-/* 横向きの低い画面では、列を左右に並べ、見出し・タブ列・閉じるを 1 行にして中身の高さを取る */
+/* 横向きの低い画面では、列を左右に並べ、タブ列と閉じるを 1 行にして中身の高さを取る */
 @media (orientation: landscape) and (max-height: 500px) {
   .tab-cols {
-    display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: start;
     column-gap: 24px;
   }
 
-  /* 禁止事項は 2 段組み、ライセンスは行の余白を詰める */
-  .caregiver-credits .credits-prohibit:not([hidden]) {
-    display: block;
-    columns: 2;
-    column-gap: 24px;
+  .caregiver {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  }
+
+  .caregiver-header {
+    display: contents;
+  }
+
+  /* 見出しは画面に出さず、タブ列に幅を譲る(読み上げと画面の名前には残る) */
+  .caregiver-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .caregiver-header > .caregiver-button {
+    grid-area: 1 / 2;
+    align-self: center;
+  }
+
+  .caregiver-tabs {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .caregiver-tabpanel {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .caregiver-footer {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  /* クレジットの切り替えは左に縦に並べ、高さを使わない。文字が大きくて本文の幅が足りないときは上のまま */
+  @container caregiver-panel (min-width: 30em) {
+    .caregiver-credits {
+      flex-direction: row;
+    }
+
+    .credits-parts {
+      flex: none;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      width: auto;
+    }
+
+    .caregiver-credits section {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+  }
+
+  @container caregiver-panel (min-width: 30em) and (min-height: 14em) {
+    .credits-parts {
+      position: sticky;
+      top: 0;
+    }
   }
 
   .caregiver-credits .license-item {
@@ -1022,43 +1086,6 @@ body {
 
   .caregiver-item {
     gap: 8px;
-  }
-}
-
-@media (orientation: landscape) and (max-height: 500px) and (min-width: 560px) {
-  .caregiver {
-    display: grid;
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-rows: auto minmax(0, 1fr) auto;
-    gap: 8px 12px;
-    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
-  }
-
-  .caregiver-header {
-    display: contents;
-  }
-
-  .caregiver-header h1 {
-    grid-area: 1 / 1;
-    align-self: center;
-  }
-
-  .caregiver-header > .caregiver-button {
-    grid-area: 1 / 3;
-    align-self: center;
-  }
-
-  .caregiver-tabs {
-    grid-area: 1 / 2;
-    min-width: 0;
-  }
-
-  .caregiver-tabpanel {
-    grid-area: 2 / 1 / 3 / -1;
-  }
-
-  .caregiver-footer {
-    grid-area: 3 / 1 / 4 / -1;
   }
 }
 

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test } from 'node:test';
 
 const {
-  INSTALL_STEPS,
+  installSteps,
   getInstallGuide,
   getInstallState,
   initInstallCapture,
@@ -34,7 +34,7 @@ describe('インストール手順の端末判定', () => {
   for (const [name, input, expected] of cases) {
     test(name, () => {
       assert.equal(getInstallGuide(input), expected);
-      assert.ok(INSTALL_STEPS[expected].length > 0);
+      assert.ok(installSteps()[expected].length > 0);
     });
   }
 });

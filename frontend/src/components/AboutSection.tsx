@@ -14,11 +14,12 @@ import {
   TSUKUYOMI_PROHIBITIONS_LEAD,
 } from '../lib/voice/credits'
 
-type Part = 'voice' | 'prohibit' | 'license'
+type Part = 'voice' | 'prohibit' | 'app' | 'license'
 
 const PARTS = [
   { id: 'voice', labelKey: 'caregiver.creditsVoice' },
   { id: 'prohibit', labelKey: 'caregiver.creditsProhibit' },
+  { id: 'app', labelKey: 'caregiver.creditsProhibitApp' },
   { id: 'license', labelKey: 'caregiver.creditsLicense' },
 ] as const
 
@@ -30,7 +31,7 @@ export default function AboutSection() {
   const [part, setPart] = createSignal<Part>('voice')
   return (
     <div class="caregiver-item caregiver-credits">
-      {/* 長いので、声・禁止事項・ライセンスを切り替えて出す(中身は全部 DOM に置き、hidden で隠す) */}
+      {/* 長いので、声・禁止事項・Esuna の禁止事項・ライセンスを切り替えて出す(中身は全部 DOM に置き、hidden で隠す) */}
       <div class="voice-actions credits-parts" role="group" aria-label={t('caregiver.tabCredits')}>
         <For each={PARTS}>
           {(item) => (
@@ -38,7 +39,12 @@ export default function AboutSection() {
               type="button"
               class={`caregiver-button credits-part-${item.id}`}
               aria-pressed={part() === item.id}
-              onClick={() => setPart(item.id)}
+              onClick={(event) => {
+                setPart(item.id)
+                // 切り替えた中身は先頭から見せる
+                const panel = event.currentTarget.closest('.caregiver-tabpanel')
+                if (panel) panel.scrollTop = 0
+              }}
             >
               {t(item.labelKey)}
             </button>
@@ -70,25 +76,20 @@ export default function AboutSection() {
         </p>
       </section>
 
-      <section
-        class="credits-prohibit"
-        aria-labelledby="credits-prohibit-title"
-        hidden={part() !== 'prohibit'}
-      >
-        <div>
-          <h2 id="credits-prohibit-title">禁止事項</h2>
-          <p>{TSUKUYOMI_PROHIBITIONS_LEAD}</p>
-          <ul class="credit-list">
-            <For each={TSUKUYOMI_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
-          </ul>
-        </div>
-        <div>
-          <h3>{APP_PROHIBITIONS_TITLE}</h3>
-          <p>{APP_PROHIBITIONS_LEAD}</p>
-          <ul class="credit-list">
-            <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
-          </ul>
-        </div>
+      <section aria-labelledby="credits-prohibit-title" hidden={part() !== 'prohibit'}>
+        <h2 id="credits-prohibit-title">禁止事項</h2>
+        <p>{TSUKUYOMI_PROHIBITIONS_LEAD}</p>
+        <ul class="credit-list">
+          <For each={TSUKUYOMI_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
+        </ul>
+      </section>
+
+      <section aria-labelledby="credits-app-title" hidden={part() !== 'app'}>
+        <h2 id="credits-app-title">{APP_PROHIBITIONS_TITLE}</h2>
+        <p>{APP_PROHIBITIONS_LEAD}</p>
+        <ul class="credit-list">
+          <For each={APP_PROHIBITIONS}>{(item) => <li>{item}</li>}</For>
+        </ul>
       </section>
 
       <section aria-labelledby="credits-third-title" hidden={part() !== 'license'}>

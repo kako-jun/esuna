@@ -1,8 +1,8 @@
 import { For, Match, Show, Switch, createSignal, onCleanup, onMount } from 'solid-js'
 import {
-  INSTALL_STEPS,
   getInstallGuide,
   getInstallState,
+  installSteps,
   promptInstall,
   showsInstallSteps,
   subscribeInstallState,
@@ -24,7 +24,7 @@ export default function InstallSection() {
   })
 
   return (
-    <div class="caregiver-item" role="status">
+    <div class="caregiver-item install-section" role="status">
       <Switch>
         <Match when={state() === 'installed'}>
           <p>{markedBreaks(t('install.done'))}</p>
@@ -40,8 +40,9 @@ export default function InstallSection() {
         <Show when={state() === 'waiting'}>
           <p>{markedBreaks(t('install.waitingNote'))}</p>
         </Show>
+        <h2>{markedBreaks(t('install.heading'))}</h2>
         <ol class="install-steps">
-          <For each={INSTALL_STEPS[getInstallGuide(window.navigator)]}>
+          <For each={installSteps()[getInstallGuide(window.navigator)]}>
             {(step) => <li>{markedBreaks(step)}</li>}
           </For>
         </ol>

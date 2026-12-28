@@ -4,7 +4,7 @@ import { describe, test } from 'node:test';
 const { BREAK_OPPORTUNITY, autoPhraseBreaks, markedBreaks } = await import(
   '../src/lib/phrase-break.ts'
 );
-const { INSTALL_STEPS } = await import('../src/lib/install.ts');
+const { installSteps } = await import('../src/lib/install.ts');
 const { buildGridGuide, spokenText, wrappedLabel } = await import('../src/lib/grid-guide.ts');
 
 /** 折り返せる位置で分けた断片 */
@@ -27,7 +27,7 @@ describe('固定の文言の折り返し位置', () => {
   });
 
   test('インストール手順は、行頭に置けない文字の前では折り返さない', () => {
-    for (const step of Object.values(INSTALL_STEPS).flat()) {
+    for (const step of Object.values(installSteps()).flat()) {
       const shown = markedBreaks(step);
       assert.ok(!shown.includes('|'), step);
       for (const chunk of chunks(shown)) {
