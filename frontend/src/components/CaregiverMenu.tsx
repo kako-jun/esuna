@@ -40,10 +40,10 @@ const TABS: { id: TabId; labelKey: MessageKey }[] = [
   { id: 'about', labelKey: 'caregiver.tabAbout' },
 ]
 
-const LINKS: { href: string; labelKey: MessageKey; descKey: MessageKey }[] = [
-  { href: USER_GUIDE_URL, labelKey: 'caregiver.linkGuide', descKey: 'caregiver.linkGuideDesc' },
-  { href: FEEDBACK_BBS_URL, labelKey: 'caregiver.linkFeedback', descKey: 'caregiver.linkFeedbackDesc' },
-  { href: AUTHOR_SITE_URL, labelKey: 'caregiver.linkAuthor', descKey: 'caregiver.linkAuthorDesc' },
+const LINKS: { href: string; labelKey: MessageKey }[] = [
+  { href: USER_GUIDE_URL, labelKey: 'caregiver.linkGuide' },
+  { href: FEEDBACK_BBS_URL, labelKey: 'caregiver.linkFeedback' },
+  { href: AUTHOR_SITE_URL, labelKey: 'caregiver.linkAuthor' },
 ]
 
 interface CaregiverMenuProps {
@@ -278,10 +278,16 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
         tabIndex={0}
       >
         <Show when={tab() === 'setup'}>
-          <InstallSection />
-          <SetupOptionsSection />
-          <LanguageSection />
-          <WeatherSection />
+          <div class="tab-cols">
+            <div class="tab-col">
+              <InstallSection />
+              <SetupOptionsSection />
+            </div>
+            <div class="tab-col">
+              <LanguageSection />
+              <WeatherSection />
+            </div>
+          </div>
         </Show>
         <Show when={tab() === 'voice'}>
           <VoiceSection onShowCredits={() => selectTab('credits')} />
@@ -309,7 +315,6 @@ export default function CaregiverMenu(props: CaregiverMenuProps) {
                   <a href={link.href} target="_blank" rel="noopener noreferrer">
                     {t(link.labelKey)}
                   </a>
-                  <p class="app-desc">{t(link.descKey)}</p>
                 </li>
               )}
             </For>

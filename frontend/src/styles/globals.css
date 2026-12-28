@@ -516,6 +516,7 @@ body {
   margin: 0 -4px;
   padding: 4px;
   overflow-y: auto;
+  container: caregiver-panel / size;
 }
 
 .caregiver .caregiver-tabpanel:focus-visible {
@@ -526,13 +527,6 @@ body {
   flex: none;
   width: 100%;
   max-width: 960px;
-}
-
-/* 短い案内は、読める範囲で文字を小さくして 1 行に収める。--fit-chars は文の全角換算の文字数に
-   余裕を足した値。下限の 14px でも入らない場合は、指定の位置で折り返す。
-   下限は rem にも合わせ、ブラウザの文字サイズを大きくすると下限と上限も大きくなる */
-.caregiver-fit {
-  font-size: clamp(max(14px, 0.875rem), calc((100vw - 32px) / var(--fit-chars)), max(14px, 1rem));
 }
 
 .caregiver-item {
@@ -554,8 +548,7 @@ body {
   list-style: none;
 }
 
-/* 利用回数・バージョンは説明文なしの「見出し+値」。リンク項目の説明文と見間違えないよう、
-   リンク項目のまとまりとの間に、項目どうしの間(gap)へ足して余白を取る(寸法は em) */
+/* 利用回数・バージョン(見出し+値)は、リンク項目のまとまりとの間に余白を足す(寸法は em) */
 .app-about-facts {
   margin-top: 1.5em;
 }
@@ -576,8 +569,7 @@ body {
   background: var(--ff-selected-bg);
 }
 
-/* 見出しの箱はリンク見出し(.app-links a)とそろえる(48px・縦中央)。
-   そろえないと見出し→値の距離が見出し→説明文より詰まって見える(#128) */
+/* 見出しの箱はリンク(.app-links a)とそろえる(48px・縦中央。#128) */
 .app-about-facts dt {
   display: flex;
   align-items: center;
@@ -590,9 +582,7 @@ body {
   margin-inline-start: 1.5rem;
 }
 
-/* 見出しより一段インデントした本文。説明文も、利用回数・バージョンの値も
-   「見出し+本文」なので、色・文字サイズを同じにする(12px 未満にしない)。
-   #121 では色だけを共通化したため、値だけ文字サイズが大きいまま残った(#128) */
+/* 「削除」タブの空の表示と、利用回数・バージョンの値は控えめな色にする(12px 未満にしない) */
 .app-desc,
 .app-usage-count,
 .app-version {
@@ -647,6 +637,7 @@ body {
 }
 
 /* ダウンロードした声のタブ・クレジットのタブ。文字は小さく・薄くしない(つくよみちゃんの規約で、読みづらい表示は禁止) */
+.install-section h2,
 .voice-section h2,
 .caregiver-credits h2,
 .caregiver-credits h3 {
@@ -851,13 +842,8 @@ body {
 
 /* 「使用準備」タブへ移した設定(#113) */
 .setup-options-section {
-  margin-top: 24px;
   word-break: normal;
   word-break: auto-phrase;
-}
-
-.setup-options-section h2 {
-  font-size: 1.125rem;
 }
 
 .setup-options-status:empty {
@@ -887,7 +873,6 @@ body {
 
 /* 「使用準備」タブの天気の地域 */
 .weather-section {
-  margin-top: 24px;
   word-break: normal;
   word-break: auto-phrase;
 }
@@ -896,9 +881,18 @@ body {
   font-size: 1.125rem;
 }
 
+/* 入力欄と保存を 1 行に並べる(入らなければ折り返す) */
+.weather-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  width: 100%;
+}
+
 .weather-input {
   box-sizing: border-box;
-  width: 100%;
+  flex: 1 1 8em;
+  min-width: 0;
   min-height: 48px;
   padding: 8px 12px;
   border: 2px solid var(--ff-border);
@@ -915,6 +909,193 @@ body {
 .weather-status--error {
   padding: 8px 12px;
   border: 3px solid var(--ff-border);
+}
+
+/* 長いタブは 2 つの列に分ける(#164)。縦向きは上下に続け、横向きの低い画面では左右に並べる */
+.tab-cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  width: 100%;
+}
+
+.tab-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* おまかせ: 選択肢は折り返して横に並べ、押せる範囲は 44px 以上 */
+.autoplay-section fieldset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  width: 100%;
+  margin: 0;
+}
+
+.autoplay-section label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.autoplay-section > p[role='status']:empty {
+  display: none;
+}
+
+/* クレジット: 切り替えの選択中は、タブと同じく太い下線と太字でも分かるようにする */
+.credits-parts {
+  width: 100%;
+  background: var(--ff-bg);
+}
+
+.credits-parts .caregiver-button {
+  flex: 1 1 auto;
+}
+
+.caregiver .credits-parts .caregiver-button[aria-pressed='true'] {
+  border-bottom: 6px solid var(--ff-border);
+  background: var(--ff-selected-bg);
+}
+
+.caregiver-credits section[hidden] {
+  display: none;
+}
+
+/* 切り替えはスクロールしても残す。中身の高さに余裕があるときだけ(文字が大きいと切り替えが場所を占めるため) */
+@container caregiver-panel (min-height: 20em) {
+  .credits-parts {
+    position: sticky;
+    top: -4px;
+    z-index: 1;
+    padding-block: 4px;
+  }
+
+  /* フォーカスを戻したリンクが切り替えの裏に隠れないよう、切り替えの高さ(2〜4 段)より広く逃がす */
+  .caregiver-credits :is(a, summary) {
+    scroll-margin-top: 10rem;
+  }
+}
+
+/* 文中のリンクも、押せる範囲を 44px 以上にする */
+.caregiver-credits a {
+  display: inline-block;
+  min-height: 44px;
+  padding-block: 9px;
+  box-sizing: border-box;
+}
+
+.license-item summary {
+  display: list-item;
+  padding-block: 9px;
+  box-sizing: border-box;
+}
+
+/* このアプリ: リンクは横に並べる(入らなければ折り返す) */
+.app-links {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 8px 32px;
+}
+
+/* 横向きの低い画面では、列を左右に並べ、タブ列と閉じるを 1 行にして中身の高さを取る */
+@media (orientation: landscape) and (max-height: 500px) {
+  .tab-cols {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: start;
+    column-gap: 24px;
+  }
+
+  .caregiver {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    gap: 8px 12px;
+    padding-block: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-bottom));
+  }
+
+  .caregiver-header {
+    display: contents;
+  }
+
+  /* 見出しは画面に出さず、タブ列に幅を譲る(読み上げと画面の名前には残る) */
+  .caregiver-header h1 {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+
+  .caregiver-header > .caregiver-button {
+    grid-area: 1 / 2;
+    align-self: center;
+  }
+
+  .caregiver-tabs {
+    grid-area: 1 / 1;
+    min-width: 0;
+  }
+
+  .caregiver-tabpanel {
+    grid-area: 2 / 1 / 3 / -1;
+  }
+
+  .caregiver-footer {
+    grid-area: 3 / 1 / 4 / -1;
+  }
+
+  /* クレジットの切り替えは左に縦に並べ、高さを使わず、スクロールしても残す。
+     本文の幅か、4 つ縦に並べる高さが足りないとき(文字が大きい)は上のまま */
+  @container caregiver-panel (min-width: 30em) and (min-height: 11.25em) {
+    .caregiver-credits {
+      flex-direction: row;
+    }
+
+    .credits-parts {
+      position: sticky;
+      top: -4px;
+      flex: none;
+      flex-direction: column;
+      flex-wrap: nowrap;
+      gap: 4px;
+      width: auto;
+      padding-block: 0;
+    }
+
+    /* 低い画面(568x320)でも 4 つが収まるように、押せる下限の 44px まで詰める */
+    .credits-parts .caregiver-button {
+      min-height: 44px;
+      padding-block: 4px;
+    }
+
+    .caregiver-credits section {
+      flex: 1 1 0;
+      min-width: 0;
+    }
+
+    .caregiver-credits :is(a, summary) {
+      scroll-margin-top: 0;
+    }
+  }
+
+  .caregiver-credits .license-item {
+    padding: 0;
+  }
+
+  .app-about-facts {
+    flex-direction: row;
+    gap: 32px;
+    margin-top: 0;
+  }
+
+  .caregiver-item {
+    gap: 8px;
+  }
 }
 
 /* 横持ちの低い画面では、マス目と右の操作列が縦に切れないように詰める */

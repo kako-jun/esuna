@@ -38,28 +38,28 @@ export default function WeatherSection() {
   return (
     <form class="caregiver-item weather-section" onSubmit={save}>
       <h2>{t('weatherSection.heading')}</h2>
-      <p>{t('weatherSection.intro')}</p>
       <label class="weather-label" for="weather-city">
         {t('weatherSection.label')}
       </label>
-      <input
-        id="weather-city"
-        ref={inputEl}
-        class="weather-input"
-        type="text"
-        value={input()}
-        maxLength={CITY_MAX_LENGTH}
-        autocomplete="off"
-        autocapitalize="off"
-        spellcheck={false}
-        aria-invalid={error()}
-        aria-describedby="weather-status"
-        onInput={(e) => setInput(e.currentTarget.value)}
-      />
-      <p class="app-desc">{t('weatherSection.clearNote')}</p>
-      <button type="submit" class="caregiver-button weather-save">
-        {t('weatherSection.save')}
-      </button>
+      <div class="weather-row">
+        <input
+          id="weather-city"
+          ref={inputEl}
+          class="weather-input"
+          type="text"
+          value={input()}
+          maxLength={CITY_MAX_LENGTH}
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck={false}
+          aria-invalid={error()}
+          aria-describedby="weather-status"
+          onInput={(e) => setInput(e.currentTarget.value)}
+        />
+        <button type="submit" class="caregiver-button weather-save">
+          {t('weatherSection.save')}
+        </button>
+      </div>
       <p
         id="weather-status"
         class="weather-status"

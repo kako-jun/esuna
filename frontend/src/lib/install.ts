@@ -1,4 +1,4 @@
-import { subscribeLanguage, t } from './i18n/index.ts'
+import { t } from './i18n/index.ts'
 
 // 介助者メニュー「使用準備」タブの PWA インストール。
 //
@@ -28,10 +28,8 @@ export function showsInstallSteps(state: InstallState): boolean {
 /** 手順の出し分け。端末とブラウザによってメニューの場所と、インストールできるかが違う */
 export type InstallGuide = 'ios' | 'android' | 'macSafari' | 'desktopFirefox' | 'desktop'
 
-/** 「|」は画面で折り返せる位置(markedBreaks で変換して出す)。文言は辞書(#117)から引き、言語が切り替わったら引き直す */
-export let INSTALL_STEPS: Record<InstallGuide, readonly string[]> = buildInstallSteps()
-
-function buildInstallSteps(): Record<InstallGuide, readonly string[]> {
+/** 文言は辞書(#117)から引く。画面の中で呼ぶと、言語の切り替えで描き直される。「|」は折り返せる位置(markedBreaks で変換して出す) */
+export function installSteps(): Record<InstallGuide, readonly string[]> {
   return {
     ios: [t('install.ios1'), t('install.ios2'), t('install.ios3'), t('install.ios4')],
     android: [t('install.android1'), t('install.android2'), t('install.android3')],
@@ -42,10 +40,6 @@ function buildInstallSteps(): Record<InstallGuide, readonly string[]> {
     desktop: [t('install.desktop1'), t('install.desktop2'), t('install.desktop3')],
   }
 }
-
-subscribeLanguage(() => {
-  INSTALL_STEPS = buildInstallSteps()
-})
 
 export interface InstallNavigator {
   userAgent: string

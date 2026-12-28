@@ -23,7 +23,7 @@ describe('音声タブの文言(#95)', () => {
 
   test('文言に「内蔵」「取得」が出ない。区切りを入れた文字を aria-label 用の名前にしない', () => {
     const all = [
-      copy.voiceHeading, copy.voiceDescription('約 111.0 MB'), copy.outdatedNote, copy.failedNote,
+      copy.voiceHeading, copy.outdatedNote, copy.failedNote,
       copy.stopButtonLabel, copy.retryButtonLabel, copy.updateButtonLabel, copy.creditsButtonLabel,
     ];
     for (const t of all) assert.ok(!/内蔵|取得/.test(t), t);
@@ -39,16 +39,10 @@ describe('音声タブの文言(#95)', () => {
     );
   });
 
-  test('説明文は「ブラウザの声のかわりに」で始まり、容量を含む(#160)', () => {
-    const d = plain(copy.voiceDescription('約 111.0 MB')).replaceAll('\u00A0', ' ');
-    assert.ok(d.startsWith('ブラウザの声のかわりに、'), d);
-    assert.ok(d.includes('約 111.0 MB'), d);
-  });
-
   test('文言に「標準の声」「ブラウザ標準」が出ない(#160)', () => {
     const all = [
-      copy.voiceHeading, copy.voiceDescription('約 111.0 MB'), copy.outdatedNote, copy.failedNote,
-      copy.startButtonLabel('約 111.0 MB'), copy.startButtonName('約 111.0 MB'), copy.sizeLine('約 111.0 MB'),
+      copy.voiceHeading, copy.outdatedNote, copy.failedNote,
+      copy.startButtonLabel('約 111.0 MB'), copy.startButtonName('約 111.0 MB'),
       copy.stopButtonLabel, copy.stopButtonName, copy.retryButtonLabel, copy.retryButtonName,
       copy.updateButtonLabel, copy.updateButtonName, copy.creditsButtonLabel, copy.creditsButtonName,
       copy.statusDisplay('テスト'),
@@ -60,7 +54,7 @@ describe('音声タブの文言(#95)', () => {
   });
 
   test('折り返し位置の直後に、行頭に来てはいけない文字(、。）」)が来ない', () => {
-    for (const t of [copy.voiceDescription('約 111.0 MB'), copy.outdatedNote, copy.failedNote, copy.startButtonLabel('約 111.0 MB')]) {
+    for (const t of [copy.outdatedNote, copy.failedNote, copy.startButtonLabel('約 111.0 MB')]) {
       assert.ok(!/​[、。）」]/.test(t), t);
       assert.ok(!/[（「]​/.test(t), t);
     }

@@ -27,9 +27,7 @@ export default function LanguageSection() {
 
   return (
     <div class="caregiver-item language-section">
-      <h2>{t('caregiver.language')}</h2>
-      <p>{t('caregiver.languageDesc')}</p>
-      <div class="voice-actions">
+      <div class="voice-actions" role="group" aria-label={t('caregiver.language')}>
         <button
           type="button"
           class="caregiver-button language-ja"
