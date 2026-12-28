@@ -974,8 +974,9 @@ body {
     padding-block: 4px;
   }
 
+  /* フォーカスを戻したリンクが切り替えの裏に隠れないよう、切り替えの高さ(2〜4 段)より広く逃がす */
   .caregiver-credits :is(a, summary) {
-    scroll-margin-top: 4.5rem;
+    scroll-margin-top: 10rem;
   }
 }
 
@@ -1048,29 +1049,37 @@ body {
     grid-area: 3 / 1 / 4 / -1;
   }
 
-  /* クレジットの切り替えは左に縦に並べ、高さを使わない。文字が大きくて本文の幅が足りないときは上のまま */
-  @container caregiver-panel (min-width: 30em) {
+  /* クレジットの切り替えは左に縦に並べ、高さを使わず、スクロールしても残す。
+     本文の幅か、4 つ縦に並べる高さが足りないとき(文字が大きい)は上のまま */
+  @container caregiver-panel (min-width: 30em) and (min-height: 11.25em) {
     .caregiver-credits {
       flex-direction: row;
     }
 
     .credits-parts {
+      position: sticky;
+      top: -4px;
       flex: none;
       flex-direction: column;
       flex-wrap: nowrap;
+      gap: 4px;
       width: auto;
+      padding-block: 0;
+    }
+
+    /* 低い画面(568x320)でも 4 つが収まるように、押せる下限の 44px まで詰める */
+    .credits-parts .caregiver-button {
+      min-height: 44px;
+      padding-block: 4px;
     }
 
     .caregiver-credits section {
       flex: 1 1 0;
       min-width: 0;
     }
-  }
 
-  @container caregiver-panel (min-width: 30em) and (min-height: 14em) {
-    .credits-parts {
-      position: sticky;
-      top: 0;
+    .caregiver-credits :is(a, summary) {
+      scroll-margin-top: 0;
     }
   }
 

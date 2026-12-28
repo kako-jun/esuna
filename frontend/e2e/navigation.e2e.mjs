@@ -363,6 +363,52 @@ async function checkCaregiverLandscape(chromium) {
       })
       if (hidden) failures.push(`${width}x${height}: クレジットの切り替えがスクロールで流れる`)
     }
+
+    // 低い横向き(本文が低い 568x320)でも、左の列の 4 つが固定されて全部見える
+    await resize(568, 320, '16px')
+    for (const lang of ['ja', 'en']) {
+      await select('setup')
+      await page.click(`.language-${lang}`)
+      await select('credits')
+      await page.click('.credits-part-prohibit')
+      const m = await page.evaluate(() => {
+        const panel = document.querySelector('.caregiver-tabpanel')
+        panel.scrollTop = panel.scrollHeight
+        const box = panel.getBoundingClientRect()
+        const buttons = [...document.querySelectorAll('.credits-parts button')].map((b) => b.getBoundingClientRect())
+        return {
+          out: buttons.filter((r) => r.top < box.top - 1 || r.bottom > box.bottom + 1).length,
+          small: buttons.filter((r) => r.height < 44).length,
+        }
+      })
+      if (m.out > 0 || m.small > 0) failures.push(`568x320 ${lang}: 切り替えが欠ける ${m.out} 個・44px 未満 ${m.small} 個`)
+    }
+    await select('setup')
+    await page.click('.language-ja')
+
+    // 下までスクロールしてから前へ戻るとき、フォーカスしたリンクや summary が固定の切り替えに隠れない
+    for (const [width, height] of [[390, 640], [360, 640], [320, 568]]) {
+      await resize(width, height, '16px')
+      await select('credits')
+      await page.click('.credits-part-license')
+      const count = await page.evaluate(() => {
+        document.querySelectorAll('.license-item').forEach((d) => (d.open = true))
+        const panel = document.querySelector('.caregiver-tabpanel')
+        panel.scrollTop = panel.scrollHeight
+        const items = [...panel.querySelectorAll('section:not([hidden]) :is(a, summary)')]
+        items.at(-1).focus()
+        return items.length
+      })
+      for (let i = 1; i < count; i++) {
+        await page.keyboard.press('Shift+Tab')
+        const overlap = await page.evaluate(() => {
+          const el = document.activeElement.getBoundingClientRect()
+          const parts = document.querySelector('.credits-parts').getBoundingClientRect()
+          return Math.min(el.bottom, parts.bottom) - Math.max(el.top, parts.top)
+        })
+        if (overlap > 0.5) failures.push(`${width}x${height}: フォーカスが切り替えに ${overlap}px 隠れる(後ろから ${i} 番目)`)
+      }
+    }
   })
 }
 
