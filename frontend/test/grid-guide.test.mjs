@@ -2,6 +2,9 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 
 const { buildGridGuide, createGuideAction, spokenText, wrappedLabel } = await import('../src/lib/grid-guide.ts');
+const { setLanguage, t } = await import('../src/lib/i18n/index.ts');
+const { en } = await import('../src/lib/i18n/en.ts');
+const { BREAK_OPPORTUNITY } = await import('../src/lib/phrase-break.ts');
 
 const action = (fields) => ({ action: () => {}, ...fields });
 
@@ -19,6 +22,131 @@ describe('読み上げ用の名前', () => {
 
   test('指定がなければ、改行は区切りとして読む', () => {
     assert.equal(spokenText({ label: '記事の題名\n本文の冒頭' }), '記事の題名、本文の冒頭');
+  });
+});
+
+describe('英語のマス名と読み上げ名(#181)', () => {
+  // 言語はモジュール共有の signal なので、英語のテストは必ず日本語に戻す
+  const inEnglish = (fn) => () => {
+    setLanguage('en');
+    try {
+      fn();
+    } finally {
+      setLanguage('ja');
+    }
+  };
+
+  test(
+    '語の区切りは空白で読む(表示も読み上げもくっつかない)',
+    inEnglish(() => {
+      // Issue の実画面例: Voicesettings / Readtoday'sweather / Readthetime / Startautoplay
+      for (const [key, expected] of [
+        ['app.audioSettingsLabel', 'Voice settings'],
+        ['app.weatherLabel', "Read today's weather"],
+        ['app.readTimeLabel', 'Read the time'],
+        ['app.autoplayStartLabel', 'Start autoplay'],
+        ['app.menuSettings', 'Settings / Help'],
+        ['audio.nextValuesLabel', 'Press volume for {next}'],
+      ]) {
+        const wrapped = wrappedLabel(t(key));
+        assert.equal(wrapped.label.replaceAll(BREAK_OPPORTUNITY, ''), expected, key);
+        assert.equal(spokenText(wrapped), expected, key);
+      }
+    }),
+  );
+
+  test(
+    '改行で分けた英語は、読み上げでは空白でつなぐ(表示は改行のまま)',
+    inEnglish(() => {
+      // Issue の読み上げ例: Nextwork / Aboutthe work / Screenguide / Addtofavorites
+      for (const [key, shown, spoken] of [
+        ['common.guideWrapped', 'Screen\nguide', 'Screen guide'],
+        ['novelList.nextLabel', 'Next\nwork', 'Next work'],
+        ['novelList.introLabel', 'About\nthe work', 'About the work'],
+        ['novelList.favAddLabel', 'Add to\nfavorites', 'Add to favorites'],
+        ['novelList.favRemoveLabel', 'Remove from\nfavorites', 'Remove from favorites'],
+        ['sns.readLabel', 'Read\nthe post', 'Read the post'],
+      ]) {
+        const wrapped = wrappedLabel(t(key));
+        assert.equal(wrapped.label, shown, key);
+        assert.equal(spokenText(wrapped), spoken, key);
+      }
+    }),
+  );
+
+  test(
+    '先頭/末尾が改行の英語ラベルでも、読み上げ名に前後の空白が残らない',
+    inEnglish(() => {
+      assert.equal(spokenText(wrappedLabel('\nNext\nwork\n')), 'Next work');
+      assert.equal(spokenText(wrappedLabel('\nRead the time')), 'Read the time');
+      assert.equal(spokenText(wrappedLabel('Read the time\n')), 'Read the time');
+      assert.equal(spokenText(wrappedLabel('\n\nScreen\nguide\n\n')), 'Screen guide');
+    }),
+  );
+
+  test(
+    '語の中の「|」は空白にせず、分割表示のままにする(Book|mark)',
+    inEnglish(() => {
+      const hatena = wrappedLabel(t('app.hatenaHotLabel'));
+      assert.deepEqual(hatena.label.split('\n'), ['Hatena', `Book${BREAK_OPPORTUNITY}mark`, 'Popular']);
+      assert.ok(!hatena.label.includes('Book mark'), '語中に空白を入れない');
+      assert.equal(spokenText(hatena), 'Hatena Bookmark Popular');
+      const favorites = wrappedLabel(t('app.favoritesLabel'));
+      assert.equal(favorites.label, `Favor${BREAK_OPPORTUNITY}ites`);
+      assert.equal(spokenText(favorites), 'Favorites');
+      const preset = wrappedLabel(t('timer.presetNameLabel'));
+      assert.equal(preset.label, `Pre${BREAK_OPPORTUNITY}set name`);
+      assert.equal(spokenText(preset), 'Preset name');
+    }),
+  );
+
+  test(
+    '英語辞書の「|」は語の中だけに残り、語の区切りには使わない',
+    inEnglish(() => {
+      // 語中の折り返しとして知っている語。語の区切りを「|」で書くと、表示でも
+      // 読み上げでも語がくっつくので、新しい「|」の追加はここで止める
+      const intraWord = new Set(['bookmark', 'favorites', 'navigation', 'favorite', 'preset', 'episode', 'content']);
+      for (const [key, value] of Object.entries(en)) {
+        // 「|」を含む語(英字列が「|」でつながったもの)を全て拾い、既知の語中語だけか確かめる。
+        // 数字・placeholder・空白・記号など英字以外に隣接する「|」はこの形に当てはまらないので、
+        // 「|」の総数と語中語の中の「|」の数が食い違えば検出できる
+        const tokens = value.match(/[A-Za-z]+(?:\|[A-Za-z]+)+/g) ?? [];
+        for (const token of tokens) {
+          assert.ok(intraWord.has(token.replaceAll('|', '').toLowerCase()), `${key}: ${token}`);
+        }
+        const pipeCount = (value.match(/\|/g) ?? []).length;
+        const intraWordPipeCount = tokens.reduce((n, token) => n + (token.match(/\|/g) ?? []).length, 0);
+        assert.equal(intraWordPipeCount, pipeCount, `${key}: 語中語以外の「|」がある: ${value}`);
+      }
+    }),
+  );
+
+  test(
+    '英語の全マス名は、読み上げ名(aria-label)で語間に空白がある',
+    inEnglish(() => {
+      const labelKeys = Object.keys(en).filter(
+        (key) => key.endsWith('Label') || key === 'common.guideWrapped' || key === 'common.sleepTimer',
+      );
+      assert.ok(labelKeys.length > 50, '対象のマス名が取れている');
+      for (const key of labelKeys) {
+        const raw = en[key];
+        const wrapped = wrappedLabel(raw);
+        const spoken = spokenText(wrapped);
+        // 折り返しの印は読み上げ名に残らない
+        assert.ok(!spoken.includes('|') && !spoken.includes('\n') && !spoken.includes(BREAK_OPPORTUNITY), `${key}: ${spoken}`);
+        // 表示(印を除く)と読み上げは、改行を空白に変えたものとして一致する:
+        // 語がくっつく箇所も、勝手に空白が入る箇所も無い
+        const shownPlain = wrapped.label.replaceAll(BREAK_OPPORTUNITY, '');
+        assert.equal(spoken, shownPlain.replaceAll('\n', ' ').replace(/ +/g, ' ').trim(), key);
+      }
+    }),
+  );
+
+  test('日本語の挙動は変えない(改行も「|」も詰めて読む)', () => {
+    setLanguage('ja');
+    const wrapped = wrappedLabel('音声の|設定');
+    assert.equal(spokenText(wrapped), '音声の設定');
+    assert.equal(spokenText(wrappedLabel('次の\nタイマー')), '次のタイマー');
   });
 });
 

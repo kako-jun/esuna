@@ -320,13 +320,26 @@ for (const loc of ['ja', 'en']) {
               assert.equal(spoken, spokenText(today), `${where}: 読み上げ名`)
             } else {
               assert.equal(spoken, panel.label, `${where}: 読み上げ名はパネル定義の表示名`)
-              // 違ってよいのは、段 6 の前に wrappedLabel が「|」と改行を詰めて読んでいたマスだけ
+              // 違ってよいのは、wrappedLabel で読んでいたマスだけ。#181 で英語の語の区切りは
+              // 「|」でなく実空白になり、改行も空白で読むようになったので、違いの性質は次のどちらかに限る:
+              // (a) 空白の有無だけ(段 6 の前に「|」と改行を詰めて読んでいた分の名残)、
+              // (b) パネル定義の表示名が画面案内の名前(guide)そのままのマス。
+              //     必要なのは caregiver-confirm の 5 番(guide が app.openCaregiverGuide のマス)
+              //     だけなので、(b) はそのマスに限る。それ以外の guide を持つマスにまで広げると、
+              //     読み上げ名が guide と偶然一致しただけで本来の違いを見逃してしまう
+              //     (caregiver-confirm の 5 番: 表示名は「Open caregiver menu」だが、
+              //      案内と読み上げは「Open the caregiver menu」)
               const before = spokenText(today)
-              if (before !== spoken)
+              if (before !== spoken) {
+                const stripSpaces = (s) => s.replace(/\s+/g, '')
                 assert.ok(
-                  cell.wrapped && !cell.spoken && /[\n|]/.test(t(cell.key)),
+                  cell.wrapped &&
+                    !cell.spoken &&
+                    (stripSpaces(before) === stripSpaces(spoken) ||
+                      (cell.guide === 'app.openCaregiverGuide' && spoken === t(cell.guide))),
                   `${where}: 段 6 の前の読み上げ名 ${before} と違う`,
                 )
+              }
             }
           })
         }
