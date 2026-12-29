@@ -1,7 +1,7 @@
 import type { GridAction } from '../components/GridSystem';
 import type { SpeechManager } from './speech';
 import { markedBreaks } from './phrase-break.ts';
-import { t } from './i18n/index.ts';
+import { language, t } from './i18n/index.ts';
 import type { MessageKey } from './i18n/index.ts';
 
 // 画面名は createGuideAction の第 1 引数が正本で、事前合成の画面 ID でもあるため
@@ -49,13 +49,26 @@ export function spokenPageName(pageName: string): string {
 }
 
 /**
- * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める。
+ * 読み上げ名の既定の作り方。改行と「|」はどちらも表示の折り返しの印で、文字としては読まない。
+ * 日本語は語の間に空白を置かないので改行を詰めるが、英語は詰めると語がくっつく
+ * （Voicesettings、Readthetime など。#181）ので、改行は空白に変える。
+ * 「|」はどちらの言語でも取り除く: 英語の辞書では語の区切りは空白で書き、
+ * 「|」は語の中の折り返し位置（Book|mark）だけに使う約束のため、残る「|」は語中だけになる
+ */
+function defaultSpokenLabel(label: string): string {
+  const withoutBreaks = label.replaceAll('|', '');
+  if (language() === 'en') return withoutBreaks.replaceAll('\n', ' ').replace(/ +/g, ' ');
+  return withoutBreaks.replaceAll('\n', '');
+}
+
+/**
+ * 改行が表示の折り返しだけのラベル。読み上げでは改行を詰める（英語では空白にする）。
  * 詰めると不自然な場合（区切りを残したい、空白が要る）は spokenLabel を渡す。
  * 「|」は、マスの幅に入らないときだけ折り返す位置。画面でも読み上げでも文字にはならない
  */
 export function wrappedLabel(
   label: string,
-  spokenLabel: string = label.replace(/[\n|]/g, ''),
+  spokenLabel: string = defaultSpokenLabel(label),
 ): Pick<GridAction, 'label' | 'spokenLabel' | 'authoredBreaks'> {
   return { label: markedBreaks(label), spokenLabel, authoredBreaks: label.includes('|') };
 }
