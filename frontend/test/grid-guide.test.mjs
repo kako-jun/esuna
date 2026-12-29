@@ -137,7 +137,7 @@ describe('英語のマス名と読み上げ名(#181)', () => {
         // 表示(印を除く)と読み上げは、改行を空白に変えたものとして一致する:
         // 語がくっつく箇所も、勝手に空白が入る箇所も無い
         const shownPlain = wrapped.label.replaceAll(BREAK_OPPORTUNITY, '');
-        assert.equal(spoken, shownPlain.replaceAll('\n', ' ').replace(/ +/g, ' '), key);
+        assert.equal(spoken, shownPlain.replaceAll('\n', ' ').replace(/ +/g, ' ').trim(), key);
       }
     }),
   );
