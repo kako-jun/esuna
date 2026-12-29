@@ -57,7 +57,7 @@ export function spokenPageName(pageName: string): string {
  */
 function defaultSpokenLabel(label: string): string {
   const withoutBreaks = label.replaceAll('|', '');
-  if (language() === 'en') return withoutBreaks.replaceAll('\n', ' ').replace(/ +/g, ' ');
+  if (language() === 'en') return withoutBreaks.replaceAll('\n', ' ').replace(/ +/g, ' ').trim();
   return withoutBreaks.replaceAll('\n', '');
 }
 

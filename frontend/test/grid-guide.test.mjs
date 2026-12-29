@@ -75,6 +75,16 @@ describe('英語のマス名と読み上げ名(#181)', () => {
   );
 
   test(
+    '先頭/末尾が改行の英語ラベルでも、読み上げ名に前後の空白が残らない',
+    inEnglish(() => {
+      assert.equal(spokenText(wrappedLabel('\nNext\nwork\n')), 'Next work');
+      assert.equal(spokenText(wrappedLabel('\nRead the time')), 'Read the time');
+      assert.equal(spokenText(wrappedLabel('Read the time\n')), 'Read the time');
+      assert.equal(spokenText(wrappedLabel('\n\nScreen\nguide\n\n')), 'Screen guide');
+    }),
+  );
+
+  test(
     '語の中の「|」は空白にせず、分割表示のままにする(Book|mark)',
     inEnglish(() => {
       const hatena = wrappedLabel(t('app.hatenaHotLabel'));
@@ -97,9 +107,16 @@ describe('英語のマス名と読み上げ名(#181)', () => {
       // 読み上げでも語がくっつくので、新しい「|」の追加はここで止める
       const intraWord = new Set(['bookmark', 'favorites', 'navigation', 'favorite', 'preset', 'episode', 'content']);
       for (const [key, value] of Object.entries(en)) {
-        for (const m of value.matchAll(/[A-Za-z]+\|[A-Za-z]+/g)) {
-          assert.ok(intraWord.has(m[0].replace('|', '').toLowerCase()), `${key}: ${m[0]}`);
+        // 「|」を含む語(英字列が「|」でつながったもの)を全て拾い、既知の語中語だけか確かめる。
+        // 数字・placeholder・空白・記号など英字以外に隣接する「|」はこの形に当てはまらないので、
+        // 「|」の総数と語中語の中の「|」の数が食い違えば検出できる
+        const tokens = value.match(/[A-Za-z]+(?:\|[A-Za-z]+)+/g) ?? [];
+        for (const token of tokens) {
+          assert.ok(intraWord.has(token.replaceAll('|', '').toLowerCase()), `${key}: ${token}`);
         }
+        const pipeCount = (value.match(/\|/g) ?? []).length;
+        const intraWordPipeCount = tokens.reduce((n, token) => n + (token.match(/\|/g) ?? []).length, 0);
+        assert.equal(intraWordPipeCount, pipeCount, `${key}: 語中語以外の「|」がある: ${value}`);
       }
     }),
   );
