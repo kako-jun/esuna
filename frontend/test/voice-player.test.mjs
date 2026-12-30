@@ -157,6 +157,41 @@ describe('最初の片だけ小さく切る(#138)', () => {
     assert.equal(cut.map((p) => p.text).join(''), outWindow);
   });
 
+  test('上限をまたぐ半角・全角の英単語、略語、桁区切り、小数を途中で切らない', () => {
+    for (const word of ['Podcast', 'Ｐｏｄｃａｓｔ', 'NHK', '12,340', '１２，３４０', '3.25%', '３．２５％']) {
+      for (const cap of [FIRST_SEGMENT_CHARS, MAX_SEGMENT_CHARS]) {
+        for (let i = 1; i < word.length; i++) {
+          const prefix = 'あ'.repeat(cap - i);
+          const text = prefix + word + 'の記事。';
+          const pieces = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, cap);
+          assert.deepEqual(pieces, [
+            { text: prefix, breakBefore: 'sentence' },
+            { text: word + 'の記事。', breakBefore: 'none' },
+          ]);
+        }
+      }
+    }
+  });
+
+  test('上限より長い英字列でも必ず切り進み、文字を落とさない', () => {
+    const word = 'x'.repeat(160);
+    const pieces = splitForSynthesis(word, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces.join(''), word);
+    assert.deepEqual(pieces.map((s) => s.length), [20, 60, 60, 20]);
+  });
+
+  test('プレイヤー: 最初の片の境界でも Podcast をカタカナで合成する', async () => {
+    const h = makeHarness();
+    const prefix = 'あ'.repeat(FIRST_SEGMENT_CHARS - 3);
+    h.player.play([prefix + 'Podcastを聞く。'], OPTS, true);
+    await tick();
+    assert.equal(h.calls[0].text, prefix);
+    h.calls[0].resolve();
+    await waitUntil(() => h.calls.length === 2);
+    assert.equal(h.calls[1].text, 'ポッドキャストを聞く。');
+    h.player.stop();
+  });
+
   test('小さく切った続きの片は none で、間は入らない', () => {
     const pieces = splitForSynthesisWithBreaks('あ'.repeat(100), MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
     assert.deepEqual(pieces.map((p) => p.breakBefore), ['sentence', 'none', 'none']);

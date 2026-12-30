@@ -139,6 +139,25 @@ export interface SplitPiece {
 const hasLetter = (t: string) => /[\p{L}\p{N}]/u.test(t)
 const countNewlines = (t: string) => (t.match(/\n/g) ?? []).length
 
+const isDigit = (ch: string | undefined) => !!ch && /[0-9０-９]/.test(ch)
+const isNumericSeparator = (chars: string[], i: number) =>
+  ',，.．'.includes(chars[i]) && isDigit(chars[i - 1]) && isDigit(chars[i + 1])
+
+// 読み替えは分割後に片ごとに行う。「Pod」「cast」に切ると辞書を引けない。
+// 数値の桁区切り・小数点も含め、英数字のまとまりの手前まで戻す。
+function tokenSafeCut(chars: string[], cap: number): number {
+  const inToken = (i: number) =>
+    /[A-Za-zＡ-Ｚａ-ｚ0-9０-９_]/.test(chars[i]) ||
+    isNumericSeparator(chars, i) ||
+    ('%％'.includes(chars[i]) && isDigit(chars[i - 1]))
+  let cut = cap
+  if (inToken(cut)) {
+    while (cut > 0 && inToken(cut - 1)) cut--
+  }
+  // 先頭の語だけで上限を超えるときは従来通り切り、必ず進める。
+  return cut || cap
+}
+
 /**
  * 文を、合成しやすい長さに分ける。句点・感嘆符・疑問符・改行で切り、長い文は読点か長さで切る。
  * 文のあいだに改行が 2 つ以上(空行・連続改行)あれば paragraph、なければ sentence。長い文を切った 2 片目以降は none。
@@ -183,12 +202,12 @@ export function splitForSynthesisWithBreaks(
     while (rest.length > cap) {
       let cut = -1
       for (let i = cap - 1; i >= Math.floor(cap / 2); i--) {
-        if ('、，,'.includes(rest[i])) {
+        if ('、，,'.includes(rest[i]) && !isNumericSeparator(rest, i)) {
           cut = i + 1
           break
         }
       }
-      if (cut < 0) cut = cap
+      if (cut < 0) cut = tokenSafeCut(rest, cap)
       const part = rest.slice(0, cut).join('').trim()
       if (hasLetter(part)) {
         push(part)
