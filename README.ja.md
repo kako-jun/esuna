@@ -1,8 +1,14 @@
 # Esuna（エスナ）
 
+[English](README.md)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-d60e8ca9&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-d60e8ca9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/silver.webp" width="160" alt="PRs welcome! (idle-agent-hub)"></a>
 </p>
 
 **視覚障害者のための音声ファーストWebアプリ**
@@ -96,7 +102,7 @@ cd backend && npm install && npm run dev
 - **フロントエンド**: Cloudflare Pages — `main` ブランチへのプッシュで自動デプロイ
 - **バックエンド**: `cd backend && npx wrangler deploy`
 
-### ドキュメント
+## ドキュメント
 
 - [CLAUDE.md](./CLAUDE.md) — プロジェクトコンセプトと開発方針
 - [docs/menu-tree.md](./docs/menu-tree.md) — 導線ツリーと操作の用途
@@ -104,6 +110,19 @@ cd backend && npm install && npm run dev
 - [docs/layout/layout.json](./docs/layout/layout.json) — 割り付けデータ（grid-layout.md の表の元。検査・生成は `docs/layout/layout_check.py`）
 - [docs/status-matrix.md](./docs/status-matrix.md) — 機能の成立状況
 
+## コントリビューション
+
+Issue とプルリクエストを歓迎します。コントリビューションは MIT License の下で提供されます。
+
+## 作者
+
+kako-jun
+
+- https://llll-ll.com
+- https://github.com/kako-jun
+
 ## ライセンス
 
-MIT — [@kako-jun](https://github.com/kako-jun)
+[MIT](LICENSE)
+
+第三者の素材（コード・フォント・画像・データ）には、それぞれのライセンスが適用されます。

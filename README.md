@@ -1,8 +1,14 @@
 # Esuna
 
+[日本語](README.ja.md)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-d60e8ca9&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-d60e8ca9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
+<p>
+  <a href="https://idle-agent-hub.llll-ll.com/"><img src="https://idle-agent-hub.llll-ll.com/badge/silver.webp" width="160" alt="PRs welcome! (idle-agent-hub)"></a>
 </p>
 
 **A voice-first web app for the visually impaired**
@@ -147,6 +153,30 @@ The voice model is `piper-plus-tsukuyomi-chan` by ayousanz ([Hugging Face](https
 
 The speech engine and model (about 111 MB) are not part of the app build. They are served from `https://voice.llll-ll.com` (override with `VITE_VOICE_BASE_URL`). `cd frontend && node scripts/voice-assets.mjs --out <dir>` builds the asset layout, `--check <dir>` verifies it against the manifest, and `--serve <dir>` serves it locally with CORS for development. `npm run build` also emits an `engine-*.js` Worker chunk (the synthesis engine, loaded only after the voice is enabled) and fails if any file in `dist` exceeds 25 MiB or is a `.wasm` / `.onnx`. Details: [docs/speech-operation.md](./docs/speech-operation.md).
 
+## Documentation
+
+- [User guide](docs/user-guide.md)
+- [Features](docs/features.md)
+- [9-grid layout rules](docs/grid-layout.md)
+- [Menu tree](docs/menu-tree.md)
+- [Architecture](docs/architecture.md)
+- [Development](docs/development.md)
+- [Built-in voice operation](docs/speech-operation.md)
+- [Troubleshooting](docs/troubleshooting.md)
+
+## Contributing
+
+Issues and pull requests are welcome. Contributions are under the MIT License.
+
+## Author
+
+kako-jun
+
+- https://llll-ll.com
+- https://github.com/kako-jun
+
 ## License
 
-MIT — [@kako-jun](https://github.com/kako-jun)
+[MIT](LICENSE)
+
+Third-party materials (code, fonts, images, data) remain under their own licenses.
