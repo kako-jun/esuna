@@ -1,5 +1,10 @@
 # Esuna
 
+<p>
+  <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-d60e8ca9&format=image&theme=github" alt="Visitors" align="middle"></a>
+  <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-d60e8ca9&format=image" alt="Welcome" align="middle"></a>
+</p>
+
 **A voice-first web app for the visually impaired**
 
 🌐 **[Try it now → esuna.llll-ll.com](https://esuna.llll-ll.com)**
