@@ -157,6 +157,76 @@ describe('最初の片だけ小さく切る(#138)', () => {
     assert.equal(cut.map((p) => p.text).join(''), outWindow);
   });
 
+  test('上限をまたぐ半角・全角の英単語、略語、桁区切り、小数を途中で切らない', () => {
+    for (const word of ['Podcast', 'Ｐｏｄｃａｓｔ', 'NHK', '12,340', '１２，３４０', '3.25%', '３．２５％']) {
+      for (const cap of [FIRST_SEGMENT_CHARS, MAX_SEGMENT_CHARS]) {
+        for (let i = 1; i < word.length; i++) {
+          const prefix = 'あ'.repeat(cap - i);
+          const text = prefix + word + 'の記事。';
+          const pieces = splitForSynthesisWithBreaks(text, MAX_SEGMENT_CHARS, cap);
+          assert.deepEqual(pieces, [
+            { text: prefix, breakBefore: 'sentence' },
+            { text: word + 'の記事。', breakBefore: 'none' },
+          ]);
+        }
+      }
+    }
+  });
+
+  test('空白のない数の列挙はカンマで切り、どの片もカンマで始まらない', () => {
+    const seq = (from, sep) => Array.from({ length: 30 }, (_, i) => String(from + i)).join(sep);
+    const full = (t) => t.replace(/[0-9]/g, (d) => String.fromCharCode(d.charCodeAt(0) + 0xfee0));
+    for (const text of [
+      seq(1, ',') + '。',
+      '当選番号は' + seq(101, ',') + 'です。',
+      full(seq(1, '，')) + '。',
+      '当選番号は' + full(seq(101, '，')) + 'です。',
+    ]) {
+      for (const firstMax of [undefined, FIRST_SEGMENT_CHARS]) {
+        const pieces = splitForSynthesis(text, MAX_SEGMENT_CHARS, firstMax);
+        assert.equal(pieces.join(''), text);
+        pieces.forEach((p) => assert.doesNotMatch(p, /^[、，,]/));
+        pieces.slice(0, -1).forEach((p) => assert.match(p, /[,，]$/));
+      }
+    }
+  });
+
+  test('桁区切りの数値(兆の位まで)は途中で切らない', () => {
+    for (const number of ['1,234,567', '999,999,999,999,999', '１，２３４，５６７']) {
+      const prefix = 'あ'.repeat(FIRST_SEGMENT_CHARS - 3);
+      assert.deepEqual(splitForSynthesis(prefix + number + '円です。', MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [
+        prefix,
+        number + '円です。',
+      ]);
+    }
+  });
+
+  test('上限の直後の読点は、次の片の頭に残さない', () => {
+    for (const comma of ['、', '，', ',']) {
+      const head = 'あ'.repeat(FIRST_SEGMENT_CHARS);
+      assert.deepEqual(splitForSynthesis(head + comma + 'いう。', MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [head, 'いう。']);
+    }
+  });
+
+  test('上限より長い英字列でも必ず切り進み、文字を落とさない', () => {
+    const word = 'x'.repeat(160);
+    const pieces = splitForSynthesis(word, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
+    assert.equal(pieces.join(''), word);
+    assert.deepEqual(pieces.map((s) => s.length), [20, 60, 60, 20]);
+  });
+
+  test('プレイヤー: 最初の片の境界でも Podcast をカタカナで合成する', async () => {
+    const h = makeHarness();
+    const prefix = 'あ'.repeat(FIRST_SEGMENT_CHARS - 3);
+    h.player.play([prefix + 'Podcastを聞く。'], OPTS, true);
+    await tick();
+    assert.equal(h.calls[0].text, prefix);
+    h.calls[0].resolve();
+    await waitUntil(() => h.calls.length === 2);
+    assert.equal(h.calls[1].text, 'ポッドキャストを聞く。');
+    h.player.stop();
+  });
+
   test('小さく切った続きの片は none で、間は入らない', () => {
     const pieces = splitForSynthesisWithBreaks('あ'.repeat(100), MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);
     assert.deepEqual(pieces.map((p) => p.breakBefore), ['sentence', 'none', 'none']);
