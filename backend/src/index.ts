@@ -16,6 +16,7 @@ import { fetch5chBoards, fetch5chThreads, fetch5chPosts } from "./scrapers/fivec
 import { fetchMastodonPosts, fetchBlueskyPosts } from "./scrapers/sns";
 import { fetchNovelContent } from "./scrapers/aozora";
 import { fetchPodcastEpisodes } from "./scrapers/podcast";
+import { fetchOpenWeather } from "./scrapers/weather";
 import { getStreamUrl, getNowPlaying, RadikoAreaError } from "./scrapers/radio";
 
 const app = new Hono<{ Bindings: Env }>();
@@ -299,6 +300,36 @@ app.get("/api/radio/now-playing/:service/:stationId", async (c) => {
   } catch (e) {
     console.error("Error in get_radio_now_playing:", e);
     return c.json({ error: String(e) }, 500);
+  }
+});
+
+// =============================================================
+// 天気 API（OpenWeather プロキシ）
+// =============================================================
+
+// API キーは Worker のシークレット（OPENWEATHER_API_KEY）だけが持つ。
+// フロントエンドにキーを渡さないためのプロキシ（#188）。
+// 未設定のときは 503 を返し、フロントは天気なし（挨拶と時刻だけ）になる。
+app.get("/api/weather", async (c) => {
+  const city = c.req.query("q");
+  if (!city) {
+    return c.json({ error: "q parameter is required" }, 400);
+  }
+  const apiKey = c.env.OPENWEATHER_API_KEY;
+  if (!apiKey) {
+    return c.json({ error: "Weather API key is not configured" }, 503);
+  }
+  const langParam = c.req.query("lang") || "ja";
+  const lang = /^[a-z]{2}$/.test(langParam) ? langParam : "ja";
+  try {
+    const data = await fetchOpenWeather(city, lang, apiKey);
+    // OpenWeather の現在天気は頻繁には変わらないので、短時間の
+    // キャッシュを許可してキー側の呼び出し回数を抑える
+    c.header("Cache-Control", "public, max-age=600");
+    return c.json(data as Record<string, unknown>);
+  } catch (e) {
+    console.error("Error in get_weather:", e);
+    return c.json({ error: "Weather fetch failed" }, 500);
   }
 });
 

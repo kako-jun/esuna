@@ -11,7 +11,7 @@ export const getApiBaseUrl = (): string => {
   const stored = getSubKey('apiBaseUrl')
   if (typeof stored === 'string' && stored) return stored
 
-  return import.meta.env.VITE_API_URL || 'http://localhost:8787'
+  return import.meta.env?.VITE_API_URL || 'http://localhost:8787'
 }
 
 // API URLを設定

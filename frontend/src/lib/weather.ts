@@ -4,6 +4,7 @@
 
 import { language, t, weatherLang } from './i18n/index.ts'
 import type { MessageKey } from './i18n/index.ts'
+import { getApiBaseUrl } from './api-client.ts'
 
 export interface WeatherData {
   city: string;
@@ -21,26 +22,26 @@ export const WEATHER_TIMEOUT_MS = 3000
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 
 /**
- * 天気を取得する。API キーが無い・地域が未設定のときは null（天気は読み上げない）。
+ * 天気を取得する。地域が未設定のときは null（天気は読み上げない）。
  * 取得に失敗した・応答の形が違う・timeoutMs を過ぎたときは例外を投げる。
  * 呼び出し側は、失敗の理由を読み上げに混ぜない。
  * 時間切れは AbortController + setTimeout で行う（AbortSignal.timeout が無い古いブラウザでも動く）
+ *
+ * OpenWeather へはバックエンド（GET /api/weather）がキー付きで接続する。
+ * API キーをフロントに渡すと公開 JavaScript に埋め込まれてしまうため、
+ * フロントはキーを一切持たない（#188）。バックエンドにキーが未設定の
+ * ときは 503 が返り、例外となって天気なしになる（従来のキー無しと同じ）。
  */
 export async function fetchWeather(
   city: string,
-  apiKey: string | undefined = import.meta.env?.VITE_OPENWEATHER_API_KEY,
   timeoutMs: number = WEATHER_TIMEOUT_MS,
 ): Promise<WeatherData | null> {
-  if (!apiKey) {
-    console.warn('OpenWeather API key not found, skipping weather')
-    return null
-  }
   if (!city) return null
 
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const url = `https://api.openweathermap.org/data/2.5/weather?q=${encodeURIComponent(city)}&appid=${apiKey}&units=metric&lang=${weatherLang(language())}`
+    const url = `${getApiBaseUrl()}/api/weather?q=${encodeURIComponent(city)}&lang=${weatherLang(language())}`
     const response = await fetch(url, { signal: controller.signal })
 
     if (!response.ok) {
@@ -82,16 +83,15 @@ export async function fetchWeather(
 }
 
 /**
- * 起動時の読み上げに足す天気の文。足さないとき（キー無し・未設定・取得失敗・時間切れ）は null。
+ * 起動時の読み上げに足す天気の文。足さないとき（未設定・取得失敗・時間切れ）は null。
  * 失敗の理由は文に混ぜない
  */
 export async function getWeatherSentence(
   city: string,
-  apiKey?: string,
   timeoutMs?: number,
 ): Promise<string | null> {
   try {
-    const weather = await fetchWeather(city, apiKey, timeoutMs)
+    const weather = await fetchWeather(city, timeoutMs)
     return weather ? getWeatherText(weather) : null
   } catch {
     return null

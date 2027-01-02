@@ -92,4 +92,12 @@ export interface Env {
   RADIKO_RELAY_URL?: string;
   /** radiko 中継サーバーとの共有シークレット。`wrangler secret put` で設定する */
   RADIKO_RELAY_SECRET?: string;
+  /**
+   * OpenWeather の API キー（天気プロキシ `GET /api/weather` 用）。
+   * シークレットとして `wrangler secret put OPENWEATHER_API_KEY` で設定する。
+   * フロントエンドの `VITE_` 変数には絶対に置かない（ビルド時に公開
+   * JavaScript へ埋め込まれ、誰でも読める状態になるため。#188）。
+   * 未設定のとき天気は 503 になり、フロントは天気なしで読み上げる。
+   */
+  OPENWEATHER_API_KEY?: string;
 }

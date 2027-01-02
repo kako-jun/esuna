@@ -20,3 +20,9 @@ CORS_ORIGINS = "https://esuna.llll-ll.com,http://localhost:5173"
 # （[vars] には書かない）。両方そろった場合だけ中継経由で radiko を解決し、
 # 片方だけの場合は設定不完全としてエラーになる。両方とも未設定の場合は
 # 従来の直接解決になる。
+
+# 天気（GET /api/weather）の OpenWeather API キーも、シークレットとして
+# `npx wrangler secret put OPENWEATHER_API_KEY` で入れる（[vars] には書かない）。
+# フロントエンドの VITE_ 変数には絶対に置かないこと。ビルド時に公開
+# JavaScript へ埋め込まれ、誰でも読める状態になるため（#188）。
+# 未設定のとき天気は無効（フロントは挨拶と時刻だけを読み上げる）。
