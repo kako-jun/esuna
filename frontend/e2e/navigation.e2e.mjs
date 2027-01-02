@@ -662,8 +662,9 @@ async function checkWeatherRegion(chromium) {
 }
 
 /**
- * App.tsx と天気の結線: ダミーの API キーでビルドした別の dist（一時ディレクトリ。リポの dist は触らない）で、
- * 天気の API をモックし、起動時の読み上げ（speechSynthesis.speak の記録）を見る。
+ * App.tsx と天気の結線: 別の dist（一時ディレクトリ。リポの dist は触らない）で、
+ * バックエンドの天気 API（/api/weather）をモックし、起動時の読み上げ（speechSynthesis.speak の記録）を見る。
+ * 天気のキーはバックエンドだけが持つので、フロントのビルドにキーは入れない（#188）。
  * 取得できたときだけ天気が入り、応答なし・遅延（時間切れ）・不正な JSON・未設定では、天気が入らず挨拶と時刻は読まれる
  */
 async function checkWeatherSpeech(chromium) {
@@ -679,10 +680,10 @@ async function checkWeatherSpeech(chromium) {
   try {
     const build = spawnSync(process.execPath, [path.join(root, 'node_modules/vite/bin/vite.js'), 'build', '--outDir', outDir, '--emptyOutDir'], {
       cwd: root,
-      env: { ...process.env, VITE_OPENWEATHER_API_KEY: 'dummy-key-for-e2e' },
+      env: { ...process.env },
       encoding: 'utf8',
     })
-    if (build.status !== 0) return [`ダミーキーのビルドに失敗: ${build.stderr.slice(-300)}`]
+    if (build.status !== 0) return [`ビルドに失敗: ${build.stderr.slice(-300)}`]
     server = await startServer(outDir)
     browser = await launchBrowser(chromium)
     const ok = JSON.stringify({ name: 'Tokyo', main: { temp: 11.6, temp_max: 14.2, temp_min: 8.1, humidity: 50 }, weather: [{ description: '曇り' }], wind: { speed: 2 } })
@@ -707,7 +708,7 @@ async function checkWeatherSpeech(chromium) {
               return orig(u)
             }
           }, c.city)
-          await page.route('https://api.openweathermap.org/**', c.answer)
+          await page.route('**/api/weather**', c.answer)
           await openApp(page, server.port)
           // 起動 1 秒後に読み上げる。時間切れ(3 秒)を待つ
           await page.waitForFunction(() => window.__spoken.some((t) => t.includes('ようこそ')), null, { timeout: 10000 })

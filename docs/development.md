@@ -72,7 +72,7 @@ npm run dev
 ブラウザで `http://localhost:5173` を開く
 
 #### 環境変数（天気）
-`VITE_OPENWEATHER_API_KEY`: 起動時の天気の読み上げに使う OpenWeather の API キー。ビルド時に埋め込まれるので、天気を使う本番ビルド（CF Pages のビルド環境）に設定する。無いときは天気を読み上げず、挨拶と時刻だけになる（地域は介助者メニューの「使用準備」で設定する。仕様は `docs/menu-tree.md`）。キーの値はリポジトリに書かない。
+天気の OpenWeather API キーはフロントエンドには置かない（`VITE_` 変数はビルド時に公開 JavaScript へ埋め込まれ、誰でも読める状態になるため。#188）。キーはバックエンドの Worker シークレット `OPENWEATHER_API_KEY` として `cd backend && npx wrangler secret put OPENWEATHER_API_KEY` で設定し、フロントはバックエンドの `GET /api/weather` 経由で天気を取る。未設定のときはバックエンドが 503 を返し、天気を読み上げず挨拶と時刻だけになる（地域は介助者メニューの「使用準備」で設定する。仕様は `docs/menu-tree.md`）。キーの値はリポジトリに書かない。
 
 #### ビルド
 ```bash

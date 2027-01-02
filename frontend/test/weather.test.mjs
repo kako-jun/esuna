@@ -32,22 +32,32 @@ const quiet = (fn) => async () => {
   }
 }
 
-test('API キーが無いときは null を返し、通信もダミー値も出さない', quiet(async () => {
-  const calls = mockFetch(() => assert.fail('通信してはいけない'))
-  assert.equal(await fetchWeather('Tokyo', undefined), null)
-  assert.equal(await fetchWeather('Tokyo', ''), null)
-  assert.equal(calls.length, 0)
+test('バックエンドにキーが無い（503）ときは例外になり、文は null', quiet(async () => {
+  // キーはバックエンドのシークレットにだけある。未設定なら /api/weather が
+  // 503 を返し、フロントは天気なしになる（従来のキー無しの挙動と同じ）
+  mockFetch(() => ({ ok: false, status: 503, json: async () => ({ error: 'Weather API key is not configured' }) }))
+  await assert.rejects(fetchWeather('Tokyo'))
+  assert.equal(await getWeatherSentence('Tokyo'), null)
 }))
+
+test('フロントから OpenWeather へ直接叩かず、キーも送らない', async () => {
+  const calls = mockFetch(() => ({ ok: true, json: async () => BODY }))
+  await fetchWeather('Tokyo')
+  assert.equal(calls.length, 1)
+  assert.match(calls[0], /\/api\/weather\?q=Tokyo&lang=ja$/)
+  assert.ok(!calls[0].includes('openweathermap'), 'OpenWeather を直接叩いている')
+  assert.ok(!calls[0].includes('appid'), 'キーが URL に含まれている')
+})
 
 test('地域が未設定のときは null を返し、通信しない', async () => {
   const calls = mockFetch(() => assert.fail('通信してはいけない'))
-  assert.equal(await fetchWeather('', 'key'), null)
+  assert.equal(await fetchWeather(''), null)
   assert.equal(calls.length, 0)
 })
 
 test('設定済みなら取得して読み上げ文になる(カンマ付きは URL エンコードされる)', async () => {
   const calls = mockFetch(() => ({ ok: true, json: async () => BODY }))
-  const w = await fetchWeather('Tokyo,JP', 'key')
+  const w = await fetchWeather('Tokyo,JP')
   assert.equal(calls.length, 1)
   assert.match(calls[0], /q=Tokyo%2CJP&/)
   assert.equal(getWeatherText(w), 'Tokyoの天気は曇り、気温は12度、最高気温14度、最低気温8度です')
@@ -55,11 +65,11 @@ test('設定済みなら取得して読み上げ文になる(カンマ付きは 
 
 test('取得に失敗したときは例外を投げる(ダミーを返さない)', quiet(async () => {
   mockFetch(() => ({ ok: false, status: 404, json: async () => ({}) }))
-  await assert.rejects(fetchWeather('Nowhere', 'key'))
+  await assert.rejects(fetchWeather('Nowhere'))
   mockFetch(() => {
     throw new Error('offline')
   })
-  await assert.rejects(fetchWeather('Tokyo', 'key'))
+  await assert.rejects(fetchWeather('Tokyo'))
 }))
 
 const okJson = (body) => () => ({ ok: true, json: async () => body })
@@ -69,10 +79,10 @@ test('応答の欠落・形違い・JSON 不正は例外(ダミーや「不明�
   const { main, ...noMain } = BODY
   for (const body of [noWind, noMain, { ...BODY, weather: [] }, { ...BODY, weather: [{}] }, { ...BODY, main: { ...BODY.main, temp: '11' } }, { ...BODY, name: undefined }, null]) {
     mockFetch(okJson(body))
-    await assert.rejects(fetchWeather('Tokyo', 'key'), JSON.stringify(body))
+    await assert.rejects(fetchWeather('Tokyo'), JSON.stringify(body))
   }
   mockFetch(() => ({ ok: true, json: async () => { throw new SyntaxError('bad json') } }))
-  await assert.rejects(fetchWeather('Tokyo', 'key'))
+  await assert.rejects(fetchWeather('Tokyo'))
 }))
 
 test('応答が返らないときは、上限の時間で例外にする', quiet(async () => {
@@ -85,20 +95,19 @@ test('応答が返らないときは、上限の時間で例外にする', quiet
       })
     })
   const started = Date.now()
-  await assert.rejects(fetchWeather('Tokyo', 'key', 30))
+  await assert.rejects(fetchWeather('Tokyo', 30))
   assert.equal(aborted, true)
   assert.ok(Date.now() - started < 1000)
 }))
 
-test('getWeatherSentence: 天気なしの場合は null（失敗・時間切れ・キー無し・未設定）。成功は文', quiet(async () => {
+test('getWeatherSentence: 天気なしの場合は null（失敗・時間切れ・未設定）。成功は文', quiet(async () => {
   mockFetch(() => ({ ok: false, status: 500, json: async () => ({}) }))
-  assert.equal(await getWeatherSentence('Tokyo', 'key'), null)
+  assert.equal(await getWeatherSentence('Tokyo'), null)
   globalThis.fetch = (_url, init) => new Promise((_r, reject) => init.signal.addEventListener('abort', () => reject(new Error('abort'))))
-  assert.equal(await getWeatherSentence('Tokyo', 'key', 20), null)
-  assert.equal(await getWeatherSentence('Tokyo', undefined), null)
-  assert.equal(await getWeatherSentence('', 'key'), null)
+  assert.equal(await getWeatherSentence('Tokyo', 20), null)
+    assert.equal(await getWeatherSentence(''), null)
   mockFetch(okJson(BODY))
-  assert.match(await getWeatherSentence('Tokyo', 'key'), /^Tokyoの天気は曇り/)
+  assert.match(await getWeatherSentence('Tokyo'), /^Tokyoの天気は曇り/)
 }))
 
 // ---------------------------------------------------------------------------
@@ -108,18 +117,16 @@ test('getWeatherSentence: 天気なしの場合は null（失敗・時間切れ�
 const weatherLib = await import('../src/lib/weather.ts')
 const i18n = await import('../src/lib/i18n/index.ts')
 
-test('fetchWeather の URL の lang は言語に従う(units=metric は共通)', async () => {
+test('fetchWeather の URL の lang は言語に従う', async () => {
   try {
     i18n.setLanguage('en')
     const enCalls = mockFetch(() => ({ ok: true, json: async () => BODY }))
-    await fetchWeather('Tokyo', 'key')
+    await fetchWeather('Tokyo')
     assert.match(enCalls[0], /lang=en/)
-    assert.match(enCalls[0], /units=metric/)
     i18n.setLanguage('ja')
     const jaCalls = mockFetch(() => ({ ok: true, json: async () => BODY }))
-    await fetchWeather('Tokyo', 'key')
+    await fetchWeather('Tokyo')
     assert.match(jaCalls[0], /lang=ja/)
-    assert.match(jaCalls[0], /units=metric/)
   } finally {
     i18n.setLanguage('ja')
   }
@@ -129,7 +136,7 @@ test('en の getWeatherText は英語テンプレートで全変数が埋まる'
   try {
     i18n.setLanguage('en')
     mockFetch(() => ({ ok: true, json: async () => BODY }))
-    const w = await fetchWeather('Tokyo', 'key')
+    const w = await fetchWeather('Tokyo')
     const text = getWeatherText(w)
     assert.equal(text, 'The weather in Tokyo is 曇り, 12 degrees, with a high of 14 degrees and a low of 8 degrees')
     assert.ok(!text.includes('{'))
@@ -142,8 +149,8 @@ test('en で取得に失敗すると fetchWeather は例外、getWeatherSentence
   try {
     i18n.setLanguage('en')
     mockFetch(() => ({ ok: false, status: 500, json: async () => ({}) }))
-    await assert.rejects(fetchWeather('Tokyo', 'key'))
-    assert.equal(await getWeatherSentence('Tokyo', 'key'), null)
+    await assert.rejects(fetchWeather('Tokyo'))
+    assert.equal(await getWeatherSentence('Tokyo'), null)
   } finally {
     i18n.setLanguage('ja')
   }
