@@ -68,4 +68,9 @@ describe('ルート /api/weather（ソース突合）', () => {
     assert.match(route, /await fetchOpenWeather\(city, lang, apiKey\)/);
     assert.match(route, /c\.header\("Cache-Control", "public, max-age=600"\)/);
   });
+
+  test('取得失敗時の 500 は固定文言を返し、例外メッセージを含めない', () => {
+    assert.match(route, /return c\.json\(\{ error: "Weather fetch failed" \}, 500\);/);
+    assert.ok(!route.includes('error: String(e)'), '例外メッセージを応答に含めている');
+  });
 });

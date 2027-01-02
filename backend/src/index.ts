@@ -329,7 +329,7 @@ app.get("/api/weather", async (c) => {
     return c.json(data as Record<string, unknown>);
   } catch (e) {
     console.error("Error in get_weather:", e);
-    return c.json({ error: String(e) }, 500);
+    return c.json({ error: "Weather fetch failed" }, 500);
   }
 });
 
