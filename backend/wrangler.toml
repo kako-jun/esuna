@@ -3,6 +3,12 @@ main = "src/index.ts"
 compatibility_date = "2024-09-25"
 compatibility_flags = ["nodejs_compat"]
 
+# 公開経路は独自ドメインだけにする。workers.dev / プレビューURLを有効にすると
+# 独自ドメイン側の防御を迂回する裏口になるため、明示的に無効化する（#186）。
+workers_dev = false
+preview_urls = false
+routes = [{ pattern = "api.esuna.llll-ll.com", custom_domain = true }]
+
 [vars]
 CORS_ORIGINS = "https://esuna.llll-ll.com,http://localhost:5173"
 

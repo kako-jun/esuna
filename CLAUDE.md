@@ -50,7 +50,7 @@ Esunaはなるべくブラウザ内だけで完結するのが良く、サーバ
 ## デプロイ先
 
 - フロントエンド: https://esuna.llll-ll.com
-- バックエンド: https://esuna-api.kako-jun.workers.dev
+- バックエンド: https://api.esuna.llll-ll.com
 
 ## ローカル起動
 
