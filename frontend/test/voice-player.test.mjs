@@ -173,6 +173,41 @@ describe('最初の片だけ小さく切る(#138)', () => {
     }
   });
 
+  test('空白のない数の列挙はカンマで切り、どの片もカンマで始まらない', () => {
+    const seq = (from, sep) => Array.from({ length: 30 }, (_, i) => String(from + i)).join(sep);
+    const full = (t) => t.replace(/[0-9]/g, (d) => String.fromCharCode(d.charCodeAt(0) + 0xfee0));
+    for (const text of [
+      seq(1, ',') + '。',
+      '当選番号は' + seq(101, ',') + 'です。',
+      full(seq(1, '，')) + '。',
+      '当選番号は' + full(seq(101, '，')) + 'です。',
+    ]) {
+      for (const firstMax of [undefined, FIRST_SEGMENT_CHARS]) {
+        const pieces = splitForSynthesis(text, MAX_SEGMENT_CHARS, firstMax);
+        assert.equal(pieces.join(''), text);
+        pieces.forEach((p) => assert.doesNotMatch(p, /^[、，,]/));
+        pieces.slice(0, -1).forEach((p) => assert.match(p, /[,，]$/));
+      }
+    }
+  });
+
+  test('桁区切りの数値(兆の位まで)は途中で切らない', () => {
+    for (const number of ['1,234,567', '999,999,999,999,999', '１，２３４，５６７']) {
+      const prefix = 'あ'.repeat(FIRST_SEGMENT_CHARS - 3);
+      assert.deepEqual(splitForSynthesis(prefix + number + '円です。', MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [
+        prefix,
+        number + '円です。',
+      ]);
+    }
+  });
+
+  test('上限の直後の読点は、次の片の頭に残さない', () => {
+    for (const comma of ['、', '，', ',']) {
+      const head = 'あ'.repeat(FIRST_SEGMENT_CHARS);
+      assert.deepEqual(splitForSynthesis(head + comma + 'いう。', MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS), [head, 'いう。']);
+    }
+  });
+
   test('上限より長い英字列でも必ず切り進み、文字を落とさない', () => {
     const word = 'x'.repeat(160);
     const pieces = splitForSynthesis(word, MAX_SEGMENT_CHARS, FIRST_SEGMENT_CHARS);

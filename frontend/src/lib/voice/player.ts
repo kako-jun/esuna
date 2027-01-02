@@ -140,8 +140,28 @@ const hasLetter = (t: string) => /[\p{L}\p{N}]/u.test(t)
 const countNewlines = (t: string) => (t.match(/\n/g) ?? []).length
 
 const isDigit = (ch: string | undefined) => !!ch && /[0-9０-９]/.test(ch)
+const isComma = (ch: string | undefined) => ch === ',' || ch === '，'
+
+// 空白のない列挙(1,2,3 / 101,102,…)を1つの数値にしないため、数字とカンマの並び全体が
+// 桁区切りの形(先頭が1〜3桁、以降はちょうど3桁ずつ、カンマは MAX_GROUP_COMMAS 個まで)の
+// ときだけ桁区切りとみなす。4個で999兆まで入る。
+// 限界: 「101,102」のような3桁の短い列挙は桁区切りと区別できず、1つの数値として扱う。
+const MAX_GROUP_COMMAS = 4
+function isGroupingComma(chars: string[], i: number): boolean {
+  const inRun = (j: number) => isDigit(chars[j]) || isComma(chars[j])
+  let start = i
+  let end = i + 1
+  while (inRun(start - 1)) start--
+  while (inRun(end)) end++
+  const groups = chars.slice(start, end).join('').replace(/^[,，]+|[,，]+$/g, '').split(/[,，]/)
+  const [head, ...tail] = groups
+  return head.length >= 1 && head.length <= 3 && tail.length <= MAX_GROUP_COMMAS && tail.every((g) => g.length === 3)
+}
+
 const isNumericSeparator = (chars: string[], i: number) =>
-  ',，.．'.includes(chars[i]) && isDigit(chars[i - 1]) && isDigit(chars[i + 1])
+  isDigit(chars[i - 1]) &&
+  isDigit(chars[i + 1]) &&
+  ('.．'.includes(chars[i]) || (isComma(chars[i]) && isGroupingComma(chars, i)))
 
 // 読み替えは分割後に片ごとに行う。「Pod」「cast」に切ると辞書を引けない。
 // 数値の桁区切り・小数点も含め、英数字のまとまりの手前まで戻す。
@@ -189,7 +209,8 @@ export function splitForSynthesisWithBreaks(
     newlines = countNewlines(piece)
     let first = true
     const push = (t: string) => {
-      out.push({ text: t, breakBefore: first ? breakBefore : 'none' })
+      // 上限の直後に読点があると次の片の頭に来るので、落とす
+      out.push({ text: t.replace(/^[、，,\s]+/, ''), breakBefore: first ? breakBefore : 'none' })
       first = false
     }
     // この文の最初の片に効く上限。全体の最初の片(out がまだ空)だけ firstMax で小さくする
