@@ -317,7 +317,7 @@ POST /api/log
     "playDuration": 10,
     "shuffle": true
   },
-  "apiBaseUrl": "https://esuna-api.kako-jun.workers.dev"
+  "apiBaseUrl": "https://api.esuna.llll-ll.com"
 }
 ```
 
@@ -423,7 +423,7 @@ class SpeechManager {
 cd backend
 npx wrangler deploy
 ```
-デプロイURL: https://esuna-api.kako-jun.workers.dev
+デプロイURL: https://api.esuna.llll-ll.com
 
 ### CI/CD
 ```yaml
