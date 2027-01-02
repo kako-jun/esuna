@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+[![CI](https://github.com/kako-jun/esuna/actions/workflows/ci.yml/badge.svg)](https://github.com/kako-jun/esuna/actions/workflows/ci.yml) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 <p>
   <a href="https://nostalgic.llll-ll.com"><img src="https://api.nostalgic.llll-ll.com/visit?action=increment&id=github-d60e8ca9&format=image&theme=github" alt="Visitors" align="middle"></a>
   <a href="https://nostalgic.llll-ll.com/yokoso"><img src="https://api.nostalgic.llll-ll.com/yokoso?action=get&id=github-d60e8ca9&format=image" alt="Welcome" align="middle"></a>
